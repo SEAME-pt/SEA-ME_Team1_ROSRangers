@@ -457,8 +457,26 @@ jobs:
             fi
           done
           # conftest.py waits for TCP 5761 and an MSP answer, up to 60 s, and
-          # says why it gave up (refused, connected without an answer, ...)
-          pytest drone/tests/sitl -v
+          # says why it gave up (refused, connected without an answer, ...).
+          # -rP: the sim-to-real run prints its numbers (#244)
+          pytest drone/tests/sitl -v -rP
+
+      # Sim-to-real run 2 (#244): keep the run log, with its plot, for the
+      # report (test_sim2real_sequence.py writes it to results/sim2real/)
+      - name: Sim-to-real run log and plot
+        if: success()
+        run: |
+          pip install -q "matplotlib>=3.5"
+          for log in results/sim2real/*.csv; do
+            python3 drone/tools/sim2real/analyze.py "$log" --plot "${log%.csv}.png"
+          done
+      - name: Upload the sim-to-real run
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim2real-bf-sitl
+          path: results/sim2real/
+          if-no-files-found: warn
 
       - name: SITL state at the failure
         if: failure()
