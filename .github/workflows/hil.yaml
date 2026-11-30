@@ -113,7 +113,7 @@ jobs:
             --ignore=drone/tests/hil/gateway/wifi --junitxml=hil-report.xml
 
       # The Pi's only Wi-Fi radio leaves the lab network for this step, so
-      # the runner is offline: under 2 min in total (ADR-020 update
+      # the runner is offline: under 2 min for each window (ADR-020 update
       # 2026-10-26). A watchdog outside the job re-joins the lab Wi-Fi if the
       # job dies inside the window.
       - name: Wi-Fi tests on the spare ESP's SoftAP (offline window)
