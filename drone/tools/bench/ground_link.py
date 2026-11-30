@@ -13,6 +13,9 @@ each must end in the defined safe state (ESP Link State Machine).
     r        RESUME_REQUEST (500 ms of neutral and 1 s of FC RC acks: n, u, wait 1.5 s)
     n        neutral sticks (SETPOINT mode 0, the default)
     m R      move: mode 1 with roll R (-1000..1000), the rest at 0
+    p        play the sim-to-real sequence in mode 1 (#244, run 3), logging each
+             send to --sends-log; n or m stops it. Use it after an operator ARM:
+             it never sends ARM itself
     s        stop UDP: simulated link loss; shows the failsafe time
     u        UDP on again
     g        garbage: bad tag, replayed seq, old seq, bad mode, random bytes
@@ -502,6 +505,15 @@ class Stdin:
         return [line.decode(errors="replace") for line in done]
 
 
+def open_sequence(path):
+    """The sim-to-real player and its sends log (#244). Imported here, so the
+    tool runs without drone/tools/sim2real when `p` is never used."""
+    sys.path.insert(0, str(REPO / "drone" / "tools" / "sim2real"))
+    import player as sim2real_player
+
+    return sim2real_player.SequencePlayer(), sim2real_player.SendsLog(path)
+
+
 def run(args) -> None:
     link = GroundLink(load_psk())
     t0 = time.monotonic()
@@ -528,6 +540,7 @@ def run(args) -> None:
     # and whether the operator's `R` asked for ARM on it.
     pending, pending_arm = None, False
     replay, replay_reader = None, TcpReader()
+    player, sends_log = None, None  # `p`: the sim-to-real sequence (#244)
     print(__doc__.split("\n\n")[2], flush=True)
 
     def send_tcp(frame: bytes, what: str) -> None:
@@ -545,9 +558,24 @@ def run(args) -> None:
     while True:
         now = time.monotonic()
         if udp_on and now >= next_sp:
+            step = None
+            if player is not None and player.playing:
+                step = player.current(now)
+                if step is None:
+                    player.stop()
+                    mode, roll = 0, 0
+                    log(t0, f"sequence done, sticks neutral; sends in {args.sends_log}")
             try:
-                udp.sendto(link.setpoint(mode, roll=roll), dest)
+                if step is not None:
+                    frame = link.setpoint(
+                        1, roll=step.roll, pitch=step.pitch, yaw=step.yaw_rate
+                    )
+                else:
+                    frame = link.setpoint(mode, roll=roll)
+                udp.sendto(frame, dest)
                 last_sent = now
+                if step is not None:
+                    sends_log.write(now, step)
                 if udp_error:
                     log(t0, "UDP sending again")
                     udp_error = ""
@@ -699,10 +727,23 @@ def run(args) -> None:
                         send_tcp(link.tcp(MsgType.RESUME_REQUEST), "RESUME_REQUEST")
                     elif cmd == "n":
                         mode, roll = 0, 0
+                        if player is not None:
+                            player.stop()
                         log(t0, "neutral sticks")
                     elif cmd == "m":
                         mode, roll = 1, parse_roll(words)
+                        if player is not None:
+                            player.stop()
                         log(t0, f"mode 1, roll {roll}")
+                    elif cmd == "p":
+                        if player is None:
+                            player, sends_log = open_sequence(args.sends_log)
+                        player.start(time.monotonic())
+                        log(
+                            t0,
+                            f"playing the sim-to-real sequence ({len(player.steps)} steps), "
+                            f"sends logged to {args.sends_log}",
+                        )
                     elif cmd == "s":
                         udp_on = False
                         stopped_at = last_sent
@@ -784,6 +825,11 @@ def main() -> None:
     )
     p.add_argument(
         "--print-every", type=float, default=0.5, help="STATE print period in s"
+    )
+    p.add_argument(
+        "--sends-log",
+        default="sends.csv",
+        help="where `p` logs each send of the sim-to-real sequence (#244)",
     )
     p.add_argument(
         "--gen-psk", action="store_true", help="create a PSK in secrets.json and exit"

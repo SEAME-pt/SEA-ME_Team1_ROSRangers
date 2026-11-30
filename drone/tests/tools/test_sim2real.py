@@ -345,3 +345,60 @@ def test_analyze_ignores_an_empty_axis_entry(tmp_path, capsys):
     write_log(log, [(0.0, "level", 1500, 1500, 1500, 0.004, 1500, 1500, 1500)])
     analyze.main([str(log), "--axes", "yaw,"])
     assert "1 setpoints" in capsys.readouterr().out
+
+
+# --- run 3 sender: player.py (ground_link.py key `p`)
+
+import player  # noqa: E402
+
+
+def test_the_player_walks_the_steps_in_time():
+    steps = [sequence.Step("a", 2.0), sequence.Step("b", 1.0, roll=300)]
+    p = player.SequencePlayer(steps)
+    assert p.current(10.0) is None  # not started
+    p.start(10.0)
+    assert p.current(11.99).name == "a"
+    assert p.current(12.0).name == "b"
+    assert p.current(13.0) is None  # past the end
+    p.stop()
+    assert not p.playing and p.current(10.5) is None
+
+
+def test_the_default_player_plays_the_whole_sequence():
+    p = player.SequencePlayer()
+    p.start(0.0)
+    assert p.current(0.0).name == "level start"
+    assert p.current(sequence.total_seconds() - 0.01).name == "level end"
+    assert p.current(sequence.total_seconds()) is None
+
+
+def test_the_sends_log_feeds_merge(tmp_path):
+    path = tmp_path / "sends.csv"
+    log = player.SendsLog(path)
+    roll = sequence.Step("roll +300", 1.0, roll=300)
+    log.write(5.0, roll)
+    log.close()
+    rows = merge.read_csv(path)
+    assert rows == [
+        {
+            "t_send_s": "5.000000",
+            "step": "roll +300",
+            "cmd_roll": "1650",
+            "cmd_pitch": "1500",
+            "cmd_yaw": "1500",
+        }
+    ]
+    merged = merge.merge(rows, [reading(5.004, 1650)])
+    assert merged[0]["rc_roll"] == "1650"
+
+
+def test_ground_link_opens_the_player_and_its_log(tmp_path):
+    import ground_link
+
+    p, log = ground_link.open_sequence(tmp_path / "sends.csv")
+    try:
+        assert not p.playing
+        assert len(p.steps) == len(sequence.steps())
+    finally:
+        log.close()
+    assert (tmp_path / "sends.csv").read_text().startswith("t_send_s,step,")
