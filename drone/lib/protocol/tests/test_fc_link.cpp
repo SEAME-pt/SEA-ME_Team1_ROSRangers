@@ -796,17 +796,13 @@ TEST(FcLink, OverrideUnknownWhenTheStatusHasNoBitForTheBox) {
   // The box list puts MSP OVERRIDE at box 35 (page 1), but MSP_STATUS sends
   // only the first 4 mode bytes (boxes 0-31): unknown, never "off".
   sd::FcLink fc;
-  Bytes page0;
-  for (std::uint8_t i = 0; i < 32; ++i) {
-    page0.push_back(i < 30 ? i : static_cast<std::uint8_t>(i + 30));
-  }
   const Bytes page1 = {51, 52, 53, 50, 57};
   int pages = 0;
   for (std::uint32_t t = 0; t <= 1000; ++t) {
     Bytes req; // page 1 is asked with a payload, so not poll_cmd()
     const int cmd = poll_frame(fc, t, req);
     if (cmd == sd::msp::kBoxIds) {
-      const Bytes &page = pages == 0 ? page0 : page1;
+      const Bytes &page = pages == 0 ? kBoxIdsPage0Full : page1;
       answer(fc, reply_frame(sd::msp::kBoxIds, page), t);
       ++pages;
     } else if (cmd == sd::msp::kStatus) {

@@ -133,5 +133,5 @@ def test_an_ota_env_gets_the_ota_password_and_runs_the_guard(run):
     env = run(PROFILE, SECRETS, good)
     assert env.upload_flags == ["--auth=ota-pass-22"]
 
-    with pytest.raises(Refused):
+    with pytest.raises(Refused, match="bootloader sector"):
         run(PROFILE, SECRETS, dict(good, **{"board_build.f_flash": "40000000L"}))
