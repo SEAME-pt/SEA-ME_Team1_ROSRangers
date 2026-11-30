@@ -3,6 +3,7 @@ title: E-stop Fault Runbook
 type: test-plan
 status: draft
 date: 2026-11-30
+updated: 2026-11-30
 project: SEA autonomous drone
 aliases:
   - Fault Runbook
@@ -61,7 +62,7 @@ These run in `hil.yaml` (`pytest drone/tests/hil/gateway/wifi`; H7 in a second S
 | H4 | Replayed packet | Same test (duplicate seq, old seq); `test_wrong_psk_hello_gets_no_ack_and_the_session_keeps_running` | Frame refused; a wrong HELLO gets no ACK and the session keeps running | n/a (pass/fail) | ✅ in CI |
 | H5 | Out-of-range values | `test_armed_setpoint_reaches_the_fc_clamped` (roll 1500) | Value clamped at the ESP | n/a (pass/fail) | ✅ in CI |
 | H6 | FC silent | `test_a_silent_fc_is_reported_within_500_ms` | FC link lost | silence → `FC_LINK_LOST` (the test asserts ≤ 500 ms) | ✅ in CI |
-| H7 | ESP reset | `test_esp_reset_mid_session_needs_a_new_hello_and_arm` (own SoftAP window in `hil.yaml`, `-k esp_reset`) | After the reboot the ESP is in `NO_SESSION`: the old session's ground values never reach the FC, a new session starts in `SESSION_IDLE` and needs an operator ARM; only neutral RC on the UART | reset → new HELLO_ACK (printed by the test; it includes the test's own 1 s of old-session sending first) | ✅ 2026-11-30: passed in 2 of 2 HIL runs, reset → new HELLO_ACK 2.2 s |
+| H7 | ESP reset | `test_esp_reset_mid_session_needs_a_new_hello_and_arm` (own SoftAP window in `hil.yaml`, `-k esp_reset`) | After the reboot the ESP is in `NO_SESSION`: the old session's ground values never reach the FC, a new session starts in `SESSION_IDLE` and needs an operator ARM; only neutral RC on the UART | reset → new HELLO_ACK (printed by the test with `-rP`; it includes the test's own 1 s of old-session sending first) | ✅ In CI on `dev` since 2026-11-30 (#262, with the reboot proof: boot release, no BYE "replaced"). 4 of 4 green: 3 branch runs, then `dev` run 46408613832; reset → new HELLO_ACK 2.0–2.2 s |
 
 ## 5. Drone, props off (`ground_link.py`)
 
