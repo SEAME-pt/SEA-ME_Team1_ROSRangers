@@ -129,7 +129,8 @@ jobs:
             pid=$(cat esp-join.pid)
             kill "$pid" 2>/dev/null && tail --pid="$pid" -f /dev/null
             exec "$@"' _ \
-            pytest drone/tests/hil/gateway/wifi -v --junitxml=hil-wifi-report.xml
+            pytest drone/tests/hil/gateway/wifi -v -k "not esp_reset" \
+              --junitxml=hil-wifi-report.xml
 
       # Also after a failed join or an earlier failure: that is when it counts
       - name: ESP output in the SoftAP window
@@ -141,6 +142,17 @@ jobs:
           kill "$pid" 2>/dev/null && tail --pid="$pid" -f /dev/null
           cat esp-join.txt 2>/dev/null || echo "no ESP log: the holder never wrote one"
           [[ ! -s esp-join.err ]] || { echo "holder output:"; cat esp-join.err; }
+
+      # E-stop runbook H7 (#258): the ESP reset drops the SoftAP and the Pi
+      # re-joins it, which does not fit in the window above next to the other
+      # Wi-Fi tests (34 s of 50 on 2026-11-30). Its own, shorter window
+      - name: Wi-Fi ESP reset test (second offline window)
+        timeout-minutes: 3
+        run: |
+          . .venv/bin/activate
+          exec drone/tests/hil/softap_window.sh 40 -- \
+            pytest drone/tests/hil/gateway/wifi -v -k esp_reset \
+            --junitxml=hil-wifi-reset-report.xml
 
       - uses: actions/upload-artifact@v4
         if: always()

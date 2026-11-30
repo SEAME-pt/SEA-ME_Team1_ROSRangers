@@ -33,6 +33,7 @@ from bench import (
     check_frames,
     msp,
     open_esp,
+    pulse_reset,
     setpoint_to_rc,
     skip_or_fail,
 )
@@ -456,3 +457,58 @@ def test_resume_only_through_the_handshake(fake_fc, armed):
     armed.stream(0.5, mode=1, roll=500)
     rc = [f.payload for _, f in fake_fc.snapshot()[1] if f.cmd == RC]
     assert rc.count(LOSS_RC) >= 15, "ground values did not come back after RESUME OK"
+
+
+# --- ESP reset (E-stop runbook H7, #258). Runs last and in its own SoftAP
+# window (hil.yaml `-k esp_reset`): the reset drops the SoftAP, and the Pi's
+# re-join does not fit in the main window's 50 s next to the other tests.
+
+
+def send_quietly(ground, seconds, **axes):
+    """SETPOINTs on `ground`'s session for `seconds`, ignoring send errors:
+    while the ESP reboots the SoftAP is gone and sendto() can fail."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            ground.udp.sendto(ground.link.setpoint(1, **axes), ESP)
+        except OSError:
+            pass
+        time.sleep(TICK_S)
+
+
+def test_esp_reset_mid_session_needs_a_new_hello_and_arm(fake_fc, armed):
+    """E-stop runbook H7: the ESP resets while the ground streams ground
+    values. After the reboot it is in NO_SESSION: the old session's frames
+    never reach the FC, and a new session starts in SESSION_IDLE (control
+    needs a new operator ARM, REQ-SAF-023). Only neutral RC reaches the FC."""
+    # Armed by the `armed` fixture: HIL bench exception to REQ-SAF-023
+    # (Requirements.md, 2026-11-10, #106)
+    armed.stream(0.5, mode=1, roll=500)
+    t_reset = time.monotonic()
+    pulse_reset(fake_fc.port)
+    # The old ground keeps going through the reboot, as a ground that missed it
+    send_quietly(armed, 1.0, roll=500)
+
+    fresh = Ground(psk())  # waits for the reboot and the SoftAP re-join
+    assert (
+        fresh.tcp is not None
+    ), f"no HELLO_ACK within {OPEN_DEADLINE_S} s of the reset"
+    back = time.monotonic() - t_reset
+    print(f"ESP reset -> new HELLO_ACK in {back:.1f} s")
+    try:
+        fake_fc.clear()  # drop the boot bytes; from here only the gateway talks
+        t = time.monotonic()
+        # The old session keeps sending ground values, the new one neutral,
+        # unarmed: neither may move a stick
+        end = t + 1.5
+        while time.monotonic() < end:
+            send_quietly(armed, TICK_S, roll=500)
+            fresh.stream(TICK_S)
+        states = fresh.stream(0.3)
+        assert states, "no STATE on the new session"
+        assert states[-1].esp_state == EspState.SESSION_IDLE, states[-1].esp_state
+        raw, frames, bad = fake_fc.snapshot()
+        check_frames(raw, frames, bad)  # every RC neutral
+        assert any(f.cmd == RC for _, f in frames), "no RC at all after the reboot"
+    finally:
+        fresh.close()
