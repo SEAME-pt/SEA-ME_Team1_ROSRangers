@@ -19,6 +19,7 @@ import time
 import pytest
 from bench import (
     APP_BAUD,
+    ARMING_DISABLED,
     BOX_MSP_OVERRIDE,
     FAKE_ARMING_FLAGS,
     FAKE_BOXIDS,
@@ -28,11 +29,14 @@ from bench import (
     FAKE_VBAT_CV,
     NEUTRAL,
     RC,
+    RELEASE,
     FakeFc,
     Setpoint,
     check_frames,
+    crash_markers,
     msp,
     open_esp,
+    pulse_reset,
     setpoint_to_rc,
     skip_or_fail,
 )
@@ -456,3 +460,75 @@ def test_resume_only_through_the_handshake(fake_fc, armed):
     armed.stream(0.5, mode=1, roll=500)
     rc = [f.payload for _, f in fake_fc.snapshot()[1] if f.cmd == RC]
     assert rc.count(LOSS_RC) >= 15, "ground values did not come back after RESUME OK"
+
+
+# --- ESP reset (E-stop runbook H7, #258). Runs last and in its own SoftAP
+# window (hil.yaml `-k esp_reset`): the reset drops the SoftAP, and the Pi's
+# re-join does not fit in the main window's 50 s next to the other tests.
+
+
+def send_quietly(ground, **axes):
+    """One SETPOINT on `ground`'s session, ignoring send errors: while the
+    ESP reboots the SoftAP is gone and sendto() can fail."""
+    try:
+        ground.udp.sendto(ground.link.setpoint(1, **axes), ESP)
+    except OSError:
+        pass
+
+
+def test_esp_reset_mid_session_needs_a_new_hello_and_arm(fake_fc, armed):
+    """E-stop runbook H7: the ESP resets while the ground streams ground
+    values. After the reboot it is in NO_SESSION: the old session's frames
+    never reach the FC, and a new session starts in SESSION_IDLE (control
+    needs a new operator ARM, REQ-SAF-023). Only neutral RC reaches the FC.
+
+    A new HELLO without a reset also ends in SESSION_IDLE (the old session is
+    replaced, Link::confirm_pending), so the test first proves the reboot:
+    the gateway's boot release (MSP_SET_ARMING_DISABLED 0, ADR-024), which
+    only a boot sends, and, at the end, no BYE "replaced" to the old session
+    (#262 review)."""
+    # Armed by the `armed` fixture: HIL bench exception to REQ-SAF-023
+    # (Requirements.md, 2026-11-10, #106)
+    armed.stream(0.5, mode=1, roll=500)
+    fake_fc.clear()  # from here: only what the ESP sends after the pulse
+    t_reset = time.monotonic()
+    pulse_reset(fake_fc.port)
+    # The old ground keeps going through the reboot, as a ground that missed it
+    end = t_reset + 1.0
+    while time.monotonic() < end:
+        send_quietly(armed, roll=500)
+        time.sleep(TICK_S)
+
+    fresh = Ground(psk())  # waits for the reboot and the SoftAP re-join
+    assert (
+        fresh.tcp is not None
+    ), f"no HELLO_ACK within {OPEN_DEADLINE_S} s of the reset"
+    back = time.monotonic() - t_reset
+    print(f"ESP reset -> new HELLO_ACK in {back:.1f} s")
+    try:
+        # The reboot really happened: the boot release went to the FC, no
+        # crash on the UART, and the old session was not merely replaced
+        raw, frames, _ = fake_fc.snapshot()
+        assert not crash_markers(raw), f"crash on UART0: {raw[:300]!r}"
+        releases = [
+            t for t, f in frames if f.cmd == ARMING_DISABLED and f.payload == RELEASE
+        ]
+        assert releases, "no boot release after the pulse: the ESP did not reset"
+
+        fake_fc.clear()  # drop the boot bytes; from here only the gateway talks
+        # The old session keeps sending ground values, the new one neutral at
+        # 50 Hz, unarmed: neither may move a stick
+        fresh.stream(1.5, each=lambda: send_quietly(armed, roll=500))
+        states = fresh.stream(0.3)
+        assert states, "no STATE on the new session"
+        assert states[-1].esp_state == EspState.SESSION_IDLE, states[-1].esp_state
+        raw, frames, bad = fake_fc.snapshot()
+        check_frames(raw, frames, bad)  # every RC neutral
+        assert any(f.cmd == RC for _, f in frames), "no RC at all after the reboot"
+        # Without a reset the new session's first UDP frame (sent above) would
+        # have replaced the old one, with a BYE "replaced" on the old TCP
+        armed.poll_tcp()
+        byes = [t for t, typ, _ in armed.tcp_rx if typ == MsgType.BYE and t >= t_reset]
+        assert not byes, "the old session got a BYE: replaced, not reset"
+    finally:
+        fresh.close()

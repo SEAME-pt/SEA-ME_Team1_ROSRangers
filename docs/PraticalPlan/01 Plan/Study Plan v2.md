@@ -2,7 +2,7 @@
 title: Study Plan v2 — Sprint 0 and Module 1
 type: plan
 date: 2026-10-15
-updated: 2026-11-24
+updated: 2026-11-30
 status: active
 version: 2.1
 project: SEA autonomous drone
@@ -183,7 +183,7 @@ Tracks B, C and E rotate between people ([[Team Tracks]] §1), so each deliverab
 | HIL job on the self-hosted runner | D | first run 2026-11-13 (week 4) | REQ-SW-004 |
 | Real-time profile (Betaflight `tasks` + ESP loop jitter, plotted from logs) | D | 2026-11-20 (week 5) | REQ-SW-005 |
 | Sim-to-real report | E | 2026-12-11 | REQ-SYS-002 |
-| E-stop under fault injection (sim, HIL, cage) | A + C | rehearsal 2026-12-04, live 2026-12-11 | REQ-SAF-021 |
+| E-stop under fault injection (sim, HIL, cage); one command per fault in the [[E-stop Fault Runbook]] (#258, 2026-11-30) | A + C | rehearsal 2026-12-04, live 2026-12-11 | REQ-SAF-021 |
 | Kill switch and pilot takeover | A | bench done 2026-10-22; cage before the first override flight | REQ-SAF-022, REQ-SAF-002 |
 
 Requirement IDs are listed in [[Requirements]]. See also [[Weekly Rituals]].

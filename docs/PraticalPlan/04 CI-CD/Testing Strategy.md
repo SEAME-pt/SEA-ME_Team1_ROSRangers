@@ -3,7 +3,7 @@ title: Testing Strategy
 type: test-plan
 status: draft
 date: 2026-10-21
-updated: 2026-11-24
+updated: 2026-11-30
 project: SEA autonomous drone
 aliases:
   - Communication Test Plan
@@ -81,7 +81,7 @@ Source: [`.github/workflows/ci.yaml` L102–112](https://github.com/SEAME-pt/SEA
 ## 2. Fault-injection list (Module 1 E-stop demo)
 
 Kill `flight_interface` · kill the ground app · Wi-Fi off · ESP reset · bad MAC · replayed packet · out-of-range values · UART unplugged · ELRS TX off. These map onto **F1–F9** in [[ESP_to_FC]] §9.
-Each one has an **expected state** and a **measured time-to-safe-state**.
+Each one has an **expected state** and a **measured time-to-safe-state**. The command, expected safe state and time measurement for each fault and test level are in the [[E-stop Fault Runbook]] (#258, 2026-11-30).
 
 ## 3. Metrics to publish (the program wants numbers)
 

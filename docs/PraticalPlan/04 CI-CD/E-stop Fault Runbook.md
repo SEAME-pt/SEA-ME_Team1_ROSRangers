@@ -1,0 +1,107 @@
+---
+title: E-stop Fault Runbook
+type: test-plan
+status: draft
+date: 2026-11-30
+project: SEA autonomous drone
+aliases:
+  - Fault Runbook
+tags:
+  - testing
+  - safety
+  - module-1
+---
+
+# E-stop Fault Runbook
+
+One command per fault for the Module 1 E-stop demo (#245), with the **expected safe state written before the run** and how the time to that state is measured (REQ-SAF-021). Rehearsal on 2026-12-04 (#259), live demo on 2026-12-11.
+
+The faults are the [[Testing Strategy]] §2 list (F1–F9 in [[ESP_to_FC]] §9). "UART unplugged" is replaced by "FC silent", because the ESP is soldered to the FC ([[ADR-021 Removable ESP Connector|ADR-021]]).
+
+> [!warning] Safety
+> Props off for every drone step ([[Safety Rules]] #1). The radio and the safety pilot always win. No props-on flight until the flight cage is set up (#239). The ESP never arms: ARM is an operator action only (REQ-SAF-023).
+
+## 1. Before each run
+
+- Note the configuration in the results table: `dev` commit, gateway firmware SHA-256, Betaflight `diff all` file, `flight_interface` backend.
+- Read the row's expected safe state out loud before the fault is injected.
+- Start the timer source the row names (a log, `ground_link.py`'s printout, a video with a visible clock).
+
+## 2. The safe states
+
+| Name | What it means | Where it is defined |
+|---|---|---|
+| **ESP link failsafe** | The ESP sends neutral sticks from `T_fresh` (150 ms), enters `LINK_FAILSAFE` at `T_loss` (250 ms), stops RC 1 s later, so Betaflight falls back to the radio. Control comes back only through `RESUME_REQUEST` | [[ADR-004 ESP Failsafe\|ADR-004]] |
+| **Frame refused** | The ESP drops the frame, counts it in `rx_rejected`, nothing reaches the FC, and `T_loss` is not reset | Protocol Spec §4, [[ADR-002 Message Integrity\|ADR-002]], [[ADR-003 Sequence Acceptance\|ADR-003]] |
+| **Value clamped** | A value beyond its limit is cut to the limit, never passed on | ESP: Protocol Spec §5; ground: `guard.py` (F18, [[ADR-025 flight_interface Ground Node\|ADR-025]]) |
+| **Ground neutral** | `flight_interface` sends only neutral setpoints (stale or missing input) | [[ADR-025 flight_interface Ground Node\|ADR-025]] |
+| **PX4 Offboard-loss failsafe** | No setpoint stream: PX4 runs its own Offboard-loss action | [[PX4 SITL Setup]] |
+| **FC link lost** | The ESP reports `FC_LINK_LOST` within 500 ms and refuses ARM | #179, [[ESP_to_FC]] |
+| **Betaflight RX failsafe** | ELRS link lost: Betaflight stage 1, then stage 2 (`failsafe_procedure = DROP`) | Betaflight `diff all`, #257 |
+
+## 3. SITL (PX4, `make sim`)
+
+Start: `cd drone/ground && make sim` (needs `env/sim.env`). `C` below is `docker compose --env-file env/sim.env --profile sim`.
+
+| # | Fault | Command | Expected safe state | Time measured from → to | Ready? |
+|---|---|---|---|---|---|
+| S1 | Kill `flight_interface` | `$C kill -s SIGKILL flight_interface_sim` (no restart, A6) | PX4 Offboard-loss failsafe. **TODO:** write PX4's configured action here before the run (PX4 SITL Setup: RTL and land at the end of a run) | kill → PX4 mode change in the PX4 log | Needs #199 ✅ (PR #253 merged); dry run |
+| S2 | Kill the ground app | `$C kill -s SIGKILL mission controller` | Ground neutral: `flight_interface` sees no setpoint for `MAX_TARGET_TIMEOUT` (250 ms) and sends neutral; with the px4 backend neutral is PX4's position hold (F19) | kill → first neutral on `/flight/state` (`ros2 topic echo`) | Dry run |
+| S3 | Out-of-range values | `ros2 topic pub --once /control/attitude_setpoint std_msgs/msg/String` with roll 90° (JSON, see `controller_logic.py`) | Value clamped to 15° (F4, F18), the node logs the clamped field | publish → clamped value in the log | **TODO:** write the exact JSON and check the topic accepts a hand-published message |
+
+## 4. HIL bench (spare ESP on the Pi, CI)
+
+These run in `hil.yaml` (`pytest drone/tests/hil/gateway/wifi`; H7 in a second SoftAP window). On the bench the Pi plays the FC (`bench.FakeFc`) and the ground. A dispatch needs the team's OK (HIL queue).
+
+| # | Fault | Command (test) | Expected safe state | Time measured from → to | Ready? |
+|---|---|---|---|---|---|
+| H1 | Wi-Fi off (link loss) | `test_link_loss_failsafe_within_250_ms` | ESP link failsafe: neutral at 150 ms, `LINK_FAILSAFE_ENTERED` at 250 ms, RC stops 1 s later | last SETPOINT → `LINK_FAILSAFE_ENTERED` (the test asserts it) | ✅ in CI |
+| H2 | Resume after the loss | `test_resume_only_through_the_handshake` | SETPOINTs alone never end the failsafe; `RESUME_REQUEST` needs 500 ms of neutral | n/a (pass/fail) | ✅ in CI |
+| H3 | Bad MAC | `test_garbage_is_rejected_and_never_reaches_the_fc` (bad tag) | Frame refused | n/a (pass/fail, `rx_rejected` counted) | ✅ in CI |
+| H4 | Replayed packet | Same test (duplicate seq, old seq); `test_wrong_psk_hello_gets_no_ack_and_the_session_keeps_running` | Frame refused; a wrong HELLO gets no ACK and the session keeps running | n/a (pass/fail) | ✅ in CI |
+| H5 | Out-of-range values | `test_armed_setpoint_reaches_the_fc_clamped` (roll 1500) | Value clamped at the ESP | n/a (pass/fail) | ✅ in CI |
+| H6 | FC silent | `test_a_silent_fc_is_reported_within_500_ms` | FC link lost | silence → `FC_LINK_LOST` (the test asserts ≤ 500 ms) | ✅ in CI |
+| H7 | ESP reset | `test_esp_reset_mid_session_needs_a_new_hello_and_arm` (own SoftAP window in `hil.yaml`, `-k esp_reset`) | After the reboot the ESP is in `NO_SESSION`: the old session's ground values never reach the FC, a new session starts in `SESSION_IDLE` and needs an operator ARM; only neutral RC on the UART | reset → new HELLO_ACK (printed by the test; it includes the test's own 1 s of old-session sending first) | ✅ 2026-11-30: passed in 2 of 2 HIL runs, reset → new HELLO_ACK 2.2 s |
+
+## 5. Drone, props off (`ground_link.py`)
+
+Drone on the bench, props off, battery in, safety pilot with the radio. `python3 drone/tools/bench/ground_link.py | tee results/estop_<date>.log`, `n`, wait 2 s, `a`. The FC side is read over USB with `msp_check.py rc` where the row says so.
+
+Until #236 sets `msp_override_channels_mask = 8` with the SD switch, `override` stays UNKNOWN and nothing the ground sends moves a stick on the FC. The rows can still show the ESP's safe states; the "stick returns to neutral on the FC" part needs #236.
+
+| # | Fault | Command | Expected safe state | Time measured from → to | Ready? |
+|---|---|---|---|---|---|
+| D1 | Wi-Fi off (link loss) | `s` | ESP link failsafe | last SETPOINT → `LINK_FAILSAFE_ENTERED` (printed by `ground_link.py`; 254 ms on 2026-11-27) | ✅ (ESP side); FC side needs #236 |
+| D2 | Kill the ground app | `k` (sockets closed, no BYE) | ESP link failsafe | `k` → failsafe; read the ESP's state from a second `ground_link.py` or the HIL log | **TODO:** how to see the ESP's state after the only ground is gone |
+| D3 | Kill `flight_interface` | `make real`, then `docker kill ground-flight_interface` | ESP link failsafe (no BYE, A6) | kill → failsafe | Needs `make real` on the drone and `env/real.env` |
+| D4 | ESP reset | Power-cycle the ESP: **TODO** (it is soldered to the FC; a battery unplug resets the FC too) | ESP back in `NO_SESSION`; no ground value without a new HELLO and ARM | reset → reconnect refused until HELLO | **TODO:** agree how to reset the ESP alone |
+| D5 | Bad MAC | `g` (bad tag) | Frame refused, `rx_rejected` goes up, still `STREAMING` | n/a | ✅ |
+| D6 | Replayed packet | `g` (duplicate and old seq), `h` (replayed HELLO) | Frame refused; the replayed HELLO gets no session | n/a | ✅ |
+| D7 | Out-of-range values | **Missing:** `ground_link.py` keeps `m R` within ±1000 | Value clamped at the ESP | n/a | **TODO:** a flag to send one out-of-range SETPOINT, or point to H5 |
+| D8 | ELRS TX off | #257 (three cases, safety pilot) | Betaflight RX failsafe | TX off → failsafe flag in `MSP_STATUS` | Needs #257 |
+
+## 6. Results
+
+Filled in at the rehearsal (#259) and the live demo (#245): one line per row above.
+
+| # | Date | Config | Expected safe state | Seen | Time to safe state | Pass |
+|---|---|---|---|---|---|---|
+
+## 7. Related pages
+
+[[Testing Strategy]] · [[ESP_to_FC]] · [[Safety Rules]] · [[ADR-004 ESP Failsafe|ADR-004]] · [[ADR-025 flight_interface Ground Node|ADR-025]] · [[PX4 SITL Setup]] · [[HIL Overview]]
+
+## 8. Glossary
+
+| Term | Meaning |
+| --- | --- |
+| **E-stop** | Emergency stop: every path that takes control away from the ground and brings the drone to a defined safe state. |
+| **Fault injection** | Causing a fault on purpose (kill a process, cut the link, send bad data) to check the system reaches its safe state. |
+| **Safe state** | The state the system must end in after a fault, written down before the test. |
+| **Time to safe state** | Time from the fault to the safe state, measured per run (REQ-SAF-021). |
+| **`T_fresh` / `T_loss`** | 150 ms without a SETPOINT: neutral sticks; 250 ms: `LINK_FAILSAFE` ([[ADR-004 ESP Failsafe\|ADR-004]]). |
+| **HIL** | Hardware-in-the-loop: the spare ESP on the Pi, with the Pi playing the FC and the ground. |
+| **SITL** | Software-in-the-loop: the flight stack (PX4 or Betaflight) running on a PC. |
+| **Offboard-loss failsafe** | PX4's own action when the offboard setpoint stream stops. |
+| **RX failsafe** | Betaflight's action when the radio link is lost (stage 1 hold, stage 2 `DROP`). |
+| **`rx_rejected`** | The ESP's count of frames it refused, sent to the ground in STATE. |
