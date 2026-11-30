@@ -3,7 +3,7 @@ title: CI/CD Overview
 type: ci-cd
 status: draft
 date: 2026-10-21
-updated: 2026-11-23
+updated: 2026-11-30
 project: SEA autonomous drone
 owner: Track D
 tags:
@@ -27,7 +27,7 @@ flowchart LR
   PR["PR → dev / main"] --> L["lint<br/>pre-commit"]
   L --> CPP["protocol C++<br/>build + GoogleTest + gcovr<br/>clang-tidy + cppcheck"]
   L --> PY["ground Python<br/>pytest + coverage"]
-  L --> FW["ESP firmware<br/>PlatformIO esp"]
+  L --> FW["ESP firmware<br/>PlatformIO build<br/>cppcheck (pio check)"]
   L --> ROS["ground ROS 2<br/>colcon test + coverage"]
   L --> DCK["ground Docker<br/>smoke test"]
   CPP --> SITL["Betaflight SITL<br/>MSP integration"]

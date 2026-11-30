@@ -1360,7 +1360,14 @@ struct LateLink {
     EXPECT_EQ(c.late_bound_ms, 200U); // the default is on
     return c;
   }
-  explicit LateLink(std::uint32_t esp_ms = 3000) : link(config(), io) {
+  static sd::LinkConfig config(std::uint32_t late_bound_ms) {
+    sd::LinkConfig c = config();
+    c.late_bound_ms = late_bound_ms;
+    return c;
+  }
+  explicit LateLink(std::uint32_t esp_ms = 3000,
+                    std::uint32_t late_bound_ms = 200)
+      : link(config(late_bound_ms), io) {
     g_rng = 1;
     g_rng_zero = false;
     link.set_fc_alive(true, esp_ms);
@@ -1408,6 +1415,17 @@ TEST(LateLinkTest, ALateArmIsRefused) {
   const Bytes arm = l.g.tcp(MsgType::kArmControlRequest, u8(kMask));
   l.link.on_tcp_frame(0, arm.data(), arm.size(), 3330);
   EXPECT_EQ(l.link.state(), EspState::kSessionIdle);
+}
+
+TEST(LateLinkTest, AHugeLateBoundIsCappedNotWrapped) {
+  // #205 review: 4,294,968 ms * 1000 = 4,294,968,000 us wraps past 2^32
+  // (4,294,967,296) to a 704 us bound, which would refuse nearly every control
+  // frame. The Link caps it at kLateBoundMaxMs (10 s) before multiplying.
+  LateLink l(3000, 4294968);
+  ASSERT_TRUE(sd::is_accepted(l.setpoint(3010, 3020)));
+  EXPECT_TRUE(sd::is_accepted(l.setpoint(3030, 3030 + 9000)));
+  EXPECT_EQ(l.setpoint(3050, 3050 + sd::kLateBoundMaxMs + 1000),
+            sd::RxResult::kLate);
 }
 
 TEST(LateLinkTest, WorksAcrossTheMillisWrap) {

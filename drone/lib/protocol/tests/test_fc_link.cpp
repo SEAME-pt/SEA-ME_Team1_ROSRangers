@@ -231,6 +231,18 @@ TEST(FcLink, SurvivesTheMillisWrap) {
   EXPECT_EQ(fc.counters().timeouts, 0U);
 }
 
+TEST(FcLink, ATooLongReplyIsCountedAndTheNextOneIsRead) {
+  sd::FcLink fc;
+  ASSERT_EQ(poll_cmd(fc, 0), sd::msp::kAttitude);
+  const Bytes too_long(sd::msp::kMaxPayload + 1, 0);
+  answer(fc, reply_frame(sd::msp::kAttitude, too_long), 1);
+  EXPECT_EQ(fc.counters().too_long, 1U);
+  EXPECT_FALSE(fc.telemetry().has_attitude);
+  // The parser skipped exactly that frame: the good reply after it counts.
+  answer(fc, reply_frame(sd::msp::kAttitude, Bytes(6, 0)), 2);
+  EXPECT_TRUE(fc.telemetry().has_attitude);
+}
+
 TEST(FcLink, PollRefusesASmallBuffer) {
   sd::FcLink fc;
   std::uint8_t out[3];
@@ -557,6 +569,21 @@ TEST(FcLink, RcStoppedThenRestartedNeedsAnotherSecond) {
   EXPECT_TRUE(fc.rc_accepted(4099));
 }
 
+TEST(FcLink, RcAcceptedNeverComesBackAcrossTheMillisWrap) {
+  // The FC goes silent while RC is accepted. 2^32 ms after the last ack the
+  // clock reads the same value again, which must not look like a fresh ack.
+  sd::FcLink fc;
+  run_fc(fc, 0, 1500, all_good);
+  ASSERT_TRUE(fc.rc_accepted(1499));
+  std::uint8_t out[sd::msp::kMaxFrame];
+  const std::uint32_t silent_until = 1500 + sd::kMaxValueAgeMs + 200;
+  for (std::uint32_t t = 1500; t <= silent_until; t += 10) {
+    fc.poll(t, out, sizeof out);
+  }
+  EXPECT_FALSE(fc.rc_accepted(silent_until));
+  EXPECT_FALSE(fc.rc_accepted(1499)); // the same clock reading as before
+}
+
 TEST(FcLink, FcComesBackOnlyAfter250MsOfReplies) {
   sd::FcLink fc;
   run_fc(fc, 0, 100, all_good);
@@ -763,6 +790,37 @@ TEST(FcLink, OverrideBoxOnTheSecondPage) {
   EXPECT_EQ(pages, 2);
   EXPECT_EQ(fc.override_box(), 35);
   EXPECT_EQ(fc.override_state(1000), sd::OverrideState::kOn);
+}
+
+TEST(FcLink, OverrideUnknownWhenTheStatusHasNoBitForTheBox) {
+  // The box list puts MSP OVERRIDE at box 35 (page 1), but MSP_STATUS sends
+  // only the first 4 mode bytes (boxes 0-31): unknown, never "off".
+  sd::FcLink fc;
+  Bytes page0;
+  for (std::uint8_t i = 0; i < 32; ++i) {
+    page0.push_back(i < 30 ? i : static_cast<std::uint8_t>(i + 30));
+  }
+  const Bytes page1 = {51, 52, 53, 50, 57};
+  int pages = 0;
+  for (std::uint32_t t = 0; t <= 1000; ++t) {
+    Bytes req; // page 1 is asked with a payload, so not poll_cmd()
+    const int cmd = poll_frame(fc, t, req);
+    if (cmd == sd::msp::kBoxIds) {
+      const Bytes &page = pages == 0 ? page0 : page1;
+      answer(fc, reply_frame(sd::msp::kBoxIds, page), t);
+      ++pages;
+    } else if (cmd == sd::msp::kStatus) {
+      answer(fc, reply_frame(sd::msp::kStatus, kStatusOverrideOff), t);
+    } else if (cmd >= 0) {
+      answer(fc,
+             reply_frame(static_cast<std::uint8_t>(cmd),
+                         {0, 1, 48, 0, 0, 0, 0, 0, 0}),
+             t);
+    }
+  }
+  ASSERT_EQ(fc.override_box(), 35);
+  EXPECT_TRUE(fc.status_fresh(1000, 500));
+  EXPECT_EQ(fc.override_state(1000), sd::OverrideState::kUnknown);
 }
 
 TEST(FcLink, BoxListExpiresWhenNotReadFor10Seconds) {
