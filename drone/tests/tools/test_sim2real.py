@@ -212,3 +212,38 @@ def test_merge_sorts_its_inputs():
     rows = merge.merge([send(0.02), send(0.00)], [reading(0.025), reading(0.005)])
     assert [r["t_send_s"] for r in rows] == ["0.0", "0.02"]
     assert [r["t_read_s"] for r in rows] == ["0.005", "0.025"]
+
+
+# --- stick units <-> degrees (Betaflight's ACTUAL curve, #244)
+
+
+def test_deflection_follows_the_esps_microseconds():
+    assert sequence.deflection(300) == pytest.approx(0.3)
+    assert sequence.deflection(-1000) == pytest.approx(-1.0)
+    assert sequence.deflection(1) == 0.0  # 1 unit rounds to 1500 us (v / 2)
+
+
+def test_the_angle_target_is_not_linear_in_the_stick():
+    assert sequence.angle_deg(1000) == pytest.approx(15.0)
+    assert sequence.angle_deg(300) == pytest.approx(15 * 75 / 670)  # 1.68 deg
+    assert sequence.angle_deg(-300) == pytest.approx(-sequence.angle_deg(300))
+
+
+def test_yaw_rate_at_full_stick_is_the_default_max_rate():
+    assert sequence.yaw_rate_dps(1000) == pytest.approx(670.0)
+    assert sequence.yaw_rate_dps(300) == pytest.approx(75.0)
+
+
+@pytest.mark.parametrize("deg", [-15.0, -5.0, 0.0, 1.0, 5.0, 10.0, 15.0])
+def test_units_for_angle_inverts_angle_deg(deg):
+    # Within one microsecond (2 units) of the target, the ESP's resolution
+    units = sequence.units_for_angle(deg)
+    step = sequence.angle_deg(2)  # the angle of one microsecond near the middle
+    slope_margin = 0.05  # deg: one microsecond at full deflection is ~0.03 deg
+    assert sequence.angle_deg(units) == pytest.approx(deg, abs=max(step, slope_margin))
+
+
+def test_the_guards_yaw_cap_in_stick_units():
+    assert sequence.units_for_yaw_rate(45.0) == 222
+    assert sequence.units_for_yaw_rate(-45.0) == -222
+    assert sequence.yaw_rate_dps(222) == pytest.approx(45.0, abs=0.7)

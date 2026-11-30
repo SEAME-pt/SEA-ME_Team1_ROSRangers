@@ -65,3 +65,69 @@ def expected_rc(step: Step) -> list[int]:
     """MSP_SET_RAW_RC channels (AETR + 4 aux) the ESP sends for this step.
     Example: roll +300 -> roll 1650 us, the rest 1500, throttle 1000."""
     return setpoint_to_rc(step.setpoint())
+
+
+# --- Stick units <-> degrees on the drone (#244, decided 2026-11-30) -------
+#
+# Betaflight 2026.6.2 turns a stick deflection d (-1..1, 1 = 500 us from the
+# centre) into a rate with its ACTUAL rate curve (fc/rc.c applyActualRates):
+#     rate(d) = center * d + (max - center) * d * |d|      (expo 0)
+# and, in ANGLE mode, into an angle target through the same curve
+# (flight/pid.c pidLevel):
+#     angle(d) = angle_limit * rate(d) / max
+# So the mapping is not linear: 300 units (d 0.3) is 1.7 deg, not 4.5 deg.
+# The drone's settings: angle_limit 15 (diff_all baseline), the rates at the
+# defaults (read in SITL on 2026-11-30: ACTUAL, rc_rate 7 = 70 deg/s centre,
+# srate 67 = 670 deg/s max, expo 0, deadband 0).
+ANGLE_LIMIT_DEG = 15.0
+CENTER_DPS = 70.0
+MAX_DPS = 670.0
+
+
+def deflection(units: int) -> float:
+    """Stick units -> Betaflight's deflection, through the ESP's mapping to
+    microseconds (setpoint_to_rc: 2 units per us). Example: 300 -> 1650 us
+    -> (1650 - 1500) / 500 = 0.3."""
+    us = setpoint_to_rc(Setpoint(1, units, 0, 0, 0))[0]
+    return (us - 1500) / 500
+
+
+def rate_dps(d: float) -> float:
+    """Betaflight's ACTUAL rate curve with expo 0. Example: d 0.3 ->
+    70 * 0.3 + 600 * 0.3 * 0.3 = 21 + 54 = 75 deg/s; d 1 -> 670 deg/s."""
+    return CENTER_DPS * d + (MAX_DPS - CENTER_DPS) * d * abs(d)
+
+
+def angle_deg(units: int) -> float:
+    """The ANGLE-mode target for a roll or pitch setpoint. Example: 300 ->
+    15 * 75 / 670 = 1.68 deg; 1000 -> 15 deg."""
+    return ANGLE_LIMIT_DEG * rate_dps(deflection(units)) / MAX_DPS
+
+
+def yaw_rate_dps(units: int) -> float:
+    """The yaw rate for a yaw-rate setpoint. Example: 300 -> 75 deg/s."""
+    return rate_dps(deflection(units))
+
+
+def deflection_for_rate(rate: float) -> float:
+    """The inverse of rate_dps(): solves (max - center) * d^2 + center * d =
+    |rate| for d >= 0, then gives it the rate's sign. Example: 45 deg/s ->
+    (-70 + sqrt(70^2 + 4 * 600 * 45)) / (2 * 600) = (-70 + 336.0) / 1200
+    = 0.2217."""
+    a = MAX_DPS - CENTER_DPS
+    root = (-CENTER_DPS + (CENTER_DPS**2 + 4 * a * abs(rate)) ** 0.5) / (2 * a)
+    if rate < 0:
+        return -root
+    return root
+
+
+def units_for_angle(deg: float) -> int:
+    """Stick units for an ANGLE-mode target in degrees. Example: 5 deg ->
+    rate 5 * 670 / 15 = 223.3 deg/s -> d 0.5545 -> 555 units."""
+    return round(1000 * deflection_for_rate(deg * MAX_DPS / ANGLE_LIMIT_DEG))
+
+
+def units_for_yaw_rate(dps: float) -> int:
+    """Stick units for a yaw rate. Example: 45 deg/s (the guard's cap) ->
+    d 0.2217 -> 222 units."""
+    return round(1000 * deflection_for_rate(dps))
