@@ -347,6 +347,15 @@ jobs:
           SEAME_AP_PASS: ci-dummy-ap-pass
           SEAME_OTA_PASS: ci-dummy-ota-pass
           SEAME_PSK: "0000000000000000000000000000000000000000000000000000000000000000"
+      - name: Static analysis (cppcheck)
+        # pio check with check_* from platformio.ini, every env built above. A bare
+        # --fail-on-defect=low fails only on low ones: list all three (#246)
+        run: pio check -d drone/firmware/esp8266 -e esp -e esp_bridge -e esp_diag_timing -e esp_diag_tcp -e esp_diag_wdt -e esp_diag_udp -e esp_diag_uart -e esp_loop_timing -e esp_late_log --fail-on-defect=low --fail-on-defect=medium --fail-on-defect=high
+        env: # secrets.py runs here too
+          SEAME_AP_SSID: ci-dummy-ssid
+          SEAME_AP_PASS: ci-dummy-ap-pass
+          SEAME_OTA_PASS: ci-dummy-ota-pass
+          SEAME_PSK: "0000000000000000000000000000000000000000000000000000000000000000"
       - uses: actions/upload-artifact@v4
         with:
           name: esp-firmware

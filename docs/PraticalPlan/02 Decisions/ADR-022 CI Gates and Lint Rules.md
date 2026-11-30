@@ -3,7 +3,7 @@ title: ADR-022 — CI Gates and Lint Rules
 type: adr
 status: accepted
 date: 2026-10-21
-updated: 2026-11-24
+updated: 2026-11-30
 project: SEA autonomous drone
 aliases:
   - D22
@@ -67,6 +67,8 @@ The gate in §3.2 grew with the packages. `ci.yaml` (`ground-ros2`, `ROS_PKGS`) 
 
 > Update 2026-11-23 (#232, PR #233): a local pre-commit hook `golden-vectors` runs `python3 drone/tests/vectors/generate.py --check` when a file in `drone/tests/vectors/` changes, and always in the `lint` job (`--all-files`). Until now nothing in CI checked that the committed vectors still match their independent generator, so a hand-edited vector (a protocol change, vectors `README.md` §4) or a generator change without a regenerate went unnoticed. Standard library only, under a second.
 
+> Update 2026-11-30 (#246): the `esp-firmware` job now runs **cppcheck** on `drone/firmware/esp8266/src` with `pio check`, for every env it builds, and fails on any finding (`--fail-on-defect` low, medium and high: one value alone fails only on that severity). The checks are the protocol library's (`--enable=warning,style,performance --inline-suppr`, `check_*` in `platformio.ini`). `unusedFunction` stays off as in the library: cppcheck can't see the library calling the `LinkIo` overrides nor the core calling `setup()`/`loop()`, so its 9 findings were all false. No other finding on the day, so no firmware change. **clang-tidy does not run on the firmware.** It can't parse the sources: without the Arduino core headers (`check_skip_packages`) it stops at `ArduinoOTA.h`, and with them PlatformIO's clang-tidy 15 (x86_64) fails on the xtensa GCC 10 headers (`size_t` and `uintptr_t` widths, `operator new`); `--target=i686` still fails in libstdc++. `pio check` hides these `clang-diagnostic-error`s and reports PASSED, so a clang-tidy step would be green without analysing anything. The protocol library, which holds the link, failsafe and MSP logic, keeps clang-tidy in `protocol-cpp`.
+
 ## 5. Related pages
 
 - [[CI-CD Overview]] · [[GitHub Actions Starter]] · [[Testing Strategy]] · [[ADR-017 Branching Model|ADR-017]] · [[ADR-018 Ground OS and ROS 2|ADR-018]] · [[Decision Register]]
@@ -85,6 +87,8 @@ The gate in §3.2 grew with the packages. `ci.yaml` (`ground-ros2`, `ROS_PKGS`) 
 | **MediaPipe** | A framework used here for detecting and interpreting hand landmarks and gestures. |
 | **pre-commit** | Tool that runs lint and format hooks on the repo; the same checks run in CI as `lint`. |
 | **pytest** | Python test runner; with `pytest-cov` it measures coverage and enforces the gate. |
+| **clang-tidy** | Clang-based C++ linter and static analyser; needs to parse the code with the right headers. |
+| **cppcheck** | Static analyser for C/C++ that works without a full compile; `pio check` runs it on the firmware. |
 | **Coverage gate** | A CI step that fails when tests run less than a set share of the code (80 % C++/Python, 90 % ROS 2 nodes). |
 | **JUnit report** | An XML file listing each test and its result, which CI tools can display. |
 | **Path filter** | A rule that runs a CI job only when a PR changes certain files. |

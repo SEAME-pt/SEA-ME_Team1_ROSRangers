@@ -3,7 +3,7 @@ title: Decision Register (ADR index)
 type: adr-index
 status: active
 date: 2026-10-12
-updated: 2026-11-27
+updated: 2026-11-30
 project: SEA autonomous drone
 aliases:
   - ADR Register
@@ -44,7 +44,7 @@ tags:
 | [[ADR-019 Sim Backends\|ADR-019]] | PX4 SITL + Betaflight SITL | ✅ Accepted | n/a |
 | [[ADR-020 HIL Runner\|ADR-020]] | Dedicated Pi as self-hosted runner. HIL target = spare ESP, FC in SITL; Wi-Fi tests by time-slicing, no dongle (2026-10-26) | ✅ Accepted (updated 2026-10-26, #61, #48) | n/a |
 | [[ADR-021 Removable ESP Connector\|ADR-021]] | ESP soldered directly to FC UART4, no connector (was: removable connector) | ✅ Accepted (team, 2026-10-20), **amended 2026-10-26:** direct soldering (team decision, recorded 2026-11-04, #69) | n/a |
-| [[ADR-022 CI Gates and Lint Rules\|ADR-022]] | CI time limits, 90 % gate for the ROS 2 nodes, path filters inside jobs, stricter ruff + shellcheck | ✅ Accepted (2026-10-21, #73, PR #74 merged; golden-vectors hook 2026-11-23, PR #233; 2026-11-24: the 90 % gate covers every package in `ROS_PKGS`) | n/a |
+| [[ADR-022 CI Gates and Lint Rules\|ADR-022]] | CI time limits, 90 % gate for the ROS 2 nodes, path filters inside jobs, stricter ruff + shellcheck | ✅ Accepted (2026-10-21, #73, PR #74 merged; golden-vectors hook 2026-11-23, PR #233; 2026-11-24: the 90 % gate covers every package in `ROS_PKGS`; 2026-11-30: cppcheck on the ESP firmware, no clang-tidy, #246) | n/a |
 | [[ADR-023 ELRS Firmware Version and Regulatory Domain\|ADR-023]] | Radio and receiver both on ELRS 4.1.0, CE_LBT, team binding phrase | ✅ Accepted (team, 2026-10-21, #22) | n/a |
 | [[ADR-024 OTA Firmware Updates\|ADR-024]] | Keep OTA on the flight ESP: two different passwords, refused unless the FC is disarmed and no ground session is open; during an upload the FC cannot arm and no session opens | ✅ Accepted (2026-11-05, #62, PR #145). D1–D3 decided by the team, the upload lock on 2026-11-05 | OD-23 (partly) |
 | [[ADR-025 flight_interface Ground Node\|ADR-025]] | The ground node's safety rules: operator-only ARM / RESUME held for 1.5 s of neutral, E-stop with `BYE`, reconnect without ARM, FC state from `FC_HEALTH`, ROS on localhost | ✅ Accepted (#103, PR #187; decided 2026-11-09 to 2026-11-16; §2.4 F1–F29 for #199, 2026-11-23 to 2026-11-26; review notes and F29 2026-11-27) | n/a |
@@ -133,11 +133,15 @@ tags:
 - 2026-11-27, notes on [[ADR-025 flight_interface Ground Node|ADR-025]] (#199, PR #253 review, BrunoBMFT): F10, the controller's integrators run only while `/flight/state` (fresh within 0.5 s) says its output is applied, so nothing winds up while the pilot or PX4 flies; F28, each integrator stores its term, so a live `ki` change does not jump the output; F4 and C1.4, the 15° cap is per axis (about 21° on a diagonal); A7, the sim E-stop answer says PX4 keeps the last setpoint when no neutral went out; E1.4, the tests' ROS domains move to 60–101 and a mode may not use them; F26, the neutral-phase box is centred on the position at the pause and watched without gaps, and the 60 s hold is what verifies REQ-NAV-001; F19, neutral is calmer in the simulation than on the drone. [[ADR-019 Sim Backends|ADR-019]] §2: the Betaflight SITL adapter test is planned, not done (note). No safety decision changed.
 - 2026-11-27, new decision F29 in [[ADR-025 flight_interface Ground Node|ADR-025]] (#199, PR #253 review, ThiagoTEP, BrunoBMFT): on the real drone the cascade controller is not used; Betaflight Position Hold holds position ([[ADR-016 Flow Sensor Path|ADR-016]] update 2026-11-24) and gestures will nudge it through MSP Override on roll / pitch (needs a roll / pitch mask and #236, flown only after the cage, #239). The controller is simulation-only; #200 is an MTF-02P bench check, not a ground velocity estimator, so F6 holds. Lifting F6 would need a ground velocity source, #254 merged (#252) and #236. Pointers added to C1.2, F1, F6, F7, F10, F16 and §3.
 
-## 15. Still open
+## 15. What changed on 2026-11-30
+
+- Decision **extended**: [[ADR-022 CI Gates and Lint Rules|ADR-022]]: the `esp-firmware` job runs cppcheck on the firmware (`pio check`, every built env, fails on any finding). clang-tidy can't parse the firmware with the Arduino core's xtensa headers, so it stays on the protocol library only (#246).
+
+## 16. Still open
 
 See [[Open Questions]] and the remaining **Open** rows in [[PC_to_ESP]] §12, [[ESP_to_FC]] §12.2 and [[ThoneFlow]] §10.2.
 
-## 16. Glossary
+## 17. Glossary
 
 | Term | Meaning |
 | --- | --- |
