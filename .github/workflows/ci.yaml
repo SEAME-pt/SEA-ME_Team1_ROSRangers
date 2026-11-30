@@ -468,6 +468,7 @@ jobs:
         run: |
           pip install -q "matplotlib>=3.5"
           for log in results/sim2real/*.csv; do
+            [[ -e $log ]] || continue # no log: the upload below warns
             python3 drone/tools/sim2real/analyze.py "$log" --plot "${log%.csv}.png"
           done
       - name: Upload the sim-to-real run
