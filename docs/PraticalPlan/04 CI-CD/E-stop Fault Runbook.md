@@ -48,7 +48,26 @@ Start: `cd drone/ground && make sim` (needs `env/sim.env`). `C` below is `docker
 |---|---|---|---|---|---|
 | S1 | Kill `flight_interface` | `$C kill -s SIGKILL flight_interface_sim` (no restart, A6) | PX4 Offboard-loss failsafe: Offboard lost after `COM_OF_LOSS_T` (1 s) → Hold for `COM_FAIL_ACT_T` (5 s) → Return (`NAV_RCL_ACT` 2: climb, fly home, land). `COM_OBL_RC_ACT` 0 (Position) can't run without RC in the sim (PX4 v1.17.0 defaults, BrunoBMFT on #258, 2026-11-30) | Two times from the PX4 log: kill → Hold, then Hold → Return | Needs #199 ✅ (PR #253 merged); dry run. The fallback to Return is worked out from the defaults, not measured yet |
 | S2 | Kill the ground app | `$C kill -s SIGKILL mission controller` | Ground neutral: `flight_interface` sees no setpoint for `MAX_TARGET_TIMEOUT` (250 ms) and sends neutral; with the px4 backend neutral is PX4's position hold (F19) | kill → first neutral on `/flight/state` (`ros2 topic echo`) | Dry run |
-| S3 | Out-of-range values | `ros2 topic pub --once /control/attitude_setpoint std_msgs/msg/String` with roll 90° (JSON, see `controller_logic.py`) | Value clamped to 15° (F4, F18), the node logs the clamped field | publish → clamped value in the log | **TODO:** write the exact JSON and check the topic accepts a hand-published message |
+| S3 | Out-of-range values | §3.1: stop the controller, then publish roll 90° (S3a) and throttle 1.5 (S3b) on `/control/attitude_setpoint` for 2 s | S3a: value clamped, roll 15° (`TILT_CAP_DEG`, F4, F18; mask 15 owns roll in the sim), `flight_interface` logs "attitude setpoint clamped: roll". S3b: the message is dropped as malformed (throttle outside 0–1, F18) and goes stale: ground neutral within 250 ms, PX4 holds position (F19) | n/a (pass/fail, from the `flight_interface` log and PX4's attitude) | Dry run |
+
+### 3.1 S3 commands
+
+`flight_interface_sim` reads `/control/attitude_setpoint` (`std_msgs/String`, JSON with `roll`, `pitch`, `yaw_rate` in degrees, `throttle` 0–1 and `active`; `guard.py` `parse_setpoint()`). The controller publishes on it at 50 Hz, so stop it first, or its next message replaces the hand-written one within 20 ms:
+
+```bash
+cd drone/ground
+C="docker compose --env-file env/sim.env --profile sim"
+$C stop controller
+# S3a: roll 90 deg, 2 s at 50 Hz -> clamped to 15 deg
+$C run --rm echo ros2 topic pub -r 50 -t 100 /control/attitude_setpoint std_msgs/msg/String \
+  "data: '{\"roll\": 90.0, \"pitch\": 0.0, \"yaw_rate\": 0.0, \"throttle\": 0.73, \"active\": true}'"
+# S3b: throttle 1.5 -> dropped as malformed, then neutral
+$C run --rm echo ros2 topic pub -r 50 -t 100 /control/attitude_setpoint std_msgs/msg/String \
+  "data: '{\"roll\": 0.0, \"pitch\": 0.0, \"yaw_rate\": 0.0, \"throttle\": 1.5, \"active\": true}'"
+$C start controller
+```
+
+`0.73` is the sim's `hover_throttle` (`config/sim.yaml`). Watch the `flight_interface_sim` log (`$C logs -f flight_interface_sim`) for the clamp warning and the dropped messages.
 
 ## 4. HIL bench (spare ESP on the Pi, CI)
 
