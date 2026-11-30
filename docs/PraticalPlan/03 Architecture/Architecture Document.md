@@ -3,7 +3,7 @@ title: Architecture Document (Module 1)
 type: architecture
 status: active
 date: 2026-11-02
-updated: 2026-11-27
+updated: 2026-11-30
 project: SEA autonomous drone
 tags:
   - architecture
@@ -176,7 +176,7 @@ Ground ↔ ESP messages are defined only in [[Protocol Spec v0]]. This document 
 | FC link health: `FC_HEALTH` (0x81) | Protocol Spec v0 §3 (v1.4) | UDP 5759, 5 Hz | ESP → `flight_interface` |
 | Events: `EVENT` (0x40) | Protocol Spec v0 §3 | TCP 5759 | ESP → `flight_interface` |
 | ESP → FC: `MSP_SET_RAW_RC`, 8 channels AETR | Protocol Spec v0 §5, [[ADR-009 ESP to FC Link\|ADR-009]] | UART4 MSP, 50 Hz | ESP → FC |
-| ESP polls `MSP_ATTITUDE` (25 Hz), `MSP_ANALOG` / `MSP_STATUS` (5 Hz) | [[ADR-009 ESP to FC Link\|ADR-009]] | UART4 MSP | ESP ↔ FC |
+| ESP polls `MSP_ATTITUDE` (25 Hz), `MSP_ANALOG` / `MSP_STATUS` (5 Hz), `MSP_API_VERSION` and `MSP_BOXIDS` (1 Hz, #102, #176). One request in flight; RC goes first, except a due `MSP_STATUS` once the last status is 300 ms old and a due `MSP_BOXIDS` once the list is 5 s old, which go before the next RC (#252, PR #254) | [[ADR-009 ESP to FC Link\|ADR-009]], `drone/lib/protocol/include/sd/fc_link.hpp` | UART4 MSP | ESP ↔ FC |
 | ROS 2 topics | §2 above | DDS, ground only | ground nodes |
 
 Both implementations (C++ #99, Python #100) must pass the shared golden vectors in `drone/tests/vectors/`. The contracts were accepted at the design review of 2026-11-03 (#97); every change since is a dated entry in the spec's §8 changelog. Ports are in spec §7.1: UDP 5759 for control and telemetry, TCP 5759 for the session; 5760 is the transparent bridge's port; the gateway is the default firmware since 2026-11-13 (#106), and the bridge (`esp_bridge`) is a bench tool.
@@ -194,15 +194,20 @@ Measured in #30 on the custom bridge firmware (ESP Bench Test Plan S1-05 / S1-09
 | Longest silence, close / cage | 163–203 ms / 247–343 ms | #30 |
 | **Setpoint freshness `T_fresh`** | **150 ms** since the last accepted `SETPOINT` → neutral sticks (roll/pitch/yaw 1500); the next valid `SETPOINT` is used at once. No failsafe, no handshake | Protocol Spec v0 §7.2 |
 | **ESP link failsafe `T_loss`** | **250 ms** without an accepted control packet → neutral | [[ADR-004 ESP Failsafe\|ADR-004]] |
-| Link loss on the HIL bench (gateway firmware, fake FC, props off) | First neutral RC on the UART at `T_fresh` (150 ms, −5/+90 ms), `LINK_FAILSAFE_ENTERED` at `T_loss` (250 ms, −5/+180 ms for Wi-Fi both ways), RC stops 1 s later. Resume only through `RESUME_REQUEST` | #106, `test_link_loss_failsafe_within_250_ms` in `drone/tests/hil/gateway/wifi/test_session.py`; in CI since PR #180 (2026-11-10), last green `dev` run 44568215644 (2026-11-19) |
+| **Late bound** | A control frame (`SETPOINT`, `ARM_CONTROL_REQUEST`, `RESUME_REQUEST`) more than **200 ms** later than the session's `HELLO` lag (plus 200 ppm clock drift) is refused, so frames held back and replayed in order can't keep the link alive. **Confirmed** on the cage runs: no extra failsafe from refusing frames younger than the bound | Protocol Spec v0 §4 rule 3a (v1.6.3), #204, #219 (ESP-S1-09 re-run, 2026-11-25) |
+| Link failsafe on the drone (gateway firmware, `ground_link.py` `s`, props off) | 254–268 ms from the last `SETPOINT` to `LINK_FAILSAFE_ENTERED`, in 4 runs (2026-11-26 after the 80 MHz flash change, three runs on 2026-11-27) | #218, #252, logs in `results/` |
+| Link loss on the HIL bench (gateway firmware, fake FC, props off) | First neutral RC on the UART at `T_fresh` (150 ms, −5/+90 ms), `LINK_FAILSAFE_ENTERED` at `T_loss` (250 ms, −5/+180 ms for Wi-Fi both ways), RC stops 1 s later. Resume only through `RESUME_REQUEST` | #106, `test_link_loss_failsafe_within_250_ms` in `drone/tests/hil/gateway/wifi/test_session.py`; in CI since PR #180 (2026-11-10), last green `dev` run 46408613832 (2026-11-30) |
 | FC link lost / back (ESP ↔ FC) | lost after 250 ms without a reply; back only after 250 ms of replies; ARM and RESUME need 1 s of acknowledged RC | #179, #188 (`sd::FcLink`, `drone/lib/protocol/include/sd/fc_link.hpp`) |
+| ESP ↔ FC MSP exchange (drone, while streaming) | **~19 ms per request/reply**: Betaflight answers MSP once per pass of its SERIAL task, `serial_update_rate_hz` 100 Hz by default. 51 requests/s, of which 4.8 polls/s next to 50 Hz RC. With the ESP's status poll first (#254): status at most 328 ms old (limit 500 ms), attitude up to 3.2 s. With the FC at 500 Hz (bench test 2026-11-27): 87 requests/s (every poll at its full rate), attitude at most 33 ms, status at most 186 ms, CPU unchanged at 51 %. The FC stays at 100 Hz until the 500 Hz change is recorded (approved with conditions, #252) | #252, drone logs `results/drone_252_*_2026-11-27.log` |
+| ESP reset during a session | ESP back and a new session open in about 2 s (HIL bench, 4 runs). After the reboot the ESP is in `NO_SESSION`: no ground value reaches the FC until a new `HELLO` and an operator ARM | `test_esp_reset_mid_session_needs_a_new_hello_and_arm` (#258, PR #262) |
+| MSP write + read budget | **not measured yet**: spike #123 (how much MSP traffic the FC answers, write and read) is still open. The numbers above are the ESP's real traffic, not the FC's limit | #123 |
 | `flight_interface` held ARM / RESUME | sent after 1.5 s of neutral setpoints, dropped after 3 s | [[ADR-025 flight_interface Ground Node\|ADR-025]] K6 |
 | Failsafe trips at cage distance | 0–1 per 10 min normally, 11 in the worst run | #30, accepted: a trip is safe by design |
 | `intent_node` neutral / stale timeouts | 0.3 s / 2.0 s | `intent_node` parameters `neutral_timeout_sec`, `stale_timeout_sec` |
 | FC attitude → ground topic (`/fc/attitude` delay, `fc_telemetry` over the transparent bridge) | avg 11 ms, max 50 ms; MSP round trip median 13.5–14.4 ms | #96, bench 2026-11-06 |
 | Gesture → motors end to end | **not measured yet**: on the drone the controller is not used (Betaflight Position Hold holds position and gestures will nudge it, ADR-025 F29 note 2026-11-27), and the `esp` backend sends mode 0, so a gesture doesn't reach the motors yet | [[System Overview]] §4: telemetry echoes `last_ctrl_seq` + `t_send_us` to measure it |
 
-Still to measure: the end-to-end gesture → motors latency, once the controller sends real setpoints.
+Still to measure: the end-to-end gesture → motors latency, once the controller sends real setpoints; the MSP budget (#123). The measured time to the safe state for each fault of the E-stop demo goes in the results table of the [[E-stop Fault Runbook]] (rehearsal 2026-12-04, #259; live demo 2026-12-11, #245).
 
 On the HIL bench, Wi-Fi power saving on the Pi delayed TCP connects and `EVENT`s in some runs (#106); the `LINK_FAILSAFE_ENTERED` tolerance above covers normal Wi-Fi delay, not those stalls.
 
@@ -248,6 +253,7 @@ Plotted by `drone/tools/bench/rt_profile.py` from two logs, never by hand. Comma
 | **HMAC** | Hash-based Message Authentication Code: a keyed tag proving the sender holds the key. |
 | **Jitter** | Variation of a period around its nominal value; here, how much the ESP `loop()` period varies. |
 | **MCAP** | The default rosbag file format in ROS 2 Jazzy. |
+| **Late bound** | How much later than the session's `HELLO` a control frame may arrive before the ESP refuses it (200 ms, Protocol Spec §4 rule 3a). |
 | **MSP** | MultiWii Serial Protocol, used to talk to Betaflight. |
 | **MSP Override** | Betaflight feature that lets MSP replace selected RC channels while the pilot's switch is on. |
 | **p99** | 99th percentile: 99 % of samples are at or below this value. |
@@ -256,6 +262,7 @@ Plotted by `drone/tools/bench/rt_profile.py` from two logs, never by hand. Comma
 | **RTT** | Round-trip time: request sent to reply received. |
 | **SoftAP** | The Wi-Fi network the ESP creates itself, which the ground PC joins. |
 | **`T_fresh`** | Maximum age of the last accepted setpoint (150 ms). Older → neutral sticks until the next valid setpoint; no failsafe. |
+| **SERIAL task** | Betaflight's scheduler task that reads the serial ports, MSP included, `serial_update_rate_hz` times a second (100 by default); the FC answers each MSP request on its next pass. |
 | **`T_loss`** | Time without an accepted control packet after which the ESP enters link failsafe (250 ms). |
 | **Transparent bridge** | The first custom ESP firmware (`esp_bridge`): forwards raw MSP between UDP 5760 and the FC unchanged. Replaced by the gateway on the drone (#106); kept as a bench tool. |
 | **Yaw zero** | The FC yaw reading taken as 0 at the first attitude sample after `fc_telemetry` starts or `flight_interface` is configured, and again after each `activate`. Needed because the drone has no magnetometer, so Betaflight's yaw only counts from FC power-up and drifts. |
