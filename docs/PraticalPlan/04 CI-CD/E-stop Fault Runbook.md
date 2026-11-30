@@ -46,7 +46,7 @@ Start: `cd drone/ground && make sim` (needs `env/sim.env`). `C` below is `docker
 
 | # | Fault | Command | Expected safe state | Time measured from → to | Ready? |
 |---|---|---|---|---|---|
-| S1 | Kill `flight_interface` | `$C kill -s SIGKILL flight_interface_sim` (no restart, A6) | PX4 Offboard-loss failsafe. **TODO:** write PX4's configured action here before the run (PX4 SITL Setup: RTL and land at the end of a run) | kill → PX4 mode change in the PX4 log | Needs #199 ✅ (PR #253 merged); dry run |
+| S1 | Kill `flight_interface` | `$C kill -s SIGKILL flight_interface_sim` (no restart, A6) | PX4 Offboard-loss failsafe: Offboard lost after `COM_OF_LOSS_T` (1 s) → Hold for `COM_FAIL_ACT_T` (5 s) → Return (`NAV_RCL_ACT` 2: climb, fly home, land). `COM_OBL_RC_ACT` 0 (Position) can't run without RC in the sim (PX4 v1.17.0 defaults, BrunoBMFT on #258, 2026-11-30) | Two times from the PX4 log: kill → Hold, then Hold → Return | Needs #199 ✅ (PR #253 merged); dry run. The fallback to Return is worked out from the defaults, not measured yet |
 | S2 | Kill the ground app | `$C kill -s SIGKILL mission controller` | Ground neutral: `flight_interface` sees no setpoint for `MAX_TARGET_TIMEOUT` (250 ms) and sends neutral; with the px4 backend neutral is PX4's position hold (F19) | kill → first neutral on `/flight/state` (`ros2 topic echo`) | Dry run |
 | S3 | Out-of-range values | `ros2 topic pub --once /control/attitude_setpoint std_msgs/msg/String` with roll 90° (JSON, see `controller_logic.py`) | Value clamped to 15° (F4, F18), the node logs the clamped field | publish → clamped value in the log | **TODO:** write the exact JSON and check the topic accepts a hand-published message |
 
