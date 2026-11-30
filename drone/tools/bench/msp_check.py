@@ -452,23 +452,51 @@ def cmd_attitude(args):
         c.close()
 
 
+# `rc --log`: one row per MSP_RC answer, for the sim-to-real run on the drone
+# (#244, drone/tools/sim2real/merge.py). MSP_RC is roll, pitch, yaw, throttle.
+RC_LOG_FIELDS = ("t_read_s", "rc_roll", "rc_pitch", "rc_yaw", "rc_throttle")
+
+
+def rc_log_row(t_read, channels):
+    """One `rc --log` row: the answer's time (time.monotonic(), the clock the
+    sender logs with too) and the first four channels by name. Example:
+    (12.5, [1650, 1500, 1500, 1000, ...]) -> {"t_read_s": "12.500000",
+    "rc_roll": 1650, "rc_pitch": 1500, "rc_yaw": 1500, "rc_throttle": 1000}."""
+    row = {"t_read_s": f"{t_read:.6f}"}
+    for name, value in zip(RC_LOG_FIELDS[1:], channels[:4]):
+        row[name] = value
+    return row
+
+
 def cmd_rc(args):
     c, label = make_client(args)
     print(f"Target: {label}. Ctrl+C to stop. Move the sticks and switches (props off).")
+    log = None
+    writer = None
+    if args.log:
+        log = open(args.log, "w", newline="")
+        writer = csv.DictWriter(log, fieldnames=RC_LOG_FIELDS)
+        writer.writeheader()
+        print(f"Logging every answer to {args.log}")
     try:
         while True:
             f, rtt = c.request(msp.MSP_RC, args.timeout)
             if f is None:
                 print("no answer", flush=True)
             else:
-                print(
-                    format_rc(msp.decode(msp.MSP_RC, f.payload)["channels"]), flush=True
-                )
+                channels = msp.decode(msp.MSP_RC, f.payload)["channels"]
+                if writer is not None:
+                    writer.writerow(rc_log_row(time.monotonic(), channels))
+                    log.flush()
+                else:
+                    print(format_rc(channels), flush=True)
             time.sleep(1.0 / args.rate)
     except KeyboardInterrupt:
         pass
     finally:
         c.close()
+        if log is not None:
+            log.close()
 
 
 def format_rc(channels):
@@ -1069,6 +1097,11 @@ def main():
     )
     p = sub.add_parser("rc", help="print the RC channels the FC sees (MSP_RC)")
     p.add_argument("--rate", type=float, default=5)
+    p.add_argument(
+        "--log",
+        metavar="CSV",
+        help="log every answer with its time instead of printing (sim-to-real run, #244)",
+    )
     p.add_argument("--trace", action="store_true", help="print raw MSP frames")
     p = sub.add_parser(
         "rc-order", help="S2-04: send distinct AETR values and read them back (--write)"

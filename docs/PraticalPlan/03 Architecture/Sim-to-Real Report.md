@@ -45,7 +45,7 @@ One fixed script for every run: `drone/tools/sim2real/sequence.py`.
 - **Channel values:** the value the FC shows for each step, simulation against hardware.
 - **Not on the ESP's own timing:** the drone run reads `MSP_RC` over USB, which slowed the UART4 replies in #123 (case B, median RTT 25 → 147 ms). The USB poll rate is reported with the numbers.
 
-Logs: CSV, one row per setpoint (`t_send_s`, `step`, `cmd_*`, `t_read_s`, `rc_*`). `drone/tools/sim2real/analyze.py <log> [--plot out.png]` prints the numbers and draws sent against read back per axis.
+Logs: CSV, one row per setpoint (`t_send_s`, `step`, `cmd_*`, `t_read_s`, `rc_*`). `drone/tools/sim2real/analyze.py <log> [--plot out.png]` prints the numbers and draws sent against read back per axis. On the drone the sender and the reader are two programs on the same laptop: `msp_check.py --usb rc --log` logs each `MSP_RC` answer with `time.monotonic()`, and `drone/tools/sim2real/merge.py` joins it with the sender's log into the same run log. There, a send without a reading means the USB poll did not come between two sends, not a lost frame.
 
 ## 4. Results
 

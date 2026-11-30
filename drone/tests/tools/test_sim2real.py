@@ -145,3 +145,70 @@ def test_the_plot_is_written(tmp_path):
     out = tmp_path / "run.png"
     analyze.plot(analyze.read_log(log), out)
     assert out.stat().st_size > 0
+
+
+# --- run 3 (drone): msp_check.py rc --log and merge.py
+
+import merge  # noqa: E402
+
+sys.path.insert(
+    0, str(pathlib.Path(__file__).resolve().parents[3] / "drone" / "tools" / "bench")
+)
+import msp_check  # noqa: E402
+
+
+def test_rc_log_row_names_the_first_four_channels():
+    row = msp_check.rc_log_row(12.5, [1650, 1500, 1520, 1000, 1500, 1500, 1500, 1500])
+    assert row == {
+        "t_read_s": "12.500000",
+        "rc_roll": 1650,
+        "rc_pitch": 1500,
+        "rc_yaw": 1520,  # MSP_RC order: roll, pitch, yaw, throttle
+        "rc_throttle": 1000,
+    }
+
+
+def send(t, step="level", roll=1500):
+    return {
+        "t_send_s": str(t),
+        "step": step,
+        "cmd_roll": str(roll),
+        "cmd_pitch": "1500",
+        "cmd_yaw": "1500",
+    }
+
+
+def reading(t, roll=1500):
+    return {
+        "t_read_s": str(t),
+        "rc_roll": str(roll),
+        "rc_pitch": "1500",
+        "rc_yaw": "1500",
+        "rc_throttle": "1000",
+    }
+
+
+def test_each_send_gets_the_last_reading_before_the_next_send():
+    sends = [send(1.00), send(1.02), send(1.04)]
+    reads = [reading(1.005, 1490), reading(1.015, 1500), reading(1.045)]
+    rows = merge.merge(sends, reads)
+    assert [r["t_read_s"] for r in rows] == ["1.015", "", "1.045"]
+    assert rows[0]["rc_roll"] == "1500"  # the newer of the two readings
+    assert rows[1]["rc_roll"] == ""  # no reading between 1.02 and 1.04
+
+
+def test_merged_rows_feed_analyze(tmp_path):
+    sends = [send(0.00), send(0.02, "roll +300", 1650), send(0.04, "roll +300", 1650)]
+    reads = [reading(0.005), reading(0.025), reading(0.045, 1650)]
+    out = tmp_path / "run.csv"
+    merge.write_run(out, merge.merge(sends, reads))
+    summary = analyze.summarize(analyze.read_log(out))
+    latencies = {r.step: r.latency_s for r in summary.steps}
+    assert latencies["roll +300"] == pytest.approx(0.025)  # 0.045 - 0.02
+    assert summary.missing_readings == 0
+
+
+def test_merge_sorts_its_inputs():
+    rows = merge.merge([send(0.02), send(0.00)], [reading(0.025), reading(0.005)])
+    assert [r["t_send_s"] for r in rows] == ["0.0", "0.02"]
+    assert [r["t_read_s"] for r in rows] == ["0.005", "0.025"]

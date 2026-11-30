@@ -5,6 +5,7 @@ The Module 1 sim-to-real report ([Sim-to-Real Report](../../../docs/PraticalPlan
 | File | What |
 |---|---|
 | `sequence.py` | The sequence (level, roll / pitch / yaw-rate steps of ±300 and ±1000 stick units, back to level; 22 s at 50 Hz) and the RC channels the ESP sends for each step (`setpoint_to_rc()` from `sd_protocol`) |
+| `merge.py` | Run 3 (drone): joins the sender's log and the `MSP_RC` log of `msp_check.py --usb rc --log` on time (both `time.monotonic()` on the same laptop) into one run log for `analyze.py` |
 | `analyze.py` | Reads a run log (CSV) and prints the command → FC latency per step (median, p99, max), the send rate and the missing readings; `--plot out.png` draws sent against read back per axis |
 
 Run 2 (Betaflight SITL) is the test `drone/tests/sitl/test_sim2real_sequence.py`: it runs in CI's `betaflight-sitl` job and with `make test-sitl`, and writes its log to `$SIM2REAL_OUT` (default `results/sim2real/`, git-ignored).
@@ -14,3 +15,12 @@ python3 drone/tools/sim2real/analyze.py results/sim2real/bf_sitl_<date>.csv --pl
 ```
 
 Unit tests: `drone/tests/tools/test_sim2real.py` (`pytest drone/tests/tools`).
+
+Run 3 on the drone (props off, the sender still to be decided on #244):
+
+```bash
+python3 drone/tools/bench/msp_check.py --usb rc --rate 50 --log reads.csv   # FC over USB, terminal 1
+# terminal 2: the sender writes sends.csv (t_send_s, step, cmd_roll, cmd_pitch, cmd_yaw)
+python3 drone/tools/sim2real/merge.py sends.csv reads.csv -o run3.csv
+python3 drone/tools/sim2real/analyze.py run3.csv --plot run3.png
+```
