@@ -182,6 +182,14 @@ Bruno - Issue #129 e treinar pilotagem
 **Blockers**
 Paulo e Guilherme - Drone
 
+02/Dez - 10:11/10:15
+Guilherme - Ajudar nas issues em geral
+Bruno - Ajudar nas issues em geral, e acabar os gestures
+Paulo - Teste para fazer no drone e ajudar nas issues
+Tiago - Ativar o SD no comando, fazer testes de failsafes, e fazer testes do MTF.
+**Blockers**
+Paulo - Drone
+
 ---
 
 ## Glossary
