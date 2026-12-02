@@ -57,7 +57,7 @@ The drone's values: `angle_limit = 15` (the baseline `diff_all_2026-11-27_145012
 |---|---|---|---|
 | 1 | PX4 SITL, `flight_interface` `px4` backend (#199) | the setpoints PX4 receives and its attitude response | **To do.** The sequence in degrees comes from the mapping in §1.1 |
 | 2 | Betaflight 2026.6.2 SITL | the channels sent (`MSP_SET_RAW_RC`, as the ESP) and the channels the FC reports (`MSP_RC`), with times | **Automated:** `drone/tests/sitl/test_sim2real_sequence.py`, in CI's `betaflight-sitl` job and `make test-sitl` |
-| 3 | The drone, props off: the sequence sent with `ground_link.py` (mode 1) under the bench exception to REQ-SAF-023 (2026-11-10, #106) | `MSP_RC` over the FC's USB (`msp_check.py --usb rc --log`), on the same laptop clock as the sender, joined by `merge.py` | **To do.** Needs #236 (mask 8) and the sequence sender: `ground_link.py`'s key `p` plays the whole sequence, yaw included, in mode 1 after an operator ARM, and writes each send to `--sends-log` (`drone/tools/sim2real/player.py`). **With mask 8 only yaw reaches the FC**, so run 3 compares yaw only (`analyze.py --axes yaw`): 8 changes, the 4 yaw steps and their 4 returns to level; roll and pitch would need mask 11 on the bench, the safety pilot's call (asked on #244, 2026-12-02). Measures **ESP → FC only**, not `flight_interface`: its ESP backend sends only mode 0 (ADR-025 F6, kept by F29). `flight_interface` is measured in run 1 only (BrunoBMFT on #244, 2026-11-30) |
+| 3 | The drone, props off: the sequence sent with `ground_link.py` (mode 1). It complies with REQ-SAF-023: the operator sends `ARM_CONTROL_REQUEST` (`a`), `p` never does | `MSP_RC` over the FC's USB (`msp_check.py --usb rc --log`, `--rate 50`), on the same laptop clock as the sender; `analyze.py --reads` times each step against those readings | **To do.** #236 (mask 8, SD on AUX4) is set up on the drone since 2026-12-02. The sender: `ground_link.py`'s key `p` plays the whole sequence, yaw included, in mode 1, only while the ESP is `STREAMING`, and writes each send to a new `sends_<time>.csv` (`drone/tools/sim2real/player.py`). **With mask 8 only yaw reaches the FC**, so run 3 compares yaw only (`analyze.py --axes yaw`): 8 changes, the 4 yaw steps and their 4 returns to level; roll and pitch would need mask 11 on the bench, the safety pilot's call (asked on #244, 2026-12-02); until then the report reads yaw only. Measures **ESP → FC only**, not `flight_interface`: its ESP backend sends only mode 0 (ADR-025 F6, kept by F29). `flight_interface` is measured in run 1 only (BrunoBMFT on #244, 2026-11-30) |
 
 ## 3. How it is measured
 
@@ -103,11 +103,11 @@ _[TBD]_
 
 ## 5. Open decisions and limits
 
-1. **Run 3 does not go through `flight_interface`.** Its ESP backend sends every setpoint as mode 0, neutral ([[ADR-025 flight_interface Ground Node|ADR-025]] F6, kept by F29). Decided 2026-11-30 (BrunoBMFT, #244): option (a), the sequence is sent with `ground_link.py` (mode 1) under the bench exception to REQ-SAF-023, and F6 stays as written. So run 3 measures ESP → FC, and `flight_interface` is measured in the PX4 SITL run only.
+1. **Run 3 does not go through `flight_interface`.** Its ESP backend sends every setpoint as mode 0, neutral ([[ADR-025 flight_interface Ground Node|ADR-025]] F6, kept by F29). Decided 2026-11-30 (BrunoBMFT, #244): option (a), the sequence is sent with `ground_link.py` (mode 1), and F6 stays as written. This needs no exception to REQ-SAF-023: the operator sends the ARM (`a`), and `p` never does (#265 review: the 2026-11-10 bench exception covers only the automated HIL tests, with no real FC). So run 3 measures ESP → FC, and `flight_interface` is measured in the PX4 SITL run only.
 2. **Degrees ↔ stick units:** agreed 2026-11-30, through Betaflight's own curve (§1.1). It holds for the drone's current rates; a change of `rc_rate`, `srate`, expo, deadband or `angle_limit` changes it, and `sequence.py` must follow.
 3. **Not measured, and why:** how the drone flies (position hold in the cage, REQ-NAV-002) waits for the cage (#239, #240). If #240 runs before 2026-12-11, its numbers are added.
 4. **REQ-SYS-002 against this report (2026-12-02):** [[Requirements]] has REQ-SYS-002 verified in "SITL + cage". With no props-on flight until the cage is set up (#239, team decision 2026-11-26), the hardware side here is the props-off bench run 3 instead of the cage. The cage part follows when #240 runs.
-5. **Run 3 safety** ([[Safety Rules]]): props off and the drone stays disarmed; the trained safety pilot is at the radio, because a PC sends through the bridge (Safety Rules #18); the takeover switch SD is held, and override goes on only once the ESP is `STREAMING`. The sender never arms: the operator ARMs first.
+5. **Run 3 safety** ([[Safety Rules]]): props off, and the FC stays disarmed (SA off); MSP Override on the bench only, props off (Safety Rules #14); the trained safety pilot is at the radio, because a PC sends through the bridge (Safety Rules #18); SD is in the ground-control position (#236), and only once the ESP is `STREAMING`. The ESP ARM (`ARM_CONTROL_REQUEST`) is the operator's (`a`): `p` never sends it.
 
 ## 6. Related pages
 
@@ -126,6 +126,8 @@ _[TBD]_
 | **ACTUAL rates** | Betaflight's rate curve type: a centre sensitivity and a max rate (here 70 and 670 °/s); the stick maps to a rate through it. |
 | **Deflection** | The stick's position as −1…1 (500 µs either side of 1500 µs). |
 | **`MSP_SET_RAW_RC`** | MSP command the ESP sends with the RC channel values (1000–2000 µs) the FC uses under MSP Override. |
-| **Takeover switch** | The radio switch SD: held, ground control may run; released, the radio alone (ADR-010). |
+| **Takeover switch** | The radio switch SD (AUX4 since #236, 2026-12-02): pilot position = radio only; ground-control position = MSP Override may apply ([[ADR-010 MSP Override\|ADR-010]]). |
+| **Sends log** | The CSV the run 3 sender writes, one row per SETPOINT sent: time, step and channels (`sends_<time>.csv`). |
+| **ESP ARM** | `ARM_CONTROL_REQUEST` from the ground: it lets the ESP stream ground values (STREAMING). It does not arm the FC, which stays disarmed on the bench. |
 | **Main receiver** | The FC's radio receiver (ELRS on the drone, the test's UDP radio in SITL); its frames are when MSP Override values reach the channels. |
 | **F6** | The ADR-025 rule that the ESP backend sends only neutral (mode 0) until the controller can drive the drone. |

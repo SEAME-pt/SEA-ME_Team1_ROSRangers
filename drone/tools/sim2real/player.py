@@ -1,12 +1,13 @@
 """Plays the sim-to-real command sequence in time (#244, run 3).
 
-`ground_link.py` key `p` starts a SequencePlayer: on each SETPOINT tick it asks
-which step is active and sends it as mode 1, and writes one row per send to
-the sends log that merge.py joins with `msp_check.py --usb rc --log`. Both use
-time.monotonic(), so the two logs share one clock.
+`ground_link.py` key `p` starts a SequencePlayer. The player only picks the
+step for each SETPOINT tick; `ground_link.py` sends it as mode 1 and writes
+one row per send to the sends log, which `analyze.py --reads` times against
+`msp_check.py --usb rc --log`. Both use time.monotonic(), so the two logs
+share one clock.
 
-It never sends anything itself and never arms: the operator ARMs first, as for
-`m R` (bench exception to REQ-SAF-023, 2026-11-10, #106).
+Neither ever arms: the operator sends the ESP ARM (`a`) first, so run 3
+complies with REQ-SAF-023 as written (#265 review).
 """
 
 import csv

@@ -468,7 +468,9 @@ def rc_log_row(t_read, channels, rtt):
     """One `rc --log` row: the answer's time (time.monotonic(), the clock the
     sender logs with too), the first four channels by name, and the request's
     round trip. The FC took the value somewhere in that round trip, so
-    `t_read_s - rtt_s` bounds it from below (#263 review). Example:
+    `t_read_s - rtt_s` is roughly the earliest it can have been read (the
+    timing starts just after the request is written, so not strictly; #265
+    review). analyze.py does not use it yet. Example:
     (12.5, [1650, 1500, 1500, 1000, ...], 0.008) -> {"t_read_s": "12.500000",
     "rc_roll": 1650, "rc_pitch": 1500, "rc_yaw": 1500, "rc_throttle": 1000,
     "rtt_s": "0.008000"}."""
@@ -496,8 +498,10 @@ def cmd_rc(args):
     print(f"Target: {label}. Ctrl+C to stop. Move the sticks and switches (props off).")
     log = None
     writer = None
-    period = 1.0 / args.rate
     try:
+        if args.rate <= 0:
+            sys.exit("--rate must be above 0")
+        period = 1.0 / args.rate
         if args.log:
             log = open(args.log, "w", newline="")
             writer = csv.DictWriter(log, fieldnames=RC_LOG_FIELDS)

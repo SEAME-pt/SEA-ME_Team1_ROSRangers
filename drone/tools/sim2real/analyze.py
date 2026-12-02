@@ -57,6 +57,7 @@ class StepResult:
     sent: int
     changed: bool  # False: the FC already showed this command (left out)
     latency_s: float | None  # None: unchanged, or the FC never showed it
+    no_readings: bool = False  # no reading at all in its window (#265 review)
 
 
 @dataclass
@@ -156,13 +157,15 @@ def step_result(
     t0 = block[0].t_send
     want = pick(block[0].cmd, axes)
     window = readings.between(t0, t_next)
+    if not window:
+        # No reading while it was sent: say so instead of judging it from an
+        # older reading (#265 review, e.g. msp_check stopped mid-run)
+        return StepResult(name, len(block), True, None, no_readings=True)
     before = readings.last_before(t0)
     if before is not None:
         changed = pick(before.rc, axes) != want
-    elif window:
-        changed = pick(window[0].rc, axes) != want
     else:
-        changed = True
+        changed = pick(window[0].rc, axes) != want
     if not changed:
         return StepResult(name, len(block), False, None)
     for reading in window:
@@ -190,6 +193,15 @@ def percentile(values, fraction):
     return ordered[rank - 1]
 
 
+def send_period(rows: list[Row]) -> float:
+    """The median time between two sends. Example: sends 20 ms apart ->
+    0.02. One send only: the SETPOINT period, 1 / 50 Hz."""
+    gaps = [b.t_send - a.t_send for a, b in zip(rows, rows[1:])]
+    if not gaps:
+        return 0.02
+    return statistics.median(gaps)
+
+
 def summarize(
     rows: list[Row], axes=AXES, reads: list[Reading] | None = None
 ) -> Summary:
@@ -198,9 +210,12 @@ def summarize(
         reads = reads_from_rows(rows)
     readings = Readings(reads)
     blocks = split_steps(rows)
+    period = send_period(rows)
     results = []
     for i, block in enumerate(blocks):
-        t_next = float("inf")
+        # The last step's window ends one period after its last send, so a
+        # later, unrelated reading is never taken as its latency (#265 review)
+        t_next = block[-1].t_send + period
         if i + 1 < len(blocks):
             t_next = blocks[i + 1][0].t_send
         results.append(step_result(block, t_next, readings, axes))
@@ -230,9 +245,16 @@ def report(summary: Summary) -> str:
             f"command -> FC latency over {len(ms)} steps ({unchanged} unchanged "
             f"left out): median {statistics.median(ms):.1f} ms, {spread}"
         )
-    never = [r.step for r in summary.steps if r.changed and r.latency_s is None]
+    never = [
+        r.step
+        for r in summary.steps
+        if r.changed and r.latency_s is None and not r.no_readings
+    ]
     if never:
         lines.append(f"never reached the FC: {', '.join(never)}")
+    blind = [r.step for r in summary.steps if r.no_readings]
+    if blind:
+        lines.append(f"no readings while sent: {', '.join(blind)}")
     return "\n".join(lines)
 
 
@@ -284,6 +306,8 @@ def main(argv=None):
     )
     args = ap.parse_args(argv)
     axes = tuple(a.strip() for a in args.axes.split(",") if a.strip())
+    if not axes:
+        raise SystemExit(f"no axes given: use some of {', '.join(AXES)}")
     unknown = [a for a in axes if a not in AXES]
     if unknown:
         raise SystemExit(f"unknown axes {unknown}: use {', '.join(AXES)}")
