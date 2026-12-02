@@ -1,0 +1,47 @@
+## make sim-sequence 2026-12-02_16-16-53 (#244 run 1)
+
+| Check | Result | Measured |
+|---|---|---|
+| send rate (>= 45 Hz) | PASS | 50.0 Hz, 1100 sends |
+| every change reached PX4 with its value | PASS | 24 changes, each within 0.1 |
+| height >= 0.5 m during the whole sequence | PASS | 1.02 to 7.42 m over 2200 samples |
+
+3/3 checks passed: ALL PASSED
+
+| Step | Axis | From | To | PX4 got | To PX4 (ms) | Response 90 % (ms) |
+|---|---|---|---|---|---|---|
+| roll +300 | roll | +0.00 | +1.68 | +1.68 | 3.0 | 434.3 |
+| level | roll | +1.68 | +0.00 | +0.00 | 3.3 | 394.3 |
+| roll -300 | roll | +0.00 | -1.68 | -1.68 | 3.0 | 434.1 |
+| level | roll | -1.68 | +0.00 | +0.00 | 3.5 | 414.2 |
+| roll +1000 | roll | +0.00 | +15.00 | +15.00 | 3.0 | 466.3 |
+| level | roll | +15.00 | +0.00 | +0.00 | 2.5 | 413.6 |
+| roll -1000 | roll | +0.00 | -15.00 | -15.00 | 3.0 | 434.0 |
+| level | roll | -15.00 | +0.00 | +0.00 | 3.0 | 393.9 |
+| pitch +300 | pitch | +0.00 | +1.68 | +1.68 | 3.4 | 533.8 |
+| level | pitch | +1.68 | +0.00 | -0.00 | 2.8 | 466.2 |
+| pitch -300 | pitch | +0.00 | -1.68 | -1.68 | 2.9 | 506.3 |
+| level | pitch | -1.68 | +0.00 | -0.00 | 3.3 | 454.1 |
+| pitch +1000 | pitch | +0.00 | +15.00 | +15.00 | 3.5 | 514.1 |
+| level | pitch | +15.00 | +0.00 | -0.00 | 3.0 | 453.8 |
+| pitch -1000 | pitch | +0.00 | -15.00 | -15.00 | 3.1 | 506.3 |
+| level | pitch | -15.00 | +0.00 | -0.00 | 3.1 | 454.0 |
+| yaw_rate +300 | yaw_rate | +0.00 | -45.00 | -45.00 | 3.9 | 374.1 |
+| level | yaw_rate | -45.00 | +0.00 | +0.00 | 3.1 | 373.5 |
+| yaw_rate -300 | yaw_rate | +0.00 | +45.00 | +45.00 | 3.7 | 173.8 |
+| level | yaw_rate | +45.00 | +0.00 | +0.00 | 3.0 | 325.0 |
+| yaw_rate +1000 | yaw_rate | +0.00 | -45.00 | -45.00 | 4.6 | 153.9 |
+| level | yaw_rate | -45.00 | +0.00 | +0.00 | 3.1 | 326.6 |
+| yaw_rate -1000 | yaw_rate | +0.00 | +45.00 | +45.00 | 4.2 | 153.4 |
+| level | yaw_rate | +45.00 | +0.00 | +0.00 | 3.0 | 325.2 |
+
+to PX4: median 3.1 ms, max 4.6 ms over 24 of 24 changes; 0 not reached
+
+response: median 424.1 ms, max 533.8 ms over 24 of 24 changes; 0 not reached
+
+To PX4 is timed until the next step starts; the response until the next change on the same axis starts (a slower response is 'not reached').
+
+Measured, not judged:
+- hover throttle 0.73 (flight_interface)
+- sequence (wall clock): 1796228215.904 to 1796228237.904
+- 4 changes are beyond the guard's caps (tilt 15 deg, yaw rate 45 deg/s): timed against the capped value

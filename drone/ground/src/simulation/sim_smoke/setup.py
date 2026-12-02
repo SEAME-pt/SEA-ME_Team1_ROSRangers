@@ -21,6 +21,7 @@ setup(
         "console_scripts": [
             "sim_smoke_scenario = sim_smoke.smoke_scenario:main",
             "sim_hold_scenario = sim_smoke.hold_scenario:main",
+            "sim_sequence_scenario = sim_smoke.sequence_scenario:main",
         ],
     },
 )

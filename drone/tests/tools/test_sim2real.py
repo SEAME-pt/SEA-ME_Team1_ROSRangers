@@ -730,3 +730,47 @@ def test_the_last_window_and_the_missing_count_agree(tmp_path):
     assert summary.missing_readings == 0
     assert summary.latencies_s == [pytest.approx(0.025)]
     assert "no readings" not in analyze.report(summary)
+
+
+# --- run1_steps.py: the sequence in degrees for PX4 SITL (run 1) -----------
+
+import json  # noqa: E402
+
+import run1_steps  # noqa: E402
+
+SIM_SMOKE = pathlib.Path(__file__).resolve().parents[3] / (
+    "drone/ground/src/simulation/sim_smoke"
+)
+
+
+def test_run1_steps_follow_the_sequence():
+    document = run1_steps.steps_document()
+    names = [row["name"] for row in document["steps"]]
+    assert names == [step.name for step in sequence.steps()]
+    assert document["rate_hz"] == sequence.RATE_HZ
+    seconds = sum(row["seconds"] for row in document["steps"])
+    assert seconds == pytest.approx(sequence.total_seconds())
+
+
+def test_run1_steps_use_betaflights_curve_and_the_flu_signs():
+    rows = {row["name"]: row for row in run1_steps.steps_document()["steps"]}
+    # 300 units -> 1.68 deg, 1000 -> angle_limit 15 deg (sequence.py)
+    assert rows["roll +300"]["roll_deg"] == pytest.approx(1.6791, abs=1e-3)
+    assert rows["pitch -1000"]["pitch_deg"] == pytest.approx(-15.0)
+    # Betaflight's yaw stick + turns right; /control/attitude_setpoint's + is left
+    assert rows["yaw_rate +300"]["yaw_rate_dps"] == pytest.approx(-75.0)
+    assert rows["yaw_rate -1000"]["yaw_rate_dps"] == pytest.approx(670.0)
+    assert rows["roll +300"]["units"] == {"roll": 300, "pitch": 0, "yaw_rate": 0}
+    assert rows["level start"]["roll_deg"] == 0.0
+
+
+def test_run1_steps_file_is_what_the_scenario_reads(tmp_path, monkeypatch):
+    out = tmp_path / "sim-sequence" / "steps.json"
+    assert run1_steps.main([str(out)]) == 0
+    monkeypatch.syspath_prepend(str(SIM_SMOKE))
+    from sim_smoke import sequence_checks
+
+    rate_hz, steps = sequence_checks.load_steps(out.read_text())
+    assert rate_hz == sequence.RATE_HZ
+    assert len(steps) == len(sequence.steps())
+    assert json.loads(out.read_text())["steps"][1]["name"] == steps[1].name
