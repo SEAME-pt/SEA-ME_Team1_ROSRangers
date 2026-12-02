@@ -1,0 +1,347 @@
+"""Unit tests of drone/tools/sim2real (#244): the command sequence and the
+run-log analysis. No SITL, no drone."""
+
+import csv
+import pathlib
+import sys
+
+import pytest
+
+sys.path.insert(
+    0,
+    str(pathlib.Path(__file__).resolve().parents[3] / "drone" / "tools" / "sim2real"),
+)
+
+import analyze  # noqa: E402
+import sequence  # noqa: E402
+
+
+def test_the_sequence_starts_and_ends_level():
+    steps = sequence.steps()
+    for step in (steps[0], steps[-1]):
+        assert (step.roll, step.pitch, step.yaw_rate) == (0, 0, 0)
+        assert step.seconds == sequence.START_END_S
+
+
+def test_every_axis_gets_both_signs_and_both_amplitudes():
+    moves = [s for s in sequence.steps() if (s.roll, s.pitch, s.yaw_rate) != (0, 0, 0)]
+    assert len(moves) == len(sequence.AXES) * len(sequence.AMPLITUDES) * 2
+    for step in moves:
+        values = [v for v in (step.roll, step.pitch, step.yaw_rate) if v != 0]
+        assert len(values) == 1, step  # one axis at a time
+        assert abs(values[0]) in sequence.AMPLITUDES
+
+
+def test_a_level_step_sits_between_two_moves():
+    steps = sequence.steps()
+    for before, after in zip(steps, steps[1:]):
+        both_move = before.name not in ("level", "level start") and after.name not in (
+            "level",
+            "level end",
+        )
+        assert not both_move, (before.name, after.name)
+
+
+def test_the_script_is_about_twenty_seconds():
+    # 12 moves x (1 s + 0.5 s level) + 2 x 2 s = 22 s
+    assert sequence.total_seconds() == pytest.approx(22.0)
+
+
+def test_expected_rc_is_the_gateways_mapping():
+    # Roll +300 -> 1650 us, full yaw left -> 1000 us; throttle 0 -> 1000 us
+    roll = sequence.Step("roll +300", 1.0, roll=300)
+    assert sequence.expected_rc(roll)[:4] == [1650, 1500, 1000, 1500]
+    yaw = sequence.Step("yaw_rate -1000", 1.0, yaw_rate=-1000)
+    assert sequence.expected_rc(yaw)[:4] == [1500, 1500, 1000, 1000]
+    assert sequence.expected_rc(roll)[4:] == [1500] * 4  # aux never driven
+
+
+def write_log(path, rows):
+    fields = [
+        "t_send_s",
+        "step",
+        "cmd_roll",
+        "cmd_pitch",
+        "cmd_yaw",
+        "t_read_s",
+        "rc_roll",
+        "rc_pitch",
+        "rc_yaw",
+    ]
+    with open(path, "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(fields)
+        writer.writerows(rows)
+
+
+def test_latency_is_first_matching_reading_minus_the_steps_first_send(tmp_path):
+    log = tmp_path / "run.csv"
+    write_log(
+        log,
+        [
+            # level: the FC already shows it, so it is left out
+            (0.00, "level", 1500, 1500, 1500, 0.004, 1500, 1500, 1500),
+            (0.02, "level", 1500, 1500, 1500, 0.024, 1500, 1500, 1500),
+            # roll step: the FC shows it on the second reading (0.064 - 0.04)
+            (0.04, "roll +300", 1650, 1500, 1500, 0.044, 1500, 1500, 1500),
+            (0.06, "roll +300", 1650, 1500, 1500, 0.064, 1650, 1500, 1500),
+            (0.08, "roll +300", 1650, 1500, 1500, "", "", "", ""),  # no reply
+        ],
+    )
+    summary = analyze.summarize(analyze.read_log(log))
+    results = {r.step: r for r in summary.steps}
+    assert not results["level"].changed
+    assert results["level"].latency_s is None
+    assert results["roll +300"].latency_s == pytest.approx(0.024)
+    assert summary.latencies_s == [pytest.approx(0.024)]
+    assert summary.missing_readings == 1
+    assert summary.send_rate_hz == pytest.approx(50.0)
+    assert "1 steps (1 unchanged left out)" in analyze.report(summary)
+
+
+def test_a_level_after_a_level_is_left_out(tmp_path):
+    # #263 review: "level end" right after a "level" sends nothing new
+    log = tmp_path / "run.csv"
+    write_log(
+        log,
+        [
+            (0.00, "level start", 1500, 1500, 1500, 0.004, 1500, 1500, 1500),
+            (0.02, "yaw_rate +300", 1500, 1500, 1650, 0.024, 1500, 1500, 1650),
+            (0.04, "level", 1500, 1500, 1500, 0.044, 1500, 1500, 1500),
+            (0.06, "level end", 1500, 1500, 1500, 0.064, 1500, 1500, 1500),
+        ],
+    )
+    summary = analyze.summarize(analyze.read_log(log))
+    # level start: the FC already shows it; level end: same as the level before
+    assert [r.changed for r in summary.steps] == [False, True, True, False]
+
+
+def test_the_axis_filter_compares_yaw_only(tmp_path):
+    # #263 review: with mask 8 the FC keeps the radio's roll and pitch
+    log = tmp_path / "run.csv"
+    write_log(
+        log,
+        [
+            # mask 8: the FC keeps the radio's roll and pitch (1498, 1503)
+            (0.00, "level start", 1500, 1500, 1500, 0.004, 1498, 1503, 1500),
+            (0.02, "roll +300", 1650, 1500, 1500, 0.024, 1498, 1503, 1500),
+            (0.04, "level", 1500, 1500, 1500, 0.044, 1498, 1503, 1500),
+            (0.06, "yaw_rate +300", 1500, 1500, 1650, 0.064, 1498, 1503, 1500),
+            (0.08, "yaw_rate +300", 1500, 1500, 1650, 0.084, 1498, 1503, 1650),
+            (0.10, "level", 1500, 1500, 1500, 0.104, 1498, 1503, 1500),
+        ],
+    )
+    rows = analyze.read_log(log)
+    all_axes = analyze.summarize(rows)
+    # Without --axes nothing matches the radio's 1498 / 1503
+    assert all(r.latency_s is None for r in all_axes.steps)
+    assert "never reached the FC:" in analyze.report(all_axes)
+    yaw = analyze.summarize(rows, ("yaw",))
+    changed = [r.step for r in yaw.steps if r.changed]
+    # The yaw step and its return to level; roll and the first levels send
+    # no new yaw. Comparing all three axes would never match 1498 / 1503.
+    assert changed == ["yaw_rate +300", "level"]
+    assert yaw.latencies_s == [pytest.approx(0.024), pytest.approx(0.004)]
+    assert "never reached" not in analyze.report(yaw)
+
+
+def test_analyze_refuses_an_unknown_axis(tmp_path):
+    log = tmp_path / "run.csv"
+    write_log(log, [(0.0, "level", 1500, 1500, 1500, 0.004, 1500, 1500, 1500)])
+    with pytest.raises(SystemExit, match="unknown axes"):
+        analyze.main([str(log), "--axes", "throttle"])
+
+
+def test_a_step_that_never_reaches_the_fc_is_named(tmp_path):
+    log = tmp_path / "run.csv"
+    write_log(
+        log,
+        [
+            (0.00, "pitch -1000", 1500, 1000, 1500, 0.004, 1500, 1500, 1500),
+            (0.02, "pitch -1000", 1500, 1000, 1500, 0.024, 1500, 1500, 1500),
+        ],
+    )
+    summary = analyze.summarize(analyze.read_log(log))
+    assert summary.steps[0].latency_s is None
+    assert "never reached the FC: pitch -1000" in analyze.report(summary)
+
+
+def test_two_level_blocks_stay_apart(tmp_path):
+    log = tmp_path / "run.csv"
+    write_log(
+        log,
+        [
+            (0.00, "level", 1500, 1500, 1500, 0.004, 1500, 1500, 1500),
+            (0.02, "yaw_rate +300", 1500, 1500, 1650, 0.024, 1500, 1500, 1650),
+            (0.04, "level", 1500, 1500, 1500, 0.044, 1500, 1500, 1500),
+        ],
+    )
+    summary = analyze.summarize(analyze.read_log(log))
+    assert [r.step for r in summary.steps] == ["level", "yaw_rate +300", "level"]
+
+
+def test_percentile_is_nearest_rank():
+    values = list(range(1, 101))  # 1..100
+    assert analyze.percentile(values, 0.99) == 99
+    assert analyze.percentile(values, 0.5) == 50
+    assert analyze.percentile([7], 0.99) == 7
+
+
+def test_the_plot_is_written(tmp_path):
+    pytest.importorskip("matplotlib")  # in CI (requirements.txt); not on every laptop
+    log = tmp_path / "run.csv"
+    write_log(
+        log,
+        [
+            (0.00, "level", 1500, 1500, 1500, 0.004, 1500, 1500, 1500),
+            (0.02, "roll +300", 1650, 1500, 1500, 0.024, 1650, 1500, 1500),
+        ],
+    )
+    out = tmp_path / "run.png"
+    analyze.plot(analyze.read_log(log), out)
+    assert out.stat().st_size > 0
+
+
+# --- run 3 (drone): msp_check.py rc --log and merge.py
+
+import merge  # noqa: E402
+
+sys.path.insert(
+    0, str(pathlib.Path(__file__).resolve().parents[3] / "drone" / "tools" / "bench")
+)
+import msp_check  # noqa: E402
+
+
+def test_rc_log_row_names_the_first_four_channels():
+    row = msp_check.rc_log_row(12.5, [1650, 1500, 1520, 1000, 1500, 1500, 1500, 1500])
+    assert row == {
+        "t_read_s": "12.500000",
+        "rc_roll": 1650,
+        "rc_pitch": 1500,
+        "rc_yaw": 1520,  # MSP_RC order: roll, pitch, yaw, throttle
+        "rc_throttle": 1000,
+    }
+
+
+def send(t, step="level", roll=1500):
+    return {
+        "t_send_s": str(t),
+        "step": step,
+        "cmd_roll": str(roll),
+        "cmd_pitch": "1500",
+        "cmd_yaw": "1500",
+    }
+
+
+def reading(t, roll=1500):
+    return {
+        "t_read_s": str(t),
+        "rc_roll": str(roll),
+        "rc_pitch": "1500",
+        "rc_yaw": "1500",
+        "rc_throttle": "1000",
+    }
+
+
+def test_each_send_gets_the_first_reading_before_the_next_send():
+    # #263 review: two readings in one gap; the first one times the step
+    sends = [send(1.00), send(1.02), send(1.04)]
+    reads = [reading(1.005, 1490), reading(1.015, 1500), reading(1.045)]
+    rows = merge.merge(sends, reads)
+    assert [r["t_read_s"] for r in rows] == ["1.005", "", "1.045"]
+    assert rows[0]["rc_roll"] == "1490"  # the earlier of the two readings
+    assert rows[1]["rc_roll"] == ""  # no reading between 1.02 and 1.04
+
+
+def test_two_readings_in_one_gap_give_the_first_ones_latency(tmp_path):
+    # 1.000 s send, readings at 1.005 and 1.015 s both show the step: 5 ms
+    sends = [send(0.98), send(1.00, "roll +300", 1650), send(1.02, "roll +300", 1650)]
+    reads = [reading(0.985), reading(1.005, 1650), reading(1.015, 1650)]
+    out = tmp_path / "run.csv"
+    merge.write_run(out, merge.merge(sends, reads))
+    summary = analyze.summarize(analyze.read_log(out))
+    assert summary.latencies_s == [pytest.approx(0.005)]
+
+
+def test_merged_rows_feed_analyze(tmp_path):
+    sends = [send(0.00), send(0.02, "roll +300", 1650), send(0.04, "roll +300", 1650)]
+    reads = [reading(0.005), reading(0.025), reading(0.045, 1650)]
+    out = tmp_path / "run.csv"
+    merge.write_run(out, merge.merge(sends, reads))
+    summary = analyze.summarize(analyze.read_log(out))
+    latencies = {r.step: r.latency_s for r in summary.steps}
+    assert latencies["roll +300"] == pytest.approx(0.025)  # 0.045 - 0.02
+    assert summary.missing_readings == 0
+
+
+def test_merge_sorts_its_inputs():
+    rows = merge.merge([send(0.02), send(0.00)], [reading(0.025), reading(0.005)])
+    assert [r["t_send_s"] for r in rows] == ["0.0", "0.02"]
+    assert [r["t_read_s"] for r in rows] == ["0.005", "0.025"]
+
+
+# --- stick units <-> degrees (Betaflight's ACTUAL curve, #244)
+
+
+def test_deflection_follows_the_esps_microseconds():
+    assert sequence.deflection(300) == pytest.approx(0.3)
+    assert sequence.deflection(-1000) == pytest.approx(-1.0)
+    assert sequence.deflection(1) == 0.0  # 1 unit rounds to 1500 us (v / 2)
+
+
+def test_the_angle_target_is_not_linear_in_the_stick():
+    assert sequence.angle_deg(1000) == pytest.approx(15.0)
+    assert sequence.angle_deg(300) == pytest.approx(15 * 75 / 670)  # 1.68 deg
+    assert sequence.angle_deg(-300) == pytest.approx(-sequence.angle_deg(300))
+
+
+def test_yaw_rate_at_full_stick_is_the_default_max_rate():
+    assert sequence.yaw_rate_dps(1000) == pytest.approx(670.0)
+    assert sequence.yaw_rate_dps(300) == pytest.approx(75.0)
+
+
+@pytest.mark.parametrize("deg", [-15.0, -5.0, 0.0, 1.0, 5.0, 10.0, 15.0])
+def test_units_for_angle_inverts_angle_deg(deg):
+    # Within one microsecond (2 units) of the target, the ESP's resolution
+    units = sequence.units_for_angle(deg)
+    step = sequence.angle_deg(2)  # the angle of one microsecond near the middle
+    slope_margin = 0.05  # deg: one microsecond at full deflection is ~0.03 deg
+    assert sequence.angle_deg(units) == pytest.approx(deg, abs=max(step, slope_margin))
+
+
+def test_the_guards_yaw_cap_in_stick_units():
+    assert sequence.units_for_yaw_rate(45.0) == 222
+    assert sequence.units_for_yaw_rate(-45.0) == -222
+    assert sequence.yaw_rate_dps(222) == pytest.approx(45.0, abs=0.7)
+
+
+def test_the_first_steps_check_uses_the_first_row_with_a_reading(tmp_path):
+    # #263 review: level start's first send has no reading (normal after
+    # merge.py); its second shows the level, so it is unchanged, not a 24 ms
+    # readback sample
+    log = tmp_path / "run.csv"
+    write_log(
+        log,
+        [
+            (0.00, "level start", 1500, 1500, 1500, "", "", "", ""),
+            (0.02, "level start", 1500, 1500, 1500, 0.024, 1500, 1500, 1500),
+            (0.04, "yaw_rate +300", 1500, 1500, 1650, 0.045, 1500, 1500, 1650),
+        ],
+    )
+    summary = analyze.summarize(analyze.read_log(log), ("yaw",))
+    assert [r.changed for r in summary.steps] == [False, True]
+    assert summary.latencies_s == [pytest.approx(0.005)]
+
+
+def test_a_reading_with_a_missing_channel_counts_as_none(tmp_path):
+    log = tmp_path / "run.csv"
+    write_log(log, [(0.0, "level", 1500, 1500, 1500, 0.004, 1500, "", 1500)])
+    rows = analyze.read_log(log)
+    assert rows[0].rc is None and rows[0].t_read is None
+
+
+def test_analyze_ignores_an_empty_axis_entry(tmp_path, capsys):
+    log = tmp_path / "run.csv"
+    write_log(log, [(0.0, "level", 1500, 1500, 1500, 0.004, 1500, 1500, 1500)])
+    analyze.main([str(log), "--axes", "yaw,"])
+    assert "1 setpoints" in capsys.readouterr().out
