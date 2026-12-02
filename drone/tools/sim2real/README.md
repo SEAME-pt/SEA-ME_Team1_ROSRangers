@@ -23,8 +23,8 @@ Run 3 on the drone (props off, safety pilot, after #236). Decided on #244: the s
 python3 drone/tools/bench/msp_check.py --usb rc --rate 50 --log reads.csv   # terminal 1: the FC over USB
 python3 drone/tools/bench/ground_link.py --sends-log sends.csv               # terminal 2
 #   n, wait 2 s, a (operator ARM), then p: plays the sequence (22 s), logs each send
-python3 drone/tools/sim2real/merge.py sends.csv reads.csv -o run3.csv
-python3 drone/tools/sim2real/analyze.py run3.csv --axes yaw --plot run3.png   # mask 8: yaw only
+python3 drone/tools/sim2real/analyze.py sends.csv --reads reads.csv --axes yaw --plot run3.png   # mask 8: yaw only
+python3 drone/tools/sim2real/merge.py sends.csv reads.csv -o run3.csv      # optional: one file, one reading per send
 ```
 
 `player.py` is the sender's logic: which step is active when, and the sends-log row. With mask 8 only yaw reaches the FC; the report reads yaw only until #104 allows more axes.

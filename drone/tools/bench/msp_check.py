@@ -454,18 +454,41 @@ def cmd_attitude(args):
 
 # `rc --log`: one row per MSP_RC answer, for the sim-to-real run on the drone
 # (#244, drone/tools/sim2real/merge.py). MSP_RC is roll, pitch, yaw, throttle.
-RC_LOG_FIELDS = ("t_read_s", "rc_roll", "rc_pitch", "rc_yaw", "rc_throttle")
+RC_LOG_FIELDS = (
+    "t_read_s",
+    "rc_roll",
+    "rc_pitch",
+    "rc_yaw",
+    "rc_throttle",
+    "rtt_s",
+)
 
 
-def rc_log_row(t_read, channels):
+def rc_log_row(t_read, channels, rtt):
     """One `rc --log` row: the answer's time (time.monotonic(), the clock the
-    sender logs with too) and the first four channels by name. Example:
-    (12.5, [1650, 1500, 1500, 1000, ...]) -> {"t_read_s": "12.500000",
-    "rc_roll": 1650, "rc_pitch": 1500, "rc_yaw": 1500, "rc_throttle": 1000}."""
+    sender logs with too), the first four channels by name, and the request's
+    round trip. The FC took the value somewhere in that round trip, so
+    `t_read_s - rtt_s` bounds it from below (#263 review). Example:
+    (12.5, [1650, 1500, 1500, 1000, ...], 0.008) -> {"t_read_s": "12.500000",
+    "rc_roll": 1650, "rc_pitch": 1500, "rc_yaw": 1500, "rc_throttle": 1000,
+    "rtt_s": "0.008000"}."""
     row = {"t_read_s": f"{t_read:.6f}"}
-    for name, value in zip(RC_LOG_FIELDS[1:], channels[:4]):
+    for name, value in zip(RC_LOG_FIELDS[1:5], channels[:4]):
         row[name] = value
+    row["rtt_s"] = f"{rtt:.6f}"
     return row
+
+
+def next_poll(scheduled, now, period):
+    """The next poll time on a fixed grid, so the poll rate is `1 / period`
+    and not the round trip plus `period`. A poll that runs late skips the
+    missed slots instead of bursting. Example, period 0.02: scheduled 1.00,
+    now 1.005 -> 1.02; scheduled 1.00, now 1.051 -> 1.06."""
+    following = scheduled + period
+    if following > now:
+        return following
+    missed = int((now - scheduled) / period)
+    return scheduled + (missed + 1) * period
 
 
 def cmd_rc(args):
@@ -473,12 +496,14 @@ def cmd_rc(args):
     print(f"Target: {label}. Ctrl+C to stop. Move the sticks and switches (props off).")
     log = None
     writer = None
-    if args.log:
-        log = open(args.log, "w", newline="")
-        writer = csv.DictWriter(log, fieldnames=RC_LOG_FIELDS)
-        writer.writeheader()
-        print(f"Logging every answer to {args.log}")
+    period = 1.0 / args.rate
     try:
+        if args.log:
+            log = open(args.log, "w", newline="")
+            writer = csv.DictWriter(log, fieldnames=RC_LOG_FIELDS)
+            writer.writeheader()
+            print(f"Logging every answer to {args.log}, {args.rate:g} polls a second")
+        scheduled = time.monotonic()
         while True:
             f, rtt = c.request(msp.MSP_RC, args.timeout)
             if f is None:
@@ -486,11 +511,12 @@ def cmd_rc(args):
             else:
                 channels = msp.decode(msp.MSP_RC, f.payload)["channels"]
                 if writer is not None:
-                    writer.writerow(rc_log_row(time.monotonic(), channels))
+                    writer.writerow(rc_log_row(time.monotonic(), channels, rtt))
                     log.flush()
                 else:
                     print(format_rc(channels), flush=True)
-            time.sleep(1.0 / args.rate)
+            scheduled = next_poll(scheduled, time.monotonic(), period)
+            time.sleep(max(0.0, scheduled - time.monotonic()))
     except KeyboardInterrupt:
         pass
     finally:

@@ -212,15 +212,41 @@ sys.path.insert(
 import msp_check  # noqa: E402
 
 
-def test_rc_log_row_names_the_first_four_channels():
-    row = msp_check.rc_log_row(12.5, [1650, 1500, 1520, 1000, 1500, 1500, 1500, 1500])
+def test_rc_log_row_names_the_first_four_channels_and_the_rtt():
+    row = msp_check.rc_log_row(
+        12.5, [1650, 1500, 1520, 1000, 1500, 1500, 1500, 1500], 0.008
+    )
     assert row == {
         "t_read_s": "12.500000",
         "rc_roll": 1650,
         "rc_pitch": 1500,
         "rc_yaw": 1520,  # MSP_RC order: roll, pitch, yaw, throttle
         "rc_throttle": 1000,
+        "rtt_s": "0.008000",
     }
+
+
+@pytest.mark.parametrize(
+    "scheduled, now, expected",
+    [
+        (1.00, 1.005, 1.02),  # on time: the next slot
+        (1.00, 1.019, 1.02),
+        (1.00, 1.051, 1.06),  # late: skip the missed slots, no burst
+        (1.00, 1.06, 1.08),
+    ],
+)
+def test_rc_polls_on_a_fixed_grid(scheduled, now, expected):
+    # #263 review: the period was the round trip plus 1/rate
+    assert msp_check.next_poll(scheduled, now, 0.02) == pytest.approx(expected)
+
+
+def test_the_rtt_column_does_not_break_analyze(tmp_path):
+    reads = tmp_path / "reads.csv"
+    with open(reads, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=msp_check.RC_LOG_FIELDS)
+        writer.writeheader()
+        writer.writerow(msp_check.rc_log_row(1.0, [1500, 1500, 1650, 1000], 0.004))
+    assert analyze.read_reads(reads)[0].rc == (1500, 1500, 1650)
 
 
 def send(t, step="level", roll=1500):
@@ -402,3 +428,84 @@ def test_ground_link_opens_the_player_and_its_log(tmp_path):
     finally:
         log.close()
     assert (tmp_path / "sends.csv").read_text().startswith("t_send_s,step,")
+
+
+# --- #263 review points 4 and 5: timing against the raw readings
+
+
+def write_sends(path, rows):
+    with open(path, "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["t_send_s", "step", "cmd_roll", "cmd_pitch", "cmd_yaw"])
+        writer.writerows(rows)
+
+
+def write_reads(path, rows):
+    with open(path, "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["t_read_s", "rc_roll", "rc_pitch", "rc_yaw", "rc_throttle"])
+        writer.writerows(rows)
+
+
+def test_a_step_is_timed_to_its_first_matching_raw_reading(tmp_path):
+    # Point 5: sends at 1.00 and 1.02; readings at 1.002 (old value),
+    # 1.012 (new) and 1.022 (new). One reading per send would give 22 ms.
+    sends, reads = tmp_path / "sends.csv", tmp_path / "reads.csv"
+    write_sends(
+        sends,
+        [
+            (0.98, "level start", 1500, 1500, 1500),
+            (1.00, "yaw_rate +300", 1500, 1500, 1650),
+            (1.02, "yaw_rate +300", 1500, 1500, 1650),
+        ],
+    )
+    write_reads(
+        reads,
+        [
+            (0.985, 1500, 1500, 1500, 1000),
+            (1.002, 1500, 1500, 1500, 1000),
+            (1.012, 1500, 1500, 1650, 1000),
+            (1.022, 1500, 1500, 1650, 1000),
+        ],
+    )
+    summary = analyze.summarize(
+        analyze.read_log(sends), ("yaw",), analyze.read_reads(reads)
+    )
+    assert summary.latencies_s == [pytest.approx(0.012)]
+    assert summary.missing_readings == 0
+
+
+def test_changed_is_judged_against_what_the_fc_showed(tmp_path):
+    # Point 4: mask 8 analysed on all axes. The FC never takes the roll step
+    # (it shows the radio's 1500), so the level after it sends nothing new
+    # to the FC and is left out, not timed as a ~4 ms readback.
+    log = tmp_path / "run.csv"
+    write_log(
+        log,
+        [
+            (0.00, "level start", 1500, 1500, 1500, 0.004, 1500, 1500, 1500),
+            (0.02, "roll +300", 1650, 1500, 1500, 0.024, 1500, 1500, 1500),
+            (0.04, "level", 1500, 1500, 1500, 0.044, 1500, 1500, 1500),
+        ],
+    )
+    summary = analyze.summarize(analyze.read_log(log))
+    assert [r.changed for r in summary.steps] == [False, True, False]
+    assert summary.latencies_s == []
+    assert "never reached the FC: roll +300" in analyze.report(summary)
+
+
+def test_analyze_reads_a_sends_log_and_a_reads_log(tmp_path, capsys):
+    sends, reads = tmp_path / "sends.csv", tmp_path / "reads.csv"
+    write_sends(
+        sends,
+        [
+            (0.00, "level start", 1500, 1500, 1500),
+            (0.02, "yaw_rate +300", 1500, 1500, 1650),
+        ],
+    )
+    write_reads(
+        reads, [(0.005, 1500, 1500, 1500, 1000), (0.031, 1500, 1500, 1650, 1000)]
+    )
+    analyze.main([str(sends), "--reads", str(reads), "--axes", "yaw"])
+    out = capsys.readouterr().out
+    assert "1 steps (1 unchanged left out): median 11.0 ms" in out
