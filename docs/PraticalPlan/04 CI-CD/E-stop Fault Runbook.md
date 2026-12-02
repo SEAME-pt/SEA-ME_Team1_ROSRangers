@@ -48,7 +48,7 @@ Start: `cd drone/ground && make sim` (needs `env/sim.env`). `C` below is `docker
 |---|---|---|---|---|---|
 | S1 | Kill `flight_interface` | `$C kill -s SIGKILL flight_interface_sim` (no restart, A6) | PX4 Offboard-loss failsafe: Offboard lost after `COM_OF_LOSS_T` (1 s) → Hold for `COM_FAIL_ACT_T` (5 s) → Return (`NAV_RCL_ACT` 2: climb, fly home, land). `COM_OBL_RC_ACT` 0 (Position) can't run without RC in the sim (PX4 v1.17.0 defaults, BrunoBMFT on #258, 2026-11-30) | Two times from the PX4 log: kill → Hold, then Hold → Return | Needs #199 ✅ (PR #253 merged); dry run. The fallback to Return is worked out from the defaults, not measured yet |
 | S2 | Kill the ground app | `$C kill -s SIGKILL mission controller` | Ground neutral: `flight_interface` sees no setpoint for `MAX_TARGET_TIMEOUT` (250 ms) and sends neutral; with the px4 backend neutral is PX4's position hold (F19) | kill → first neutral on `/flight/state` (`ros2 topic echo`) | Dry run |
-| S3 | Out-of-range values | §3.1: stop the controller, then publish roll 90° (S3a) and throttle 1.5 (S3b) on `/control/attitude_setpoint` for 2 s | S3a: value clamped, roll 15° (`TILT_CAP_DEG`, F4, F18; mask 15 owns roll in the sim), `flight_interface` logs "attitude setpoint clamped: roll". S3b: the message is dropped as malformed (throttle outside 0–1, F18) and goes stale: ground neutral within 250 ms, PX4 holds position (F19) | n/a (pass/fail, from the `flight_interface` log and PX4's attitude) | Dry run |
+| S3 | Out-of-range values | §3.1: stop the controller, then publish roll 90° (S3a) and throttle 1.5 (S3b) on `/control/attitude_setpoint` for 2 s | S3a: value clamped, roll 15° (`TILT_CAP_DEG`, F4, F18; mask 15 owns roll in the sim), `flight_interface` logs "attitude setpoint clamped: roll". S3b: the message is dropped as malformed (throttle outside 0–1, F18) and the warning is logged; nothing reaches PX4, and position hold continues (the link has been neutral since S3a ended, so there is no new neutral to time) | n/a (pass/fail, from the `flight_interface` log and PX4's attitude) | Dry run |
 
 ### 3.1 S3 commands
 
@@ -67,7 +67,7 @@ $C run --rm echo ros2 topic pub -r 50 -t 100 /control/attitude_setpoint std_msgs
 $C start controller
 ```
 
-`0.73` is the sim's `hover_throttle` (`config/sim.yaml`). Watch the `flight_interface_sim` log (`$C logs -f flight_interface_sim`) for the clamp warning and the dropped messages.
+`0.73` is the sim's `hover_throttle` (`config/sim.yaml`). Watch the `flight_interface_sim` log (`$C logs -f flight_interface_sim`) for the clamp warning and the dropped messages. The malformed-message warning is throttled to once every 2 s, so S3b shows one or two lines, not one per message.
 
 ## 4. HIL bench (spare ESP on the Pi, CI)
 
