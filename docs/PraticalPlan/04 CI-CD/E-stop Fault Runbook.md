@@ -3,6 +3,7 @@ title: E-stop Fault Runbook
 type: test-plan
 status: draft
 date: 2026-11-30
+updated: 2026-11-30
 project: SEA autonomous drone
 aliases:
   - Fault Runbook
@@ -45,9 +46,28 @@ Start: `cd drone/ground && make sim` (needs `env/sim.env`). `C` below is `docker
 
 | # | Fault | Command | Expected safe state | Time measured from → to | Ready? |
 |---|---|---|---|---|---|
-| S1 | Kill `flight_interface` | `$C kill -s SIGKILL flight_interface_sim` (no restart, A6) | PX4 Offboard-loss failsafe. **TODO:** write PX4's configured action here before the run (PX4 SITL Setup: RTL and land at the end of a run) | kill → PX4 mode change in the PX4 log | Needs #199 ✅ (PR #253 merged); dry run |
+| S1 | Kill `flight_interface` | `$C kill -s SIGKILL flight_interface_sim` (no restart, A6) | PX4 Offboard-loss failsafe: Offboard lost after `COM_OF_LOSS_T` (1 s) → Hold for `COM_FAIL_ACT_T` (5 s) → Return (`NAV_RCL_ACT` 2: climb, fly home, land). `COM_OBL_RC_ACT` 0 (Position) can't run without RC in the sim (PX4 v1.17.0 defaults, BrunoBMFT on #258, 2026-11-30) | Two times from the PX4 log: kill → Hold, then Hold → Return | Needs #199 ✅ (PR #253 merged); dry run. The fallback to Return is worked out from the defaults, not measured yet |
 | S2 | Kill the ground app | `$C kill -s SIGKILL mission controller` | Ground neutral: `flight_interface` sees no setpoint for `MAX_TARGET_TIMEOUT` (250 ms) and sends neutral; with the px4 backend neutral is PX4's position hold (F19) | kill → first neutral on `/flight/state` (`ros2 topic echo`) | Dry run |
-| S3 | Out-of-range values | `ros2 topic pub --once /control/attitude_setpoint std_msgs/msg/String` with roll 90° (JSON, see `controller_logic.py`) | Value clamped to 15° (F4, F18), the node logs the clamped field | publish → clamped value in the log | **TODO:** write the exact JSON and check the topic accepts a hand-published message |
+| S3 | Out-of-range values | §3.1: stop the controller, then publish roll 90° (S3a) and throttle 1.5 (S3b) on `/control/attitude_setpoint` for 2 s | S3a: value clamped, roll 15° (`TILT_CAP_DEG`, F4, F18; mask 15 owns roll in the sim), `flight_interface` logs "attitude setpoint clamped: roll". S3b: the message is dropped as malformed (throttle outside 0–1, F18) and the warning is logged; nothing reaches PX4, and position hold continues (the link has been neutral since S3a ended, so there is no new neutral to time) | n/a (pass/fail, from the `flight_interface` log and PX4's attitude) | Dry run |
+
+### 3.1 S3 commands
+
+`flight_interface_sim` reads `/control/attitude_setpoint` (`std_msgs/String`, JSON with `roll`, `pitch`, `yaw_rate` in degrees, `throttle` 0–1 and `active`; `guard.py` `parse_setpoint()`). The controller publishes on it at 50 Hz, so stop it first, or its next message replaces the hand-written one within 20 ms:
+
+```bash
+cd drone/ground
+C="docker compose --env-file env/sim.env --profile sim"
+$C stop controller
+# S3a: roll 90 deg, 2 s at 50 Hz -> clamped to 15 deg
+$C run --rm echo ros2 topic pub -r 50 -t 100 /control/attitude_setpoint std_msgs/msg/String \
+  "data: '{\"roll\": 90.0, \"pitch\": 0.0, \"yaw_rate\": 0.0, \"throttle\": 0.73, \"active\": true}'"
+# S3b: throttle 1.5 -> dropped as malformed, then neutral
+$C run --rm echo ros2 topic pub -r 50 -t 100 /control/attitude_setpoint std_msgs/msg/String \
+  "data: '{\"roll\": 0.0, \"pitch\": 0.0, \"yaw_rate\": 0.0, \"throttle\": 1.5, \"active\": true}'"
+$C start controller
+```
+
+`0.73` is the sim's `hover_throttle` (`config/sim.yaml`). Watch the `flight_interface_sim` log (`$C logs -f flight_interface_sim`) for the clamp warning and the dropped messages. The malformed-message warning is throttled to once every 2 s, so S3b shows one or two lines, not one per message.
 
 ## 4. HIL bench (spare ESP on the Pi, CI)
 
@@ -61,7 +81,7 @@ These run in `hil.yaml` (`pytest drone/tests/hil/gateway/wifi`; H7 in a second S
 | H4 | Replayed packet | Same test (duplicate seq, old seq); `test_wrong_psk_hello_gets_no_ack_and_the_session_keeps_running` | Frame refused; a wrong HELLO gets no ACK and the session keeps running | n/a (pass/fail) | ✅ in CI |
 | H5 | Out-of-range values | `test_armed_setpoint_reaches_the_fc_clamped` (roll 1500) | Value clamped at the ESP | n/a (pass/fail) | ✅ in CI |
 | H6 | FC silent | `test_a_silent_fc_is_reported_within_500_ms` | FC link lost | silence → `FC_LINK_LOST` (the test asserts ≤ 500 ms) | ✅ in CI |
-| H7 | ESP reset | `test_esp_reset_mid_session_needs_a_new_hello_and_arm` (own SoftAP window in `hil.yaml`, `-k esp_reset`) | After the reboot the ESP is in `NO_SESSION`: the old session's ground values never reach the FC, a new session starts in `SESSION_IDLE` and needs an operator ARM; only neutral RC on the UART | reset → new HELLO_ACK (printed by the test; it includes the test's own 1 s of old-session sending first) | ✅ 2026-11-30: passed in 2 of 2 HIL runs, reset → new HELLO_ACK 2.2 s |
+| H7 | ESP reset | `test_esp_reset_mid_session_needs_a_new_hello_and_arm` (own SoftAP window in `hil.yaml`, `-k esp_reset`) | After the reboot the ESP is in `NO_SESSION`: the old session's ground values never reach the FC, a new session starts in `SESSION_IDLE` and needs an operator ARM; only neutral RC on the UART | reset → new HELLO_ACK (printed by the test with `-rP`; it includes the test's own 1 s of old-session sending first) | ✅ In CI on `dev` since 2026-11-30 (#262, with the reboot proof: boot release, no BYE "replaced"). 4 of 4 green: 3 branch runs, then `dev` run 46408613832; reset → new HELLO_ACK 2.0–2.2 s |
 
 ## 5. Drone, props off (`ground_link.py`)
 
@@ -72,12 +92,12 @@ Until #236 sets `msp_override_channels_mask = 8` with the SD switch, `override` 
 | # | Fault | Command | Expected safe state | Time measured from → to | Ready? |
 |---|---|---|---|---|---|
 | D1 | Wi-Fi off (link loss) | `s` | ESP link failsafe | last SETPOINT → `LINK_FAILSAFE_ENTERED` (printed by `ground_link.py`; 254 ms on 2026-11-27) | ✅ (ESP side); FC side needs #236 |
-| D2 | Kill the ground app | `k` (sockets closed, no BYE) | ESP link failsafe | `k` → failsafe; read the ESP's state from a second `ground_link.py` or the HIL log | **TODO:** how to see the ESP's state after the only ground is gone |
+| D2 | Kill the ground app | `k` (sockets closed, no BYE) | ESP link failsafe: stick back to neutral, RC stops about 1 s after `LINK_FAILSAFE` | `k` → stick back to neutral, read on the FC with `msp_check.py --usb rc` (write its poll period in the result: it limits the timing). Pass is the sequence above, not an exact ms value | Until #236 (mask 8): covered by H1 (`test_link_loss_failsafe_within_250_ms`), because without the mask `msp_check.py rc` shows only the radio. After #236: dry run (Dot99, BrunoBMFT on #258, 2026-11-30) |
 | D3 | Kill `flight_interface` | `make real`, then `docker kill ground-flight_interface` | ESP link failsafe (no BYE, A6) | kill → failsafe | Needs `make real` on the drone and `env/real.env` |
-| D4 | ESP reset | Power-cycle the ESP: **TODO** (it is soldered to the FC; a battery unplug resets the FC too) | ESP back in `NO_SESSION`; no ground value without a new HELLO and ARM | reset → reconnect refused until HELLO | **TODO:** agree how to reset the ESP alone |
+| D4 | ESP reset | none on the drone | ESP back in `NO_SESSION`; no ground value without a new HELLO and ARM | n/a | **HIL only, see H7** (ThiagoTEP on #258, 2026-11-30): no ESP-only reset is usable on the drone. Its USB (the RTS line H7 pulses) stays unplugged while it is wired to the FC (ADR-012, Safety Rules #9), the gateway has no reset command, OTA runs only with no session, and pressing a button would mean touching the drone while it streams (Safety Rules #18). The firmware is the same as on the HIL bench |
 | D5 | Bad MAC | `g` (bad tag) | Frame refused, `rx_rejected` goes up, still `STREAMING` | n/a | ✅ |
 | D6 | Replayed packet | `g` (duplicate and old seq), `h` (replayed HELLO) | Frame refused; the replayed HELLO gets no session | n/a | ✅ |
-| D7 | Out-of-range values | **Missing:** `ground_link.py` keeps `m R` within ±1000 | Value clamped at the ESP | n/a | **TODO:** a flag to send one out-of-range SETPOINT, or point to H5 |
+| D7 | Out-of-range values | none on the drone | Value clamped at the ESP | n/a | **Covered by H5 (HIL), not repeated on the drone.** The clamp is the shared protocol library (`drone/lib/protocol/src/setpoint.cpp`), the same code on the bench and on the drone, and H5, the C++ tests and the golden vectors check it. No out-of-range flag in `ground_link.py` (Dot99, BrunoBMFT on #258, 2026-11-30) |
 | D8 | ELRS TX off | #257 (three cases, safety pilot) | Betaflight RX failsafe | TX off → failsafe flag in `MSP_STATUS` | Needs #257 |
 
 ## 6. Results
