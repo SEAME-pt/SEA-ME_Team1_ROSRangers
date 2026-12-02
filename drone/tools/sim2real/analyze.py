@@ -8,12 +8,16 @@ A run log is a CSV, one row per SETPOINT sent (50 Hz):
 `cmd_*` is the channel sent (us), `rc_*` what the FC reports back (MSP_RC),
 read at `t_read_s` (empty when no reply came). Times are seconds on one clock.
 
-For every step it finds the first reading where the FC shows the step's
-values, and the time from the step's first send to that reading: the
-command-to-FC latency. It also counts the send rate and the missing readings.
+For every step that changes the command, it finds the first reading where
+the FC shows the step's values, and the time from the step's first send to
+that reading: the command-to-FC latency. A step that sends what the FC
+already shows (`level start` after a neutral wait, a level after a level) is
+left out: its "latency" would only be the readback time. `--axes` limits the
+comparison to some axes: with mask 8 only yaw reaches the FC (#263 review).
+It also counts the send rate and the missing readings.
 
     python3 drone/tools/sim2real/analyze.py run.csv            # table
-    python3 drone/tools/sim2real/analyze.py run.csv --plot out.png
+    python3 drone/tools/sim2real/analyze.py run.csv --axes yaw --plot out.png
 """
 
 import argparse
@@ -37,7 +41,8 @@ class Row:
 class StepResult:
     step: str
     sent: int
-    latency_s: float | None  # None: the FC never showed the step's values
+    changed: bool  # False: the FC already showed this command (left out)
+    latency_s: float | None  # None: unchanged, or the FC never showed it
 
 
 @dataclass
@@ -77,16 +82,36 @@ def split_steps(rows: list[Row]) -> list[list[Row]]:
     return blocks
 
 
-def step_result(block: list[Row]) -> StepResult:
-    """Latency: first reading equal to the step's command, minus the step's
-    first send. Example: first send at 2.000 s, first matching reading at
-    2.012 s -> 0.012 s."""
+def pick(values, axes) -> tuple:
+    """The values of `axes`, in that order. Example: ((1650, 1500, 1500),
+    ("yaw",)) -> (1500,)."""
+    return tuple(values[AXES.index(axis)] for axis in axes)
+
+
+def is_change(block: list[Row], previous: list[Row] | None, axes) -> bool:
+    """True when the block sends something new on `axes`: a command other
+    than the previous block's, or, for the first block, one its first
+    reading does not already show."""
+    want = pick(block[0].cmd, axes)
+    if previous is not None:
+        return want != pick(previous[0].cmd, axes)
+    first = block[0].rc
+    return first is None or pick(first, axes) != want
+
+
+def step_result(block: list[Row], changed: bool, axes=AXES) -> StepResult:
+    """Latency: first reading equal to the step's command on `axes`, minus
+    the step's first send. Example: first send at 2.000 s, first matching
+    reading at 2.012 s -> 0.012 s. None for an unchanged step."""
+    name = block[0].step
+    if not changed:
+        return StepResult(name, len(block), False, None)
     start = block[0].t_send
-    want = block[0].cmd
+    want = pick(block[0].cmd, axes)
     for row in block:
-        if row.rc == want:
-            return StepResult(block[0].step, len(block), row.t_read - start)
-    return StepResult(block[0].step, len(block), None)
+        if row.rc is not None and pick(row.rc, axes) == want:
+            return StepResult(name, len(block), True, row.t_read - start)
+    return StepResult(name, len(block), True, None)
 
 
 def percentile(values, fraction):
@@ -96,8 +121,13 @@ def percentile(values, fraction):
     return ordered[rank - 1]
 
 
-def summarize(rows: list[Row]) -> Summary:
-    results = [step_result(block) for block in split_steps(rows)]
+def summarize(rows: list[Row], axes=AXES) -> Summary:
+    results = []
+    previous = None
+    for block in split_steps(rows):
+        changed = is_change(block, previous, axes)
+        results.append(step_result(block, changed, axes))
+        previous = block
     latencies = [r.latency_s for r in results if r.latency_s is not None]
     duration = rows[-1].t_send - rows[0].t_send
     rate = 0.0
@@ -112,14 +142,19 @@ def report(summary: Summary) -> str:
         f"{summary.rows} setpoints, {summary.send_rate_hz:.1f} Hz, "
         f"{summary.missing_readings} without a reading"
     ]
+    unchanged = sum(1 for r in summary.steps if not r.changed)
     if summary.latencies_s:
         ms = [s * 1000 for s in summary.latencies_s]
+        # Nearest-rank p99 of fewer than 100 values is the max: show it only
+        # when it says something
+        spread = f"max {max(ms):.1f} ms"
+        if len(ms) >= 100:
+            spread = f"p99 {percentile(ms, 0.99):.1f} ms, " + spread
         lines.append(
-            f"command -> FC latency over {len(ms)} steps: median "
-            f"{statistics.median(ms):.1f} ms, p99 {percentile(ms, 0.99):.1f} ms, "
-            f"max {max(ms):.1f} ms"
+            f"command -> FC latency over {len(ms)} steps ({unchanged} unchanged "
+            f"left out): median {statistics.median(ms):.1f} ms, {spread}"
         )
-    never = [r.step for r in summary.steps if r.latency_s is None]
+    never = [r.step for r in summary.steps if r.changed and r.latency_s is None]
     if never:
         lines.append(f"never reached the FC: {', '.join(never)}")
     return "\n".join(lines)
@@ -162,11 +197,20 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("log", help="run log CSV")
     ap.add_argument("--plot", metavar="PNG", help="also write a plot")
+    ap.add_argument(
+        "--axes",
+        default=",".join(AXES),
+        help="axes to compare, e.g. yaw with mask 8 (default: roll,pitch,yaw)",
+    )
     args = ap.parse_args(argv)
+    axes = tuple(a.strip() for a in args.axes.split(","))
+    unknown = [a for a in axes if a not in AXES]
+    if unknown:
+        raise SystemExit(f"unknown axes {unknown}: use {', '.join(AXES)}")
     rows = read_log(args.log)
     if not rows:
         raise SystemExit(f"{args.log}: no rows")
-    print(report(summarize(rows)))
+    print(report(summarize(rows, axes)))
     if args.plot:
         plot(rows, args.plot)
         print(f"plot: {args.plot}")

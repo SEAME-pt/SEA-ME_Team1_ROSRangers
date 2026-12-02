@@ -37,7 +37,7 @@ Agreed on #244 on 2026-11-30 (BrunoBMFT): full stick is `angle_limit` (15°) for
 - `rate(d) = 70·d + 600·d·|d|` °/s (`fc/rc.c` `applyActualRates`, expo 0)
 - `angle(d) = angle_limit × rate(d) / 670` (`flight/pid.c` `pidLevel`)
 
-The drone's values: `angle_limit = 15` (the baseline `diff all`); the rates at the defaults, read in Betaflight SITL on 2026-11-30: ACTUAL, centre 70 °/s (`rc_rate` 7), max 670 °/s (`srate` 67), expo 0, deadband 0. The functions are in `drone/tools/sim2real/sequence.py` (`angle_deg`, `yaw_rate_dps` and their inverses), with unit tests.
+The drone's values: `angle_limit = 15` (the baseline `diff_all_2026-11-27_145012.txt`). That file has no rate lines in `rateprofile 0` (only throttle settings), so the drone runs Betaflight 2026.6.2's default rates, the same values read in Betaflight SITL on 2026-11-30: ACTUAL, centre 70 °/s (`rc_rate` 7), max 670 °/s (`srate` 67), expo 0, deadband 0. The functions are in `drone/tools/sim2real/sequence.py` (`angle_deg`, `yaw_rate_dps` and their inverses), with unit tests.
 
 | Stick units | µs | Roll / pitch target | Yaw rate |
 |---|---|---|---|
@@ -57,14 +57,14 @@ The drone's values: `angle_limit = 15` (the baseline `diff all`); the rates at t
 |---|---|---|---|
 | 1 | PX4 SITL, `flight_interface` `px4` backend (#199) | the setpoints PX4 receives and its attitude response | **To do.** The sequence in degrees comes from the mapping in §1.1 |
 | 2 | Betaflight 2026.6.2 SITL | the channels sent (`MSP_SET_RAW_RC`, as the ESP) and the channels the FC reports (`MSP_RC`), with times | **Automated:** `drone/tests/sitl/test_sim2real_sequence.py`, in CI's `betaflight-sitl` job and `make test-sitl` |
-| 3 | The drone, props off: the sequence sent with `ground_link.py` (mode 1) under the bench exception to REQ-SAF-023 (2026-11-10, #106) | `MSP_RC` over the FC's USB (`msp_check.py --usb rc --log`), on the same laptop clock as the sender, joined by `merge.py` | **To do.** Needs #236 (mask 8) and the sender. Measures **ESP → FC only**, not `flight_interface`: its ESP backend sends only mode 0 (ADR-025 F6, kept by F29). `flight_interface` is measured in run 1 only (BrunoBMFT on #244, 2026-11-30) |
+| 3 | The drone, props off: the sequence sent with `ground_link.py` (mode 1) under the bench exception to REQ-SAF-023 (2026-11-10, #106) | `MSP_RC` over the FC's USB (`msp_check.py --usb rc --log`), on the same laptop clock as the sender, joined by `merge.py` | **To do.** Needs #236 (mask 8) and the sender. **With mask 8 only yaw reaches the FC**, so run 3 compares the 4 yaw steps only (`analyze.py --axes yaw`); roll and pitch would need mask 11 on the bench, the safety pilot's call (asked on #244, 2026-12-02). Measures **ESP → FC only**, not `flight_interface`: its ESP backend sends only mode 0 (ADR-025 F6, kept by F29). `flight_interface` is measured in run 1 only (BrunoBMFT on #244, 2026-11-30) |
 
 ## 3. How it is measured
 
-- **Command → FC latency:** for each step, the time from its first send to the first `MSP_RC` reading that shows its values (median, p99, max over all steps).
+- **Command → FC latency:** for each step that changes the command, the time from its first send to the first `MSP_RC` reading that shows its values (median and max; the nearest-rank p99 equals the max below 100 steps). Steps that send what the FC already shows (`level start` after a neutral wait, `level end` after a level) are left out: theirs would only be the readback time (#263 review).
 - **Send rate and loss:** setpoints sent per second, and sends with no reading.
 - **Channel values:** the value the FC shows for each step, simulation against hardware.
-- **Not on the ESP's own timing:** the drone run reads `MSP_RC` over USB, which slowed the UART4 replies in #123 (case B, median RTT 25 → 147 ms). The USB poll rate is reported with the numbers.
+- **Not on the ESP's own timing:** the drone run reads `MSP_RC` over USB, which slowed the UART4 replies in #123 (case B, median RTT 25 → 147 ms), and USB and the ESP share the FC's SERIAL task (100 Hz, #252). The `msp_check.py --rate` used is written next to the run 3 numbers.
 
 Logs: CSV, one row per setpoint (`t_send_s`, `step`, `cmd_*`, `t_read_s`, `rc_*`). `drone/tools/sim2real/analyze.py <log> [--plot out.png]` prints the numbers and draws sent against read back per axis. On the drone the sender and the reader are two programs on the same laptop: `msp_check.py --usb rc --log` logs each `MSP_RC` answer with `time.monotonic()`, and `drone/tools/sim2real/merge.py` joins it with the sender's log into the same run log. There, a send without a reading means the USB poll did not come between two sends, not a lost frame.
 
@@ -72,19 +72,21 @@ Logs: CSV, one row per setpoint (`t_send_s`, `step`, `cmd_*`, `t_read_s`, `rc_*`
 
 ### Run 2: Betaflight SITL
 
-First run, 2026-11-30, local (`drone/tests/sitl/test_sim2real_sequence.py`, Betaflight 2026.6.2 SITL with `override.cli`, mask 11):
+Runs of `drone/tests/sitl/test_sim2real_sequence.py` (Betaflight 2026.6.2 SITL with `override.cli`, mask 11). Latency over the **24 steps that change the command**; `level start` and `level end` send what the FC already shows and are left out (#263 review). With fewer than 100 steps the nearest-rank p99 is the max, so only the max is given.
 
-| | Result |
-|---|---|
-| Steps that reached the FC | 26 of 26, every channel value as sent |
-| Command → FC latency | median 31.5 ms, p99 42.1 ms, max 42.1 ms |
-| Setpoints sent / without a reading | 1,100 / 0 |
-| Send rate | 47.4 Hz (target 50) |
-| Throttle | the pilot's (1100 µs) throughout: never set over MSP (mask 11) |
+| | 2026-12-02 local, run A | 2026-12-02 local, run B | 2026-11-30 CI (`betaflight-sitl`) |
+|---|---|---|---|
+| Changed steps that reached the FC | 24 of 24 | 24 of 24 | 26 of 26 (before the fix: every step counted) |
+| Command → FC latency, median / max | 21.0 / 42.1 ms | 41.6 / 41.9 ms | 40.8 / 41.5 ms |
+| Setpoints sent / without a reading | 1,100 / 0 | 1,100 / 0 | 1,100 / 0 |
+| Send rate | 47.6 Hz | 47.8 Hz | 48.4 Hz |
+| Throttle | the pilot's 1100 µs throughout (never set over MSP, mask 11) | same | same |
 
-The send rate is below 50 Hz because each tick sends `MSP_SET_RAW_RC` and reads `MSP_RC`, and SITL answers MSP once per pass of its SERIAL task, which runs at 100 Hz as on the drone: one send + readback takes about 21 ms (median). The same limit was measured on the drone (#252). The latency includes that readback, so it is an upper bound for the FC taking the value.
+- **The latency falls on about 21 or 41 ms, one or two send periods.** Each tick sends `MSP_SET_RAW_RC` and then reads `MSP_RC`, and SITL answers MSP once per pass of its SERIAL task at 100 Hz, as on the drone (#252): one send + readback takes about 21 ms. Whether the new value shows on the first or the second readback depends on how the run's send grid lines up with SITL's tasks, so the median moves between runs while the max stays at about 42 ms.
+- The latency includes the readback, so it is an upper bound for the FC taking the value.
+- The send rate is under 50 Hz for the same reason.
 
-_[TBD: the CI run on `dev` and the plot (`analyze.py --plot`).]_
+_[TBD: the CI run on `dev` after the merge, and its plot (CI artifact `sim2real-bf-sitl`).]_
 
 ### Run 1: PX4 SITL
 

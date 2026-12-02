@@ -130,7 +130,8 @@ def test_the_sequence_reaches_the_fc_step_by_step(msp, radio):  # noqa: F811
     summary = analyze.summarize(analyze.read_log(path))
     print(f"log: {path}\n{analyze.report(summary)}")
 
-    never = [r.step for r in summary.steps if r.latency_s is None]
+    # Steps that send what the FC already shows are left out (#263 review)
+    never = [r.step for r in summary.steps if r.changed and r.latency_s is None]
     assert not never, f"steps that never reached the FC: {never}"
     assert max(summary.latencies_s) <= MAX_LATENCY_S, analyze.report(summary)
     assert summary.missing_readings == 0

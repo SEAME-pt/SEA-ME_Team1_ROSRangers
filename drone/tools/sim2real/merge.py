@@ -10,11 +10,13 @@ so their logs can be joined on time.
     reads: t_read_s, rc_roll, rc_pitch, rc_yaw, rc_throttle
     out:   the run log analyze.py reads (both, one row per send)
 
-Each send gets the **last** reading after it and before the next send, the
-newest value the FC showed for it. A send with no reading in that gap gets
-none: on the drone that counts the USB poll rate, not lost frames (report
-§3). Example: sends at 1.00 and 1.02 s, readings at 1.005 and 1.015 s ->
-the 1.00 s send gets the 1.015 s reading.
+Each send gets the **first** reading after it and before the next send:
+analyze.py times a step to the first reading that shows it, and a later
+reading in the same gap would add up to one send period (#263 review). A
+send with no reading in that gap gets none: on the drone that counts the
+USB poll rate, not lost frames (report §3). Example: sends at 1.00 and
+1.02 s, readings at 1.005 and 1.015 s -> the 1.00 s send gets the 1.005 s
+reading.
 
     python3 drone/tools/sim2real/merge.py sends.csv reads.csv -o run.csv
 """
@@ -59,9 +61,9 @@ def merge(sends, reads):
         end = bisect.bisect_left(read_times, t_next)
         row = {name: send[name] for name in RUN_FIELDS[:5]}
         if end > first:
-            last = reads[end - 1]
+            earliest = reads[first]
             for name in READ_FIELDS:
-                row[name] = last[name]
+                row[name] = earliest[name]
         else:
             for name in READ_FIELDS:
                 row[name] = ""

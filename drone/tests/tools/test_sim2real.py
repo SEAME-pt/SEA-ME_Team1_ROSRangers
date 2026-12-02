@@ -79,7 +79,7 @@ def test_latency_is_first_matching_reading_minus_the_steps_first_send(tmp_path):
     write_log(
         log,
         [
-            # level: reads level at once
+            # level: the FC already shows it, so it is left out
             (0.00, "level", 1500, 1500, 1500, 0.004, 1500, 1500, 1500),
             (0.02, "level", 1500, 1500, 1500, 0.024, 1500, 1500, 1500),
             # roll step: the FC shows it on the second reading (0.064 - 0.04)
@@ -89,12 +89,61 @@ def test_latency_is_first_matching_reading_minus_the_steps_first_send(tmp_path):
         ],
     )
     summary = analyze.summarize(analyze.read_log(log))
-    latencies = {r.step: r.latency_s for r in summary.steps}
-    assert latencies["level"] == pytest.approx(0.004)
-    assert latencies["roll +300"] == pytest.approx(0.024)
+    results = {r.step: r for r in summary.steps}
+    assert not results["level"].changed
+    assert results["level"].latency_s is None
+    assert results["roll +300"].latency_s == pytest.approx(0.024)
+    assert summary.latencies_s == [pytest.approx(0.024)]
     assert summary.missing_readings == 1
     assert summary.send_rate_hz == pytest.approx(50.0)
-    assert "2 steps" in analyze.report(summary)
+    assert "1 steps (1 unchanged left out)" in analyze.report(summary)
+
+
+def test_a_level_after_a_level_is_left_out(tmp_path):
+    # #263 review: "level end" right after a "level" sends nothing new
+    log = tmp_path / "run.csv"
+    write_log(
+        log,
+        [
+            (0.00, "level start", 1500, 1500, 1500, 0.004, 1500, 1500, 1500),
+            (0.02, "yaw_rate +300", 1500, 1500, 1650, 0.024, 1500, 1500, 1650),
+            (0.04, "level", 1500, 1500, 1500, 0.044, 1500, 1500, 1500),
+            (0.06, "level end", 1500, 1500, 1500, 0.064, 1500, 1500, 1500),
+        ],
+    )
+    summary = analyze.summarize(analyze.read_log(log))
+    # level start: the FC already shows it; level end: same as the level before
+    assert [r.changed for r in summary.steps] == [False, True, True, False]
+
+
+def test_the_axis_filter_compares_yaw_only(tmp_path):
+    # #263 review: with mask 8 the FC keeps the radio's roll and pitch
+    log = tmp_path / "run.csv"
+    write_log(
+        log,
+        [
+            (0.00, "level start", 1500, 1500, 1500, 0.004, 1500, 1500, 1500),
+            (0.02, "roll +300", 1650, 1500, 1500, 0.024, 1500, 1500, 1500),
+            (0.04, "level", 1500, 1500, 1500, 0.044, 1500, 1500, 1500),
+            (0.06, "yaw_rate +300", 1500, 1500, 1650, 0.064, 1500, 1500, 1500),
+            (0.08, "yaw_rate +300", 1500, 1500, 1650, 0.084, 1500, 1500, 1650),
+        ],
+    )
+    rows = analyze.read_log(log)
+    all_axes = analyze.summarize(rows)
+    assert "never reached the FC: roll +300" in analyze.report(all_axes)
+    yaw = analyze.summarize(rows, ("yaw",))
+    changed = [r.step for r in yaw.steps if r.changed]
+    assert changed == ["yaw_rate +300"]  # roll and the levels send no new yaw
+    assert yaw.latencies_s == [pytest.approx(0.024)]  # 0.084 - 0.06
+    assert "never reached" not in analyze.report(yaw)
+
+
+def test_analyze_refuses_an_unknown_axis(tmp_path):
+    log = tmp_path / "run.csv"
+    write_log(log, [(0.0, "level", 1500, 1500, 1500, 0.004, 1500, 1500, 1500)])
+    with pytest.raises(SystemExit, match="unknown axes"):
+        analyze.main([str(log), "--axes", "throttle"])
 
 
 def test_a_step_that_never_reaches_the_fc_is_named(tmp_path):
@@ -188,13 +237,24 @@ def reading(t, roll=1500):
     }
 
 
-def test_each_send_gets_the_last_reading_before_the_next_send():
+def test_each_send_gets_the_first_reading_before_the_next_send():
+    # #263 review: two readings in one gap; the first one times the step
     sends = [send(1.00), send(1.02), send(1.04)]
     reads = [reading(1.005, 1490), reading(1.015, 1500), reading(1.045)]
     rows = merge.merge(sends, reads)
-    assert [r["t_read_s"] for r in rows] == ["1.015", "", "1.045"]
-    assert rows[0]["rc_roll"] == "1500"  # the newer of the two readings
+    assert [r["t_read_s"] for r in rows] == ["1.005", "", "1.045"]
+    assert rows[0]["rc_roll"] == "1490"  # the earlier of the two readings
     assert rows[1]["rc_roll"] == ""  # no reading between 1.02 and 1.04
+
+
+def test_two_readings_in_one_gap_give_the_first_ones_latency(tmp_path):
+    # 1.000 s send, readings at 1.005 and 1.015 s both show the step: 5 ms
+    sends = [send(0.98), send(1.00, "roll +300", 1650), send(1.02, "roll +300", 1650)]
+    reads = [reading(0.985), reading(1.005, 1650), reading(1.015, 1650)]
+    out = tmp_path / "run.csv"
+    merge.write_run(out, merge.merge(sends, reads))
+    summary = analyze.summarize(analyze.read_log(out))
+    assert summary.latencies_s == [pytest.approx(0.005)]
 
 
 def test_merged_rows_feed_analyze(tmp_path):

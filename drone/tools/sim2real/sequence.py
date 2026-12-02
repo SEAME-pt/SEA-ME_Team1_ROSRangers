@@ -5,9 +5,9 @@ Each step holds one SETPOINT (mode 1, stick units -1000..1000, Protocol Spec
 pitch and yaw rate, small and full deflection. The same steps go to PX4 SITL,
 Betaflight SITL and the drone, so the runs can be compared step by step.
 
-The values are stick units, not degrees: the mapping from
-/control/attitude_setpoint (degrees) to stick units is not decided yet (#244,
-2026-11-30). Throttle is not commanded (mask 11, ADR-010 stage 2): it stays at
+The values are stick units, not degrees. The mapping to degrees, decided on
+#244 on 2026-11-30, is Betaflight's own rate curve: see the section at the
+end of this file. Throttle is not commanded (mask 11, ADR-010 stage 2): it stays at
 0 here and with the pilot on the FC.
 
 expected_rc() gives the MSP_SET_RAW_RC channels the ESP sends for a step: the

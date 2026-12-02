@@ -22,5 +22,5 @@ Run 3 on the drone (props off, the sender still to be decided on #244):
 python3 drone/tools/bench/msp_check.py --usb rc --rate 50 --log reads.csv   # FC over USB, terminal 1
 # terminal 2: the sender writes sends.csv (t_send_s, step, cmd_roll, cmd_pitch, cmd_yaw)
 python3 drone/tools/sim2real/merge.py sends.csv reads.csv -o run3.csv
-python3 drone/tools/sim2real/analyze.py run3.csv --plot run3.png
+python3 drone/tools/sim2real/analyze.py run3.csv --axes yaw --plot run3.png   # mask 8: yaw only
 ```
