@@ -57,14 +57,14 @@ The drone's values: `angle_limit = 15` (the baseline `diff_all_2026-11-27_145012
 |---|---|---|---|
 | 1 | PX4 SITL, `flight_interface` `px4` backend (#199) | the setpoints PX4 receives and its attitude response | **To do.** The sequence in degrees comes from the mapping in §1.1 |
 | 2 | Betaflight 2026.6.2 SITL | the channels sent (`MSP_SET_RAW_RC`, as the ESP) and the channels the FC reports (`MSP_RC`), with times | **Automated:** `drone/tests/sitl/test_sim2real_sequence.py`, in CI's `betaflight-sitl` job and `make test-sitl` |
-| 3 | The drone, props off: the sequence sent with `ground_link.py` (mode 1) under the bench exception to REQ-SAF-023 (2026-11-10, #106) | `MSP_RC` over the FC's USB (`msp_check.py --usb rc --log`), on the same laptop clock as the sender, joined by `merge.py` | **To do.** Needs #236 (mask 8) and the sender. **With mask 8 only yaw reaches the FC**, so run 3 compares the 4 yaw steps only (`analyze.py --axes yaw`); roll and pitch would need mask 11 on the bench, the safety pilot's call (asked on #244, 2026-12-02). Measures **ESP → FC only**, not `flight_interface`: its ESP backend sends only mode 0 (ADR-025 F6, kept by F29). `flight_interface` is measured in run 1 only (BrunoBMFT on #244, 2026-11-30) |
+| 3 | The drone, props off: the sequence sent with `ground_link.py` (mode 1) under the bench exception to REQ-SAF-023 (2026-11-10, #106) | `MSP_RC` over the FC's USB (`msp_check.py --usb rc --log`), on the same laptop clock as the sender, joined by `merge.py` | **To do.** Needs #236 (mask 8) and a sequence sender, which does not exist on `dev` yet: `ground_link.py`'s `m R` sends roll only and logs nothing. The sender (a `ground_link.py` key that plays the whole sequence, yaw included, and writes `sends.csv`) comes in the follow-up PR to this one. **With mask 8 only yaw reaches the FC**, so run 3 compares yaw only (`analyze.py --axes yaw`): 8 changes, the 4 yaw steps and their 4 returns to level; roll and pitch would need mask 11 on the bench, the safety pilot's call (asked on #244, 2026-12-02). Measures **ESP → FC only**, not `flight_interface`: its ESP backend sends only mode 0 (ADR-025 F6, kept by F29). `flight_interface` is measured in run 1 only (BrunoBMFT on #244, 2026-11-30) |
 
 ## 3. How it is measured
 
 - **Command → FC latency:** for each step that changes the command, the time from its first send to the first `MSP_RC` reading that shows its values (median and max; the nearest-rank p99 equals the max below 100 steps). Steps that send what the FC already shows (`level start` after a neutral wait, `level end` after a level) are left out: theirs would only be the readback time (#263 review).
 - **Send rate and loss:** setpoints sent per second, and sends with no reading.
 - **Channel values:** the value the FC shows for each step, simulation against hardware.
-- **Not on the ESP's own timing:** the drone run reads `MSP_RC` over USB, which slowed the UART4 replies in #123 (case B, median RTT 25 → 147 ms), and USB and the ESP share the FC's SERIAL task (100 Hz, #252). The `msp_check.py --rate` used is written next to the run 3 numbers.
+- **Not on the ESP's own timing:** the drone run reads `MSP_RC` over USB, which slowed the UART4 replies in #123 (case B in its description: median RTT 25 → 147 ms with the Configurator polling over USB), and USB and the ESP share the FC's SERIAL task (100 Hz, #252). Run 3 needs `msp_check.py --usb rc --rate 50`: the default 5 Hz would leave about 90 % of the sends without a reading, and the 50 Hz poll itself loads that SERIAL task. The rate used is written next to the run 3 numbers.
 
 Logs: CSV, one row per setpoint (`t_send_s`, `step`, `cmd_*`, `t_read_s`, `rc_*`). `drone/tools/sim2real/analyze.py <log> [--plot out.png]` prints the numbers and draws sent against read back per axis. On the drone the sender and the reader are two programs on the same laptop: `msp_check.py --usb rc --log` logs each `MSP_RC` answer with `time.monotonic()`, and `drone/tools/sim2real/merge.py` joins it with the sender's log into the same run log. There, a send without a reading means the USB poll did not come between two sends, not a lost frame.
 
@@ -82,9 +82,10 @@ Runs of `drone/tests/sitl/test_sim2real_sequence.py` (Betaflight 2026.6.2 SITL w
 | Send rate | 47.6 Hz | 47.8 Hz | 48.4 Hz |
 | Throttle | the pilot's 1100 µs throughout (never set over MSP, mask 11) | same | same |
 
-- **The latency falls on about 21 or 41 ms, one or two send periods.** Each tick sends `MSP_SET_RAW_RC` and then reads `MSP_RC`, and SITL answers MSP once per pass of its SERIAL task at 100 Hz, as on the drone (#252): one send + readback takes about 21 ms. Whether the new value shows on the first or the second readback depends on how the run's send grid lines up with SITL's tasks, so the median moves between runs while the max stays at about 42 ms.
+- **What the latency is made of** (ThiagoTEP, #263 review, from the 2026.6.2 source): an MSP Override value reaches the FC's channels only when the RX channels are processed, which happens when a frame from the **main receiver** arrives (`rx/rx.c`, `rx/msp_override.c`). An MSP frame triggers it only with `msp_override_failsafe = ON`, and ours is OFF. In SITL the main receiver is the test's `Radio` thread, about every 20 ms and free-running against the sender. So the latency is mostly **the wait for the next radio frame (0–20 ms)**, plus the RX task, plus the SERIAL pass that answers `MSP_RC`. The phase between the two free-running 50 Hz loops sets whether a run lands on about 21 or 41 ms: run B on 41 ms, run A on a mix.
+- **Not comparable with run 3 as they are:** on the drone that wait is set by the ELRS packet rate, not by a 50 Hz test thread. Run 3's numbers are read against its own receiver rate.
 - The latency includes the readback, so it is an upper bound for the FC taking the value.
-- The send rate is under 50 Hz for the same reason.
+- The send rate is under 50 Hz because each tick sends `MSP_SET_RAW_RC` and then waits for the `MSP_RC` answer: about 21 ms a tick. That SITL answers MSP once per pass of its 100 Hz SERIAL task, as the drone does (#252), is the likely explanation; it was not measured on its own.
 
 _[TBD: the CI run on `dev` after the merge, and its plot (CI artifact `sim2real-bf-sitl`).]_
 
@@ -105,6 +106,8 @@ _[TBD]_
 1. **Run 3 does not go through `flight_interface`.** Its ESP backend sends every setpoint as mode 0, neutral ([[ADR-025 flight_interface Ground Node|ADR-025]] F6, kept by F29). Decided 2026-11-30 (BrunoBMFT, #244): option (a), the sequence is sent with `ground_link.py` (mode 1) under the bench exception to REQ-SAF-023, and F6 stays as written. So run 3 measures ESP → FC, and `flight_interface` is measured in the PX4 SITL run only.
 2. **Degrees ↔ stick units:** agreed 2026-11-30, through Betaflight's own curve (§1.1). It holds for the drone's current rates; a change of `rc_rate`, `srate`, expo, deadband or `angle_limit` changes it, and `sequence.py` must follow.
 3. **Not measured, and why:** how the drone flies (position hold in the cage, REQ-NAV-002) waits for the cage (#239, #240). If #240 runs before 2026-12-11, its numbers are added.
+4. **REQ-SYS-002 against this report (2026-12-02):** [[Requirements]] has REQ-SYS-002 verified in "SITL + cage". With no props-on flight until the cage is set up (#239, team decision 2026-11-26), the hardware side here is the props-off bench run 3 instead of the cage. The cage part follows when #240 runs.
+5. **Run 3 safety** ([[Safety Rules]]): props off and the drone stays disarmed; the trained safety pilot is at the radio, because a PC sends through the bridge (Safety Rules #18); the takeover switch SD is held, and override goes on only once the ESP is `STREAMING`. The sender never arms: the operator ARMs first.
 
 ## 6. Related pages
 
@@ -119,5 +122,10 @@ _[TBD]_
 | **Command path** | Ground → ESP → FC: how a setpoint becomes a stick value on the FC. |
 | **Stick units** | SETPOINT mode 1 values, −1000…1000, mapped by the ESP to 1000–2000 µs RC channels. |
 | **`MSP_RC`** | MSP request that returns the RC channel values the FC is using, MSP Override included. |
-| **Mask** | `msp_override_channels_mask`: which channels MSP Override may set (11 = roll, pitch, yaw). |
+| **Mask** | `msp_override_channels_mask`: which channels MSP Override may set (8 = yaw, 11 = roll, pitch, yaw). |
+| **ACTUAL rates** | Betaflight's rate curve type: a centre sensitivity and a max rate (here 70 and 670 °/s); the stick maps to a rate through it. |
+| **Deflection** | The stick's position as −1…1 (500 µs either side of 1500 µs). |
+| **`MSP_SET_RAW_RC`** | MSP command the ESP sends with the RC channel values (1000–2000 µs) the FC uses under MSP Override. |
+| **Takeover switch** | The radio switch SD: held, ground control may run; released, the radio alone (ADR-010). |
+| **Main receiver** | The FC's radio receiver (ELRS on the drone, the test's UDP radio in SITL); its frames are when MSP Override values reach the channels. |
 | **F6** | The ADR-025 rule that the ESP backend sends only neutral (mode 0) until the controller can drive the drone. |

@@ -61,9 +61,11 @@ def read_log(path) -> list[Row]:
             cmd = tuple(int(r[f"cmd_{a}"]) for a in AXES)
             t_read = None
             rc = None
-            if r["t_read_s"]:
+            channels = [r.get(f"rc_{a}") or "" for a in AXES]
+            # A reading counts only with its time and every channel
+            if r["t_read_s"] and all(channels):
                 t_read = float(r["t_read_s"])
-                rc = tuple(int(r[f"rc_{a}"]) for a in AXES)
+                rc = tuple(int(c) for c in channels)
             rows.append(Row(float(r["t_send_s"]), r["step"], cmd, t_read, rc))
     return rows
 
@@ -91,12 +93,17 @@ def pick(values, axes) -> tuple:
 def is_change(block: list[Row], previous: list[Row] | None, axes) -> bool:
     """True when the block sends something new on `axes`: a command other
     than the previous block's, or, for the first block, one its first
-    reading does not already show."""
+    reading does not already show. The first reading is the first row that
+    has one: after merge.py a send without a reading is normal (#263 review).
+    With mask 8, compare yaw only (`--axes yaw`): the radio's roll and pitch
+    would otherwise make every level after a roll or pitch step a change."""
     want = pick(block[0].cmd, axes)
     if previous is not None:
         return want != pick(previous[0].cmd, axes)
-    first = block[0].rc
-    return first is None or pick(first, axes) != want
+    for row in block:
+        if row.rc is not None:
+            return pick(row.rc, axes) != want
+    return True
 
 
 def step_result(block: list[Row], changed: bool, axes=AXES) -> StepResult:
@@ -203,7 +210,7 @@ def main(argv=None):
         help="axes to compare, e.g. yaw with mask 8 (default: roll,pitch,yaw)",
     )
     args = ap.parse_args(argv)
-    axes = tuple(a.strip() for a in args.axes.split(","))
+    axes = tuple(a.strip() for a in args.axes.split(",") if a.strip())
     unknown = [a for a in axes if a not in AXES]
     if unknown:
         raise SystemExit(f"unknown axes {unknown}: use {', '.join(AXES)}")

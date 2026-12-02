@@ -33,7 +33,10 @@ sys.path.insert(0, str(REPO / "drone" / "tools" / "sim2real"))
 import analyze  # noqa: E402
 import sequence  # noqa: E402
 
-MAX_LATENCY_S = 0.1  # 5 ticks: SITL answers MSP within a few ms
+# 5 ticks. The override value reaches the channels only when the next frame
+# of the main receiver (here the test's Radio thread, ~50 Hz) is processed,
+# so the latency is mostly that wait plus the MSP_RC readback (#263 review)
+MAX_LATENCY_S = 0.1
 # The pilot's throttle during the run: not the 1000 us the ESP sends for
 # throttle 0, so a leak through the mask would show
 PILOT_THROTTLE = 1100

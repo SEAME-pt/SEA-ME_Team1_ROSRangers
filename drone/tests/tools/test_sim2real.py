@@ -122,20 +122,26 @@ def test_the_axis_filter_compares_yaw_only(tmp_path):
     write_log(
         log,
         [
-            (0.00, "level start", 1500, 1500, 1500, 0.004, 1500, 1500, 1500),
-            (0.02, "roll +300", 1650, 1500, 1500, 0.024, 1500, 1500, 1500),
-            (0.04, "level", 1500, 1500, 1500, 0.044, 1500, 1500, 1500),
-            (0.06, "yaw_rate +300", 1500, 1500, 1650, 0.064, 1500, 1500, 1500),
-            (0.08, "yaw_rate +300", 1500, 1500, 1650, 0.084, 1500, 1500, 1650),
+            # mask 8: the FC keeps the radio's roll and pitch (1498, 1503)
+            (0.00, "level start", 1500, 1500, 1500, 0.004, 1498, 1503, 1500),
+            (0.02, "roll +300", 1650, 1500, 1500, 0.024, 1498, 1503, 1500),
+            (0.04, "level", 1500, 1500, 1500, 0.044, 1498, 1503, 1500),
+            (0.06, "yaw_rate +300", 1500, 1500, 1650, 0.064, 1498, 1503, 1500),
+            (0.08, "yaw_rate +300", 1500, 1500, 1650, 0.084, 1498, 1503, 1650),
+            (0.10, "level", 1500, 1500, 1500, 0.104, 1498, 1503, 1500),
         ],
     )
     rows = analyze.read_log(log)
     all_axes = analyze.summarize(rows)
-    assert "never reached the FC: roll +300" in analyze.report(all_axes)
+    # Without --axes nothing matches the radio's 1498 / 1503
+    assert all(r.latency_s is None for r in all_axes.steps)
+    assert "never reached the FC:" in analyze.report(all_axes)
     yaw = analyze.summarize(rows, ("yaw",))
     changed = [r.step for r in yaw.steps if r.changed]
-    assert changed == ["yaw_rate +300"]  # roll and the levels send no new yaw
-    assert yaw.latencies_s == [pytest.approx(0.024)]  # 0.084 - 0.06
+    # The yaw step and its return to level; roll and the first levels send
+    # no new yaw. Comparing all three axes would never match 1498 / 1503.
+    assert changed == ["yaw_rate +300", "level"]
+    assert yaw.latencies_s == [pytest.approx(0.024), pytest.approx(0.004)]
     assert "never reached" not in analyze.report(yaw)
 
 
@@ -307,3 +313,35 @@ def test_the_guards_yaw_cap_in_stick_units():
     assert sequence.units_for_yaw_rate(45.0) == 222
     assert sequence.units_for_yaw_rate(-45.0) == -222
     assert sequence.yaw_rate_dps(222) == pytest.approx(45.0, abs=0.7)
+
+
+def test_the_first_steps_check_uses_the_first_row_with_a_reading(tmp_path):
+    # #263 review: level start's first send has no reading (normal after
+    # merge.py); its second shows the level, so it is unchanged, not a 24 ms
+    # readback sample
+    log = tmp_path / "run.csv"
+    write_log(
+        log,
+        [
+            (0.00, "level start", 1500, 1500, 1500, "", "", "", ""),
+            (0.02, "level start", 1500, 1500, 1500, 0.024, 1500, 1500, 1500),
+            (0.04, "yaw_rate +300", 1500, 1500, 1650, 0.045, 1500, 1500, 1650),
+        ],
+    )
+    summary = analyze.summarize(analyze.read_log(log), ("yaw",))
+    assert [r.changed for r in summary.steps] == [False, True]
+    assert summary.latencies_s == [pytest.approx(0.005)]
+
+
+def test_a_reading_with_a_missing_channel_counts_as_none(tmp_path):
+    log = tmp_path / "run.csv"
+    write_log(log, [(0.0, "level", 1500, 1500, 1500, 0.004, 1500, "", 1500)])
+    rows = analyze.read_log(log)
+    assert rows[0].rc is None and rows[0].t_read is None
+
+
+def test_analyze_ignores_an_empty_axis_entry(tmp_path, capsys):
+    log = tmp_path / "run.csv"
+    write_log(log, [(0.0, "level", 1500, 1500, 1500, 0.004, 1500, 1500, 1500)])
+    analyze.main([str(log), "--axes", "yaw,"])
+    assert "1 setpoints" in capsys.readouterr().out
