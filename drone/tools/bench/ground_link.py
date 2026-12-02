@@ -15,7 +15,7 @@ each must end in the defined safe state (ESP Link State Machine).
     m R      move: mode 1 with roll R (-1000..1000), the rest at 0
     p        play the sim-to-real sequence in mode 1 (#244, run 3): only while
              the ESP is STREAMING (the operator ARMs first with a; p never
-             does), logging each send to a new sends_<time>.csv next to
+             does), logging each send to a new sends_<date>_<time>.csv next to
              --sends-log; n, m, s or a new session stop it
     s        stop UDP: simulated link loss; shows the failsafe time
     u        UDP on again
@@ -517,11 +517,19 @@ def open_sequence(path):
 
 def sends_log_path(base, when: float) -> pathlib.Path:
     """A new sends log for each `p`, next to --sends-log, so a run never
-    overwrites the last one (#265 review). Example: sends.csv at 14:30:02 ->
-    sends_143002.csv."""
+    overwrites the last one, also on another day (#265 review). Example:
+    sends.csv on 2026-12-04 at 14:30:02 -> sends_2026-12-04_143002.csv."""
     base = pathlib.Path(base)
-    stamp = time.strftime("%H%M%S", time.localtime(when))
+    stamp = time.strftime("%Y-%m-%d_%H%M%S", time.localtime(when))
     return base.with_name(f"{base.stem}_{stamp}{base.suffix}")
+
+
+def streaming_now(state, age_s: float) -> bool:
+    """`p` may start: the last STATE says STREAMING and is fresh (younger
+    than STATE_STALE_S), not an old one from before a silence (#265 review)."""
+    if state is None or age_s >= STATE_STALE_S:
+        return False
+    return state.esp_state == EspState.STREAMING
 
 
 class Sticks:
@@ -567,6 +575,9 @@ class Sticks:
             return "p refused: the ESP is not STREAMING (ARM first with a)"
         if self.playing:
             return "p refused: the sequence is already playing (n stops it)"
+        # Start from neutral: an `m` move from before must never come back
+        # when the sequence is stopped (e.g. `R` during it, #265 review)
+        self.neutral()
         self.sends_path = sends_log_path(base_path, time.time())
         self.player, self.sends_log = self._opener(self.sends_path)
         self.player.start(now)
@@ -574,6 +585,25 @@ class Sticks:
             f"playing the sim-to-real sequence ({len(self.player.steps)} steps), "
             f"sends logged to {self.sends_path}"
         )
+
+    def on_new_session(self, arm_it: bool) -> str | None:
+        """A new session never carries on with the sequence. Without `R`
+        (the operator's ARM on the new session) the sticks go neutral too;
+        with `R` an `m` move is kept, as before #244. Returns the line to log."""
+        self.stop_sequence()
+        if arm_it:
+            return None
+        self.neutral()
+        return "new session: sticks neutral; type a to ARM again"
+
+    def on_state(self, esp_state) -> str | None:
+        """A STATE arrived. Leaving STREAMING (link failsafe, E-stop, a new
+        session) stops the sequence: the ESP would drop its frames anyway
+        (#265 review). Returns the line to log."""
+        if self.playing and esp_state != EspState.STREAMING:
+            self.neutral()
+            return "sequence stopped: the ESP left STREAMING; sticks neutral"
+        return None
 
     def next_frame(self, now: float):
         """(mode, roll, pitch, yaw, step, message) to send now. `step` is the
@@ -679,6 +709,9 @@ def run(args) -> None:
                             )
                         last_state = st
                         last_state_t = time.monotonic()
+                        stopped = sticks.on_state(st.esp_state)
+                        if stopped:
+                            log(t0, stopped)
             except (BlockingIOError, ConnectionRefusedError):
                 pass
         if tcp is not None and tcp in ready:
@@ -777,13 +810,10 @@ def run(args) -> None:
                 last_state = None  # never show the old session's STATE
                 last_health = None
                 last_state_t = time.monotonic()
-                # A new session never carries on with the sequence (#265
-                # review): `p` again once the operator has ARMed
-                sticks.stop_sequence()
-                if not arm_it:
-                    sticks.neutral()
+                said = sticks.on_new_session(arm_it)
+                if said:
                     stopped_at = None
-                    log(t0, "new session: sticks neutral; type a to ARM again")
+                    log(t0, said)
         if stdin.open and stdin.fd in ready:
             for line in stdin.lines():
                 try:
@@ -805,9 +835,8 @@ def run(args) -> None:
                         sticks.move(roll)
                         log(t0, f"mode 1, roll {roll}")
                     elif cmd == "p":
-                        streaming = (
-                            last_state is not None
-                            and last_state.esp_state == EspState.STREAMING
+                        streaming = streaming_now(
+                            last_state, time.monotonic() - last_state_t
                         )
                         log(
                             t0, sticks.play(time.monotonic(), streaming, args.sends_log)

@@ -34,6 +34,9 @@ import statistics
 from dataclasses import dataclass
 
 AXES = ("roll", "pitch", "yaw")
+# How long after the last send a reading still belongs to it: two SITL send
+# periods were 41 ms, so a fixed 0.1 s, not one median gap (#265 review)
+LAST_WINDOW_S = 0.1
 
 
 @dataclass
@@ -175,10 +178,11 @@ def step_result(
 
 
 def missing_readings(rows: list[Row], readings: Readings) -> int:
-    """Sends with no reading at or after them and before the next send."""
+    """Sends with no reading at or after them and before the next send (the
+    last send: within LAST_WINDOW_S, as its step's window)."""
     missing = 0
     for i, row in enumerate(rows):
-        t_next = float("inf")
+        t_next = row.t_send + LAST_WINDOW_S
         if i + 1 < len(rows):
             t_next = rows[i + 1].t_send
         if not readings.between(row.t_send, t_next):
@@ -193,15 +197,6 @@ def percentile(values, fraction):
     return ordered[rank - 1]
 
 
-def send_period(rows: list[Row]) -> float:
-    """The median time between two sends. Example: sends 20 ms apart ->
-    0.02. One send only: the SETPOINT period, 1 / 50 Hz."""
-    gaps = [b.t_send - a.t_send for a, b in zip(rows, rows[1:])]
-    if not gaps:
-        return 0.02
-    return statistics.median(gaps)
-
-
 def summarize(
     rows: list[Row], axes=AXES, reads: list[Reading] | None = None
 ) -> Summary:
@@ -210,12 +205,11 @@ def summarize(
         reads = reads_from_rows(rows)
     readings = Readings(reads)
     blocks = split_steps(rows)
-    period = send_period(rows)
     results = []
     for i, block in enumerate(blocks):
-        # The last step's window ends one period after its last send, so a
+        # The last step's window ends LAST_WINDOW_S after its last send, so a
         # later, unrelated reading is never taken as its latency (#265 review)
-        t_next = block[-1].t_send + period
+        t_next = block[-1].t_send + LAST_WINDOW_S
         if i + 1 < len(blocks):
             t_next = blocks[i + 1][0].t_send
         results.append(step_result(block, t_next, readings, axes))

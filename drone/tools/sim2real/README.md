@@ -17,15 +17,15 @@ python3 drone/tools/sim2real/analyze.py results/sim2real/bf_sitl_<date>.csv --pl
 
 Unit tests: `drone/tests/tools/test_sim2real.py` (`pytest drone/tests/tools`).
 
-Run 3 on the drone (props off, FC disarmed with SA off, safety pilot at the radio, SD in the ground-control position; #236 is set up since 2026-12-02). Decided on #244: the sequence goes through `ground_link.py`. It complies with REQ-SAF-023 as written: the operator sends the ESP ARM (`a`), and `p` never does. [Safety Rules](../../../docs/PraticalPlan/05%20Hardware/Safety%20Rules.md) #14 and #18 apply.
+Run 3 on the drone (props off, FC disarmed with SA off, safety pilot at the radio, SD in the ground-control position; #236 is set up since 2026-12-02; its `diff all` and the ADR-010 entry are still to come). Decided on #244: the sequence goes through `ground_link.py`. It complies with REQ-SAF-023 as written: the operator sends the ESP ARM (`a`), and `p` never does. [Safety Rules](../../../docs/PraticalPlan/05%20Hardware/Safety%20Rules.md) #14 and #18 apply.
 
 ```bash
 python3 drone/tools/bench/msp_check.py --usb rc --rate 50 --log reads.csv   # terminal 1: the FC over USB
 python3 drone/tools/bench/ground_link.py --sends-log sends.csv               # terminal 2
 #   n, wait 2 s, a (the operator's ESP ARM), wait for STREAMING, then p: plays the sequence (22 s)
-#   and logs each send to a new sends_<time>.csv
-python3 drone/tools/sim2real/analyze.py sends_<time>.csv --reads reads.csv --axes yaw --plot run3.png   # mask 8: yaw only
-python3 drone/tools/sim2real/merge.py sends_<time>.csv reads.csv -o run3.csv   # optional: one file, one reading per send, to read by eye
+#   and logs each send to a new sends_<date>_<time>.csv
+python3 drone/tools/sim2real/analyze.py sends_<date>_<time>.csv --reads reads.csv --axes yaw --plot run3.png   # mask 8: yaw only
+python3 drone/tools/sim2real/merge.py sends_<date>_<time>.csv reads.csv -o run3.csv   # optional: one file, one reading per send, to read by eye
 ```
 
 `player.py` is the sender's logic: which step is active when, and the sends-log row. With mask 8 only yaw reaches the FC; the report reads yaw only; roll and pitch would need mask 11 on the bench, the safety pilot's call (#244).

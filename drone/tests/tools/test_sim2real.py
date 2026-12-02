@@ -533,11 +533,32 @@ def test_a_new_session_stops_the_sequence(tmp_path):
     assert not s.playing
 
 
-def test_r_keeps_m_but_still_stops_the_sequence(tmp_path):
-    # `R` (ARM on the new session) keeps an `m R` move, never the sequence
+def test_r_during_the_sequence_never_brings_back_an_old_move(tmp_path):
+    # #265 re-review: m 300, then p, then R (ARM on the new session). After
+    # R the FC must get neutral, not the roll from before the sequence.
+    import ground_link
+
+    s = ground_link.Sticks()
+    s.move(300)
+    s.play(100.0, True, tmp_path / "sends.csv")
+    assert s.on_new_session(arm_it=True) is None
+    assert s.next_frame(105.0)[:5] == (0, 0, 0, 0, None)
+
+
+def test_r_keeps_an_m_move_when_no_sequence_played():
+    import ground_link
+
+    s = ground_link.Sticks()
+    s.move(300)
+    s.on_new_session(arm_it=True)
+    assert s.next_frame(1.0)[:4] == (1, 300, 0, 0)
+
+
+def test_a_new_session_without_r_goes_neutral_and_says_so(tmp_path):
     s = sticks_playing(tmp_path)
-    s.stop_sequence()
-    assert s.next_frame(105.0)[4] is None
+    said = s.on_new_session(arm_it=False)
+    assert "sticks neutral" in said
+    assert s.next_frame(105.0)[:5] == (0, 0, 0, 0, None)
 
 
 @pytest.mark.parametrize("how", ["neutral", "move"])
@@ -653,3 +674,59 @@ def test_rc_refuses_rate_zero_and_closes_the_client(monkeypatch):
     with pytest.raises(SystemExit, match="--rate"):
         msp_check.cmd_rc(args)
     assert closed == [True]
+
+
+# --- #265 re-review: leaving STREAMING, a stale STATE, the last window
+
+
+def test_leaving_streaming_stops_the_sequence(tmp_path):
+    import ground_link
+
+    from sd_protocol.messages import EspState
+
+    s = sticks_playing(tmp_path)
+    assert s.on_state(EspState.STREAMING) is None
+    assert s.playing
+    said = s.on_state(EspState.LINK_FAILSAFE)
+    assert "left STREAMING" in said
+    assert s.next_frame(105.0)[:5] == (0, 0, 0, 0, None)
+    assert ground_link.Sticks().on_state(EspState.LINK_FAILSAFE) is None
+
+
+def test_p_needs_a_fresh_streaming_state():
+    import ground_link
+
+    from sd_protocol.messages import EspState
+
+    class State:
+        esp_state = EspState.STREAMING
+
+    assert ground_link.streaming_now(State(), 0.2)
+    assert not ground_link.streaming_now(State(), ground_link.STATE_STALE_S)
+    assert not ground_link.streaming_now(None, 0.0)
+    State.esp_state = EspState.SESSION_IDLE
+    assert not ground_link.streaming_now(State(), 0.2)
+
+
+def test_the_sends_log_name_has_the_date():
+    import ground_link
+
+    path = ground_link.sends_log_path("results/sends.csv", 0.0)
+    assert len(path.stem.split("_")[1]) == 10  # YYYY-MM-DD
+    assert path.parent.name == "results"
+
+
+def test_the_last_window_and_the_missing_count_agree(tmp_path):
+    # One yaw send at 1.0, readings at 0.99 and 1.025: the step has a
+    # reading in its window and the send is not counted as missing
+    sends, reads = tmp_path / "sends.csv", tmp_path / "reads.csv"
+    write_sends(sends, [(1.0, "yaw_rate +300", 1500, 1500, 1650)])
+    write_reads(
+        reads, [(0.99, 1500, 1500, 1500, 1000), (1.025, 1500, 1500, 1650, 1000)]
+    )
+    summary = analyze.summarize(
+        analyze.read_log(sends), ("yaw",), analyze.read_reads(reads)
+    )
+    assert summary.missing_readings == 0
+    assert summary.latencies_s == [pytest.approx(0.025)]
+    assert "no readings" not in analyze.report(summary)
