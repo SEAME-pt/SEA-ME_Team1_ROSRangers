@@ -10,11 +10,14 @@ logs/sim-sequence/steps.json before the run. Values use the
 /control/attitude_setpoint signs (ADR-025 C1.1, body FLU): roll + = right
 side down, pitch + = nose down, yaw_rate + = turn left.
 
-What is judged (pass/fail): the steps file is valid, the send rate, every
-change of the command reached PX4, and the drone stayed airborne. What is
-measured, not judged: for each change, the time from its first send to PX4's
-input (/fmu/in/vehicle_attitude_setpoint_v1) and to the drone's response
-(/fmu/out/vehicle_odometry), each at REACH_FRACTION of the way.
+A bad steps file stops the run before anything is sent. Then three checks
+are judged (pass/fail): the send rate, every change of the command reached
+PX4 with the value it should (the guard's caps included), and the drone
+stayed above MIN_HEIGHT_M during the sequence. Measured, not judged: for
+each change, the time from its first send to PX4's input
+(/fmu/in/vehicle_attitude_setpoint_v1) and to the drone's response
+(/fmu/out/vehicle_odometry), each at REACH_FRACTION of the way, and how many
+responses were not reached in their window.
 """
 
 import json
@@ -24,11 +27,16 @@ from collections import namedtuple
 from sim_smoke.smoke_checks import Check
 
 AXES = ("roll", "pitch", "yaw_rate")
-# flight_interface's guard caps (guard.py, ADR-025 F4): what PX4 can get at
-# most. Copied, not imported: CI's sim-smoke-python job has only this package.
+# flight_interface's guard caps (guard.py): what PX4 can get at most. Tilt
+# 15 deg is ADR-025 F4; the yaw rate limit 45 deg/s is C1.4, clamped by F18.
+# Copied, not imported: CI's sim-smoke-python job has only this package.
 TILT_CAP_DEG = 15.0
 YAW_RATE_CAP_DPS = 45.0
 REACH_FRACTION = 0.9  # a change counts as reached at 90 % of the way
+# How far PX4's input may be from the (capped) command at the end of the step:
+# deg for roll and pitch, deg/s for the yaw rate. The quaternion is float32 in
+# px4_msgs, about 1e-5 deg, so 0.1 only covers rounding, not a wrong value.
+RECEIVED_TOLERANCE = 0.1
 MIN_SEND_RATE_HZ = 45.0  # the sender aims at the steps file's 50 Hz
 MIN_HEIGHT_M = 0.5  # the drone takes off to 2.0 m (sim_start.sh)
 
@@ -36,6 +44,10 @@ Step = namedtuple("Step", "name seconds roll pitch yaw_rate")
 # One change of the command on one axis: the step it starts and the values
 # before and after, both within the guard's caps.
 Change = namedtuple("Change", "index step axis before after")
+# The timing of one change: ms to PX4's input and to the drone's response
+# (None: not reached in its window), and the value PX4's input held at the
+# end of the step (None: no sample in the step).
+Timing = namedtuple("Timing", "change to_px4 to_drone px4_got")
 
 
 def load_steps(text):
@@ -135,18 +147,43 @@ def first_reach(samples, t0, t1, start, target, fraction=REACH_FRACTION):
     """Seconds from t0 to the first (t, value) sample in [t0, t1) that has
     moved `fraction` of the way from `start` to `target`, or None.
 
-    Example: start 0, target 45, fraction 0.9 -> the first sample >= 40.5;
-    start 45, target 0 -> the first sample <= 4.5."""
+    It counts only a crossing: the signal must be on the `start` side of the
+    threshold first, at the last sample before t0 or at a sample in the
+    window. A value already past the threshold when the window opens (an
+    unsettled response, or hover noise on a small step) is not timed as 0 ms.
+
+    Example: start 0, target 45, fraction 0.9 -> threshold 40.5; samples
+    (t0 - 0.01, 0), (t0 + 0.02, 41) -> 0.02 s. Samples (t0, 2), (t0 + 0.5, 2)
+    with start 0, target 1.68 (threshold 1.51) -> None: never below it."""
     threshold = start + fraction * (target - start)
     rising = target > start
+    seen_before_side = False
     for t, value in samples:
-        if t < t0 or t >= t1:
+        if t >= t1:
             continue
-        if rising and value >= threshold:
-            return t - t0
-        if not rising and value <= threshold:
+        if rising:
+            past = value >= threshold
+        else:
+            past = value <= threshold
+        if t < t0:
+            # Only the last sample before t0 decides where the signal starts
+            seen_before_side = not past
+            continue
+        if not past:
+            seen_before_side = True
+        elif seen_before_side:
             return t - t0
     return None
+
+
+def last_value(samples, t0, t1):
+    """The value of the last (t, value) sample in [t0, t1), or None.
+    Example: [(1.0, 5), (1.5, 7), (2.0, 9)] in [1.0, 2.0) -> 7."""
+    found = None
+    for t, value in samples:
+        if t0 <= t < t1:
+            found = value
+    return found
 
 
 def euler_from_quaternion(w, x, y, z):
@@ -181,26 +218,48 @@ def step_starts(sends):
     return starts
 
 
+def next_change_starts(steps, starts):
+    """{change: time the next change on the same axis starts}, from the step
+    starts; a change with no later change on its axis is not in it. The
+    response is timed until then, not only until the next step: a return to
+    level after the last step of an axis has the rest of the run."""
+    found = {}
+    pending = {}
+    for change in changes(steps):
+        earlier = pending.get(change.axis)
+        if earlier is not None and change.index in starts:
+            found[earlier] = starts[change.index]
+        pending[change.axis] = change
+    return found
+
+
 def timings(steps, sends, received, response):
-    """One row per change: (Change, ms to PX4's input, ms to the response),
-    None when not reached before the next step starts. `received` and
+    """One Timing per change. To PX4: until the next step starts (PX4's
+    input follows the command within a tick or two). The response: until the
+    next change on the same axis starts (next_change_starts). `received` and
     `response` map each axis to (t, value) samples in FLU degrees (deg/s for
     yaw_rate); `sends` is (t, step index) per send."""
     starts = step_starts(sends)
+    response_ends = next_change_starts(steps, starts)
     rows = []
     for change in changes(steps):
         t0 = starts.get(change.index)
         if t0 is None:
-            rows.append((change, None, None))
+            rows.append(Timing(change, None, None, None))
             continue
         t1 = starts.get(change.index + 1, t0 + steps[change.index].seconds)
-        to_px4 = first_reach(
-            received.get(change.axis, []), t0, t1, change.before, change.after
-        )
+        axis_received = received.get(change.axis, [])
+        to_px4 = first_reach(axis_received, t0, t1, change.before, change.after)
+        response_end = response_ends.get(change, math.inf)
         to_drone = first_reach(
-            response.get(change.axis, []), t0, t1, change.before, change.after
+            response.get(change.axis, []),
+            t0,
+            response_end,
+            change.before,
+            change.after,
         )
-        rows.append((change, _ms(to_px4), _ms(to_drone)))
+        px4_got = last_value(axis_received, t0, t1)
+        rows.append(Timing(change, _ms(to_px4), _ms(to_drone), px4_got))
     return rows
 
 
@@ -236,19 +295,40 @@ def send_rate_check(sends):
 
 
 def received_check(rows):
-    """Every change of the command reached PX4's input."""
-    missing = [f"{c.step} {c.axis}" for c, to_px4, _ in rows if to_px4 is None]
-    name = "every change reached PX4"
+    """Every change of the command reached PX4's input, and PX4's input held
+    the capped command at the end of the step, within RECEIVED_TOLERANCE.
+    Example: yaw +300 is -75 deg/s, capped to -45; PX4 getting -670 (no cap)
+    passes 90 % of the way but fails here, and so does roll 15 deg for a
+    1.68 deg step."""
+    name = "every change reached PX4 with its value"
     if not rows:
         return Check(name, False, "no changes in the steps")
-    if missing:
-        return Check(name, False, f"{len(missing)} of {len(rows)} not: {missing}")
-    return Check(name, True, f"{len(rows)} changes")
+    missing = []
+    wrong = []
+    for row in rows:
+        label = f"{row.change.step} {row.change.axis}"
+        if row.to_px4 is None or row.px4_got is None:
+            missing.append(label)
+            continue
+        error = abs(row.px4_got - row.change.after)
+        if error > RECEIVED_TOLERANCE:
+            wrong.append(
+                f"{label}: got {row.px4_got:+.2f}, not {row.change.after:+.2f}"
+            )
+    if missing or wrong:
+        parts = []
+        if missing:
+            parts.append(f"{len(missing)} not reached: {missing}")
+        if wrong:
+            parts.append(f"{len(wrong)} wrong value: {wrong}")
+        return Check(name, False, f"of {len(rows)} changes, " + "; ".join(parts))
+    return Check(name, True, f"{len(rows)} changes, each within {RECEIVED_TOLERANCE}")
 
 
 def airborne_check(heights):
-    """The drone stayed above MIN_HEIGHT_M during the sequence."""
-    name = f"airborne (height >= {MIN_HEIGHT_M} m)"
+    """The drone stayed above MIN_HEIGHT_M during the sequence (the samples
+    from the first send to the last; take-off is not checked here)."""
+    name = f"height >= {MIN_HEIGHT_M} m during the whole sequence"
     values = [h for _, h in heights]
     if not values:
         return Check(name, False, "no height samples")
@@ -261,25 +341,39 @@ def airborne_check(heights):
 
 
 def timing_table(rows):
-    """Markdown table of the timings and a median / max line per column."""
+    """Markdown table of the timings and PX4's value, then a median / max
+    line per timing column, with how many changes were not reached."""
     lines = [
-        "| Step | Axis | From | To | To PX4 (ms) | Response 90 % (ms) |",
-        "|---|---|---|---|---|---|",
+        "| Step | Axis | From | To | PX4 got | To PX4 (ms) | Response 90 % (ms) |",
+        "|---|---|---|---|---|---|---|",
     ]
-    for change, to_px4, to_drone in rows:
+    for row in rows:
+        change = row.change
+        if row.px4_got is None:
+            got = "none"
+        else:
+            got = f"{row.px4_got:+.2f}"
         lines.append(
             f"| {change.step} | {change.axis} | {change.before:+.2f} | "
-            f"{change.after:+.2f} | {_text(to_px4)} | {_text(to_drone)} |"
+            f"{change.after:+.2f} | {got} | {_text(row.to_px4)} | "
+            f"{_text(row.to_drone)} |"
         )
-    for label, column in (("to PX4", 1), ("response", 2)):
-        values = [row[column] for row in rows if row[column] is not None]
-        if values:
+    for label, field in (("to PX4", "to_px4"), ("response", "to_drone")):
+        values = [getattr(row, field) for row in rows]
+        reached = [value for value in values if value is not None]
+        not_reached = len(values) - len(reached)
+        if reached:
             lines.append(
-                f"\n{label}: median {median(values):.1f} ms, max "
-                f"{max(values):.1f} ms over {len(values)} of {len(rows)} changes"
+                f"\n{label}: median {median(reached):.1f} ms, max "
+                f"{max(reached):.1f} ms over {len(reached)} of {len(rows)} "
+                f"changes; {not_reached} not reached"
             )
         else:
             lines.append(f"\n{label}: no change reached")
+    lines.append(
+        "\nTo PX4 is timed until the next step starts; the response until the "
+        "next change on the same axis starts (a slower response is 'not reached')."
+    )
     return "\n".join(lines)
 
 

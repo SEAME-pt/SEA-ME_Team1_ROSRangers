@@ -540,17 +540,20 @@ sim-smoke: no-flight-interface env-sim px4-image-present
 # The scenario runs in the PX4 image as uid 1000, not as the host user who
 # makes the folder here: chmod 777 lets it write there (as docker/entrypoint.sh
 # does for LOG_DIR).
+# The folder follows GROUND_LOG_DIR as compose mounts it (${GROUND_LOG_DIR:-./logs}
+# at /logs), so the scenario finds the steps file wherever the logs go.
+SEQ_LOG_DIR = $(if $(GROUND_LOG_DIR),$(GROUND_LOG_DIR),./logs)/sim-sequence
 sim-sequence: no-flight-interface env-sim px4-image-present
-	@mkdir -p logs/sim-sequence $(TESTLOG)
-	@chmod 777 logs/sim-sequence
-	python3 ../tools/sim2real/run1_steps.py logs/sim-sequence/steps.json
+	@mkdir -p $(SEQ_LOG_DIR) $(TESTLOG)
+	@chmod 777 $(SEQ_LOG_DIR)
+	python3 ../tools/sim2real/run1_steps.py $(SEQ_LOG_DIR)/steps.json
 	@$(call stop_ros_daemon,sim)
 	$(STOP_COMPOSE) down
 	@$(SMOKE_ENV) $(SIM_COMPOSE) --profile sim-sequence up --build --force-recreate \
 		--exit-code-from sim_sequence $(SIM_SEQUENCE) 2>&1 | tee $(TESTLOG)/sim-sequence.log; \
 	code=$${PIPESTATUS[0]}; \
 	$(STOP_COMPOSE) down; \
-	echo "full output: $(TESTLOG)/sim-sequence.log, results: logs/sim-sequence/," \
+	echo "full output: $(TESTLOG)/sim-sequence.log, results: $(SEQ_LOG_DIR)/," \
 		"PX4: logs/px4-sitl/px4.log"; \
 	exit $$code
 

@@ -266,14 +266,15 @@ def run(argv=None):
     )
     parser.add_argument("--out", default=os.path.join(log_dir, "sim-sequence", stamp))
     args = parser.parse_args(argv)
-    os.makedirs(args.out, exist_ok=True)
 
+    # The steps file first: a bad one leaves no empty <stamp>/ folder behind
     try:
         with open(args.steps) as f:
             rate_hz, steps = qc.load_steps(f.read())
     except (OSError, ValueError) as err:
         say(f"no valid steps file {args.steps}: {err}")
         return 1
+    os.makedirs(args.out, exist_ok=True)
 
     rclpy.init()
     node = Recorder()
