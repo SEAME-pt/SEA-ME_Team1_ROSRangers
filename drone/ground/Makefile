@@ -75,6 +75,12 @@
 #                   ground truth. RUNS=3 (default) runs it 3 times and passes
 #                   only if every run passes; RUNS=1 for one. Rosbag,
 #                   truth.csv and summary.md in logs/sim-hold/<start time>/
+#   make sim-sequence  sim-to-real run 1 (#244): headless, no controller and
+#                   no mission; sends the sim-to-real sequence (the same as
+#                   runs 2 and 3, in degrees: ../tools/sim2real/run1_steps.py)
+#                   to flight_interface at 50 Hz, logs what PX4 gets and how the
+#                   drone answers. sends.csv, px4_in.csv, response.csv and
+#                   summary.md in logs/sim-sequence/<start time>/
 #   make sim-down   stop the simulation
 #   make px4-image  rebuild the PX4 image (after a change to its Dockerfile)
 #   The mask (axes the ground owns) is config/sim.yaml's (15; ADR-025 F24):
@@ -124,7 +130,8 @@ PX4_IMAGE    := seame-px4-sim:jazzy-1.17
 # never touch flight_interface (no-flight-interface also refuses while it runs).
 # Stopping needs no env file: stand-in values, which only satisfy compose's
 # check (a stop starts nothing, so no domain is used).
-STOP_PROFILES := --profile demo --profile sim --profile sim-smoke --profile sim-hold
+STOP_PROFILES := --profile demo --profile sim --profile sim-smoke --profile sim-hold \
+	--profile sim-sequence
 STOP_COMPOSE  := GROUND_MODE=demo GROUND_DOMAIN_ID=0 GROUND_DISCOVERY_RANGE=LOCALHOST \
 	$(COMPOSE) $(STOP_PROFILES)
 DEMO_COMPOSE  := $(COMPOSE) --env-file env/demo.env
@@ -132,6 +139,7 @@ SIM_COMPOSE   := $(COMPOSE) --env-file env/sim.env
 SIM          := px4 flight_interface_sim controller gesture intent mission echo
 SIM_SMOKE    := px4 flight_interface_sim controller mission sim_smoke
 SIM_HOLD     := px4 flight_interface_sim controller mission sim_hold
+SIM_SEQUENCE := px4 flight_interface_sim sim_sequence
 RUNS         ?= 3
 GUI          ?= 1
 # Host group of the GPU render node, so the px4 and gesture containers (not
@@ -525,6 +533,27 @@ sim-smoke: no-flight-interface env-sim px4-image-present
 		"flight_interface: logs/flight_interface_sim/latest.log"; \
 	exit $$code
 
+# Sim-to-real run 1 (#244): one run. The steps file comes from the sequence
+# of runs 2 and 3 (drone/tools/sim2real/), outside this build context, so it is
+# written here into logs/, which the container mounts at /logs. No controller
+# and no mission: the scenario is the only publisher of setpoints.
+# The scenario runs in the PX4 image as uid 1000, not as the host user who
+# makes the folder here: chmod 777 lets it write there (as docker/entrypoint.sh
+# does for LOG_DIR).
+sim-sequence: no-flight-interface env-sim px4-image-present
+	@mkdir -p logs/sim-sequence $(TESTLOG)
+	@chmod 777 logs/sim-sequence
+	python3 ../tools/sim2real/run1_steps.py logs/sim-sequence/steps.json
+	@$(call stop_ros_daemon,sim)
+	$(STOP_COMPOSE) down
+	@$(SMOKE_ENV) $(SIM_COMPOSE) --profile sim-sequence up --build --force-recreate \
+		--exit-code-from sim_sequence $(SIM_SEQUENCE) 2>&1 | tee $(TESTLOG)/sim-sequence.log; \
+	code=$${PIPESTATUS[0]}; \
+	$(STOP_COMPOSE) down; \
+	echo "full output: $(TESTLOG)/sim-sequence.log, results: logs/sim-sequence/," \
+		"PX4: logs/px4-sitl/px4.log"; \
+	exit $$code
+
 # The hold test (F26): RUNS runs, each from scratch, one after the other. It
 # passes only if every run passes ("3 runs in a row"). Each run's output in
 # $(TESTLOG)/sim-hold-<n>.log (its checks are printed here), its bag,
@@ -573,6 +602,6 @@ re: fclean all
 
 .PHONY: all venv ws no-ros test test-deps test-sitl pkg-test e2e-test unit smoke up down \
 	clean fclean re \
-	px4-image px4-image-present sim sim-down sim-smoke sim-hold \
+	px4-image px4-image-present sim sim-down sim-smoke sim-hold sim-sequence \
 	no-flight-interface psk-file env-demo env-sim env-real \
 	real real-dry real-check real-steps real-down

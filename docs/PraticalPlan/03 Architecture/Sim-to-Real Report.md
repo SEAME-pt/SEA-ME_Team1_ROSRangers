@@ -14,7 +14,7 @@ tags:
 
 # Sim-to-Real Report (Module 1)
 
-> [!info] Status: draft (2026-11-30). Run 2 (Betaflight SITL) is automated and passed (§4). The degrees ↔ stick units mapping (§1.1) and run 3's path (§5) were decided on 2026-11-30. Runs 1 and 3 are still to do. Due 2026-12-11 (#244, REQ-SYS-002).
+> [!info] Status: draft (2026-11-30). Run 2 (Betaflight SITL) is automated and passed (§4). The degrees ↔ stick units mapping (§1.1) and run 3's path (§5) were decided on 2026-11-30. Run 1 (PX4 SITL) ran on 2026-12-02 and passed (§4). Run 3 is still to do. Due 2026-12-11 (#244, REQ-SYS-002).
 
 Module 1 asks for "the same commanded motion in simulation and on hardware, with the measured difference". There are no props-on flights until the flight cage is set up (#239), so the hardware side is props off and measures the **command path**, where [[ADR-019 Sim Backends|ADR-019]] says the gap is largest: PX4 takes attitude setpoints, Betaflight takes stick values.
 
@@ -55,7 +55,7 @@ The drone's values: `angle_limit = 15` (the baseline `diff_all_2026-11-27_145012
 
 | Run | Where | What is logged | State |
 |---|---|---|---|
-| 1 | PX4 SITL, `flight_interface` `px4` backend (#199) | the setpoints PX4 receives and its attitude response | **To do.** The sequence in degrees comes from the mapping in §1.1 |
+| 1 | PX4 SITL, `flight_interface` `px4` backend (#199) | the setpoints PX4 receives and its attitude response | **Done 2026-12-02** (§4), one run on a laptop, not in CI. The sequence in degrees comes from the mapping in §1.1. The sender: `make sim-sequence` (in `drone/ground/`). It writes the steps in degrees (`drone/tools/sim2real/run1_steps.py`), then sends them at 50 Hz on `/control/attitude_setpoint` with the controller and `mission_node` stopped, mask 15 and the hover throttle. It logs what `flight_interface` sends PX4 (`/fmu/in/vehicle_attitude_setpoint_v1`) and the drone's answer (`/fmu/out/vehicle_odometry`) to `logs/sim-sequence/<start time>/`. The guard caps the yaw rate at 45 °/s (ADR-025 F4), so the four yaw steps (75 and 670 °/s on the drone's curve) reach PX4 as ±45 °/s |
 | 2 | Betaflight 2026.6.2 SITL | the channels sent (`MSP_SET_RAW_RC`, as the ESP) and the channels the FC reports (`MSP_RC`), with times | **Automated:** `drone/tests/sitl/test_sim2real_sequence.py`, in CI's `betaflight-sitl` job and `make test-sitl` |
 | 3 | The drone, props off: the sequence sent with `ground_link.py` (mode 1). It complies with REQ-SAF-023: the operator sends `ARM_CONTROL_REQUEST` (`a`), `p` never does | `MSP_RC` over the FC's USB (`msp_check.py --usb rc --log`, `--rate 50`), on the same laptop clock as the sender; `analyze.py --reads` times each step against those readings | **To do.** #236 (mask 8, SD on AUX4) is set up on the drone since 2026-12-02 (#236; its `diff all` and the ADR-010 entry are still to come). The sender: `ground_link.py`'s key `p` plays the whole sequence, yaw included, in mode 1, only while the ESP is `STREAMING`, and writes each send to a new `sends_<date>_<time>.csv` (`drone/tools/sim2real/player.py`). **With mask 8 only yaw reaches the FC**, so run 3 compares yaw only (`analyze.py --axes yaw`): 8 changes, the 4 yaw steps and their 4 returns to level; roll and pitch would need mask 11 on the bench, the safety pilot's call (asked on #244, 2026-12-02); until then the report reads yaw only. Measures **ESP → FC only**, not `flight_interface`: its ESP backend sends only mode 0 (ADR-025 F6, kept by F29). `flight_interface` is measured in run 1 only (BrunoBMFT on #244, 2026-11-30) |
 
@@ -91,7 +91,18 @@ _[TBD: the CI run on `dev` after the merge, and its plot (CI artifact `sim2real-
 
 ### Run 1: PX4 SITL
 
-_[TBD]_
+`make sim-sequence`, 2026-12-02 (logs `logs/sim-sequence/2026-12-02_14-49-17/`, not in git). PX4 v1.17 SITL, mask 15, hover throttle 0.73, one run on a laptop. 3 of 3 checks passed: send rate 50.0 Hz (1100 sends), all 24 changes reached PX4, airborne the whole run.
+
+| | Median | Max | Over |
+|---|---|---|---|
+| Setpoint → PX4's input (`/control/attitude_setpoint` → `/fmu/in/vehicle_attitude_setpoint_v1`, through `flight_interface`) | 6.0 ms | 7.5 ms | 24 of 24 changes |
+| PX4's input → the drone at 90 % of the new value (`/fmu/out/vehicle_odometry`) | 427.7 ms | 523.4 ms | 24 of 24 changes |
+
+- **Roll and pitch** reach ±1.68° and ±15°, as §1.1 says. The time to 90 % is about the same for 1.68° and 15° (roll 403–452 ms, pitch 450–523 ms), so it is how fast PX4's attitude loop settles in SITL, not a limit that the big steps hit.
+- **Yaw:** the guard caps the yaw rate at 45 °/s (ADR-025 F4), so all four yaw steps (75 and 670 °/s on the drone's curve) reach PX4 as ±45 °/s: run 1 cannot tell the small yaw step from the full one. The yaw response is 163–384 ms.
+- **Sign assumed for yaw:** stick + turns right (clockwise seen from above), as Betaflight does, so the sequence's yaw +300 is −45 °/s in `/control/attitude_setpoint`'s signs (+ = turn left). The Protocol Spec does not say which way + turns; to be confirmed on #244.
+- **Height is not held:** the throttle is fixed at the hover value during the sequence and nothing closes the loop on height. PX4's height estimate went from 1.7 m to 2.3 m in the roll steps, down to 0.83 m in the ±15° pitch steps (a tilted drone loses lift), then up to 7.8 m by the end. Only the simulation sees this: on the drone the pilot keeps the throttle (masks 8 and 11). The "airborne" check (≥ 0.5 m) had 0.3 m to spare.
+- **Not measured here:** the drone's own latency (run 3), and the difference between SITL's and the drone's attitude loop; the times above are PX4's, not Betaflight's.
 
 ### Run 3: the drone, props off
 
@@ -131,3 +142,5 @@ _[TBD]_
 | **ESP ARM** | `ARM_CONTROL_REQUEST` from the ground: it lets the ESP stream ground values (STREAMING). It does not arm the FC, which stays disarmed on the bench. |
 | **Main receiver** | The FC's radio receiver (ELRS on the drone, the test's UDP radio in SITL); its frames are when MSP Override values reach the channels. |
 | **F6** | The ADR-025 rule that the ESP backend sends only neutral (mode 0) until the controller can drive the drone. |
+| **Guard caps** | `flight_interface`'s limits on every setpoint (ADR-025 F4): tilt 15°, yaw rate 45 °/s. A larger value is clamped to the cap. |
+| **Time to 90 %** | Run 1's response time: from the step's first send until the drone's measured angle or rate is 90 % of the way to the new value. |

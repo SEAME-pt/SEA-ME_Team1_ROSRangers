@@ -15,6 +15,8 @@
 #   sim-smoke  the headless simulation test (px4, mission, controller,
 #         flight_interface_sim, sim_smoke), not a mode
 #   sim-hold   the SITL hold test, REQ-NAV-001 (the same + sim_hold), not a mode
+#   sim-sequence  sim-to-real run 1, #244 (px4, flight_interface_sim and
+#         sim_sequence only: no controller, no mission), not a mode
 # `base` has no profile: compose refuses a build context from a service it
 # does not see. It only runs `true`.
 #
@@ -318,7 +320,7 @@ services:
   # Offboard, which needs this node's stream. No restart (A6).
   flight_interface_sim:
     <<: *node
-    profiles: [sim, sim-smoke, sim-hold]
+    profiles: [sim, sim-smoke, sim-hold, sim-sequence]
     restart: "no"
     build:
       context: .
@@ -350,7 +352,7 @@ services:
   # `docker compose --profile sim up` is headless.
   px4:
     <<: *node
-    profiles: [sim, sim-smoke, sim-hold]
+    profiles: [sim, sim-smoke, sim-hold, sim-sequence]
     build: &px4-build
       context: .
       dockerfile: src/simulation/Dockerfile
@@ -437,3 +439,23 @@ services:
       FASTDDS_BUILTIN_TRANSPORTS: UDPv4
       GZ_IP: 127.0.0.1
     command: ["/ws/install/sim_smoke/lib/sim_smoke/sim_hold_scenario"]
+
+  # make sim-sequence: sim-to-real run 1 (#244, SIMULATION ONLY). Sends the
+  # sim-to-real sequence (logs/sim-sequence/steps.json, which make
+  # sim-sequence writes first) on /control/attitude_setpoint. No controller:
+  # it would publish on the same topic. Its logs in
+  # logs/sim-sequence/<start time>/.
+  sim_sequence:
+    <<: *node
+    profiles: [sim-sequence]
+    attach: true
+    build: *px4-build
+    image: rosrangers/px4-sim:jazzy
+    depends_on:
+      px4:
+        condition: service_healthy
+    environment:
+      <<: *node-env
+      LOG_NAME: sim-sequence
+      FASTDDS_BUILTIN_TRANSPORTS: UDPv4
+    command: ["/ws/install/sim_smoke/lib/sim_smoke/sim_sequence_scenario"]
