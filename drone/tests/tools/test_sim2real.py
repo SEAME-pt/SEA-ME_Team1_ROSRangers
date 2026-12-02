@@ -212,15 +212,41 @@ sys.path.insert(
 import msp_check  # noqa: E402
 
 
-def test_rc_log_row_names_the_first_four_channels():
-    row = msp_check.rc_log_row(12.5, [1650, 1500, 1520, 1000, 1500, 1500, 1500, 1500])
+def test_rc_log_row_names_the_first_four_channels_and_the_rtt():
+    row = msp_check.rc_log_row(
+        12.5, [1650, 1500, 1520, 1000, 1500, 1500, 1500, 1500], 0.008
+    )
     assert row == {
         "t_read_s": "12.500000",
         "rc_roll": 1650,
         "rc_pitch": 1500,
         "rc_yaw": 1520,  # MSP_RC order: roll, pitch, yaw, throttle
         "rc_throttle": 1000,
+        "rtt_s": "0.008000",
     }
+
+
+@pytest.mark.parametrize(
+    "scheduled, now, expected",
+    [
+        (1.00, 1.005, 1.02),  # on time: the next slot
+        (1.00, 1.019, 1.02),
+        (1.00, 1.051, 1.06),  # late: skip the missed slots, no burst
+        (1.00, 1.06, 1.08),
+    ],
+)
+def test_rc_polls_on_a_fixed_grid(scheduled, now, expected):
+    # #263 review: the period was the round trip plus 1/rate
+    assert msp_check.next_poll(scheduled, now, 0.02) == pytest.approx(expected)
+
+
+def test_the_rtt_column_does_not_break_analyze(tmp_path):
+    reads = tmp_path / "reads.csv"
+    with open(reads, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=msp_check.RC_LOG_FIELDS)
+        writer.writeheader()
+        writer.writerow(msp_check.rc_log_row(1.0, [1500, 1500, 1650, 1000], 0.004))
+    assert analyze.read_reads(reads)[0].rc == (1500, 1500, 1650)
 
 
 def send(t, step="level", roll=1500):
@@ -345,3 +371,362 @@ def test_analyze_ignores_an_empty_axis_entry(tmp_path, capsys):
     write_log(log, [(0.0, "level", 1500, 1500, 1500, 0.004, 1500, 1500, 1500)])
     analyze.main([str(log), "--axes", "yaw,"])
     assert "1 setpoints" in capsys.readouterr().out
+
+
+# --- run 3 sender: player.py (ground_link.py key `p`)
+
+import player  # noqa: E402
+
+
+def test_the_player_walks_the_steps_in_time():
+    steps = [sequence.Step("a", 2.0), sequence.Step("b", 1.0, roll=300)]
+    p = player.SequencePlayer(steps)
+    assert p.current(10.0) is None  # not started
+    p.start(10.0)
+    assert p.current(11.99).name == "a"
+    assert p.current(12.0).name == "b"
+    assert p.current(13.0) is None  # past the end
+    p.stop()
+    assert not p.playing and p.current(10.5) is None
+
+
+def test_the_default_player_plays_the_whole_sequence():
+    p = player.SequencePlayer()
+    p.start(0.0)
+    assert p.current(0.0).name == "level start"
+    assert p.current(sequence.total_seconds() - 0.01).name == "level end"
+    assert p.current(sequence.total_seconds()) is None
+
+
+def test_the_sends_log_feeds_merge(tmp_path):
+    path = tmp_path / "sends.csv"
+    log = player.SendsLog(path)
+    roll = sequence.Step("roll +300", 1.0, roll=300)
+    log.write(5.0, roll)
+    log.close()
+    rows = merge.read_csv(path)
+    assert rows == [
+        {
+            "t_send_s": "5.000000",
+            "step": "roll +300",
+            "cmd_roll": "1650",
+            "cmd_pitch": "1500",
+            "cmd_yaw": "1500",
+        }
+    ]
+    merged = merge.merge(rows, [reading(5.004, 1650)])
+    assert merged[0]["rc_roll"] == "1650"
+
+
+def test_ground_link_opens_the_player_and_its_log(tmp_path):
+    import ground_link
+
+    p, log = ground_link.open_sequence(tmp_path / "sends.csv")
+    try:
+        assert not p.playing
+        assert len(p.steps) == len(sequence.steps())
+    finally:
+        log.close()
+    assert (tmp_path / "sends.csv").read_text().startswith("t_send_s,step,")
+
+
+# --- #263 review points 4 and 5: timing against the raw readings
+
+
+def write_sends(path, rows):
+    with open(path, "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["t_send_s", "step", "cmd_roll", "cmd_pitch", "cmd_yaw"])
+        writer.writerows(rows)
+
+
+def write_reads(path, rows):
+    with open(path, "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["t_read_s", "rc_roll", "rc_pitch", "rc_yaw", "rc_throttle"])
+        writer.writerows(rows)
+
+
+def test_a_step_is_timed_to_its_first_matching_raw_reading(tmp_path):
+    # Point 5: sends at 1.00 and 1.02; readings at 1.002 (old value),
+    # 1.012 (new) and 1.022 (new). One reading per send would give 22 ms.
+    sends, reads = tmp_path / "sends.csv", tmp_path / "reads.csv"
+    write_sends(
+        sends,
+        [
+            (0.98, "level start", 1500, 1500, 1500),
+            (1.00, "yaw_rate +300", 1500, 1500, 1650),
+            (1.02, "yaw_rate +300", 1500, 1500, 1650),
+        ],
+    )
+    write_reads(
+        reads,
+        [
+            (0.985, 1500, 1500, 1500, 1000),
+            (1.002, 1500, 1500, 1500, 1000),
+            (1.012, 1500, 1500, 1650, 1000),
+            (1.022, 1500, 1500, 1650, 1000),
+        ],
+    )
+    summary = analyze.summarize(
+        analyze.read_log(sends), ("yaw",), analyze.read_reads(reads)
+    )
+    assert summary.latencies_s == [pytest.approx(0.012)]
+    assert summary.missing_readings == 0
+
+
+def test_changed_is_judged_against_what_the_fc_showed(tmp_path):
+    # Point 4: mask 8 analysed on all axes. The FC never takes the roll step
+    # (it shows the radio's 1500), so the level after it sends nothing new
+    # to the FC and is left out, not timed as a ~4 ms readback.
+    log = tmp_path / "run.csv"
+    write_log(
+        log,
+        [
+            (0.00, "level start", 1500, 1500, 1500, 0.004, 1500, 1500, 1500),
+            (0.02, "roll +300", 1650, 1500, 1500, 0.024, 1500, 1500, 1500),
+            (0.04, "level", 1500, 1500, 1500, 0.044, 1500, 1500, 1500),
+        ],
+    )
+    summary = analyze.summarize(analyze.read_log(log))
+    assert [r.changed for r in summary.steps] == [False, True, False]
+    assert summary.latencies_s == []
+    assert "never reached the FC: roll +300" in analyze.report(summary)
+
+
+def test_analyze_reads_a_sends_log_and_a_reads_log(tmp_path, capsys):
+    sends, reads = tmp_path / "sends.csv", tmp_path / "reads.csv"
+    write_sends(
+        sends,
+        [
+            (0.00, "level start", 1500, 1500, 1500),
+            (0.02, "yaw_rate +300", 1500, 1500, 1650),
+        ],
+    )
+    write_reads(
+        reads, [(0.005, 1500, 1500, 1500, 1000), (0.031, 1500, 1500, 1650, 1000)]
+    )
+    analyze.main([str(sends), "--reads", str(reads), "--axes", "yaw"])
+    out = capsys.readouterr().out
+    assert "1 steps (1 unchanged left out): median 11.0 ms" in out
+
+
+# --- #265 review: ground_link.Sticks (points 1, 4, 5) and analyze (6, 7, 8)
+
+
+def sticks_playing(tmp_path):
+    import ground_link
+
+    s = ground_link.Sticks()
+    message = s.play(100.0, True, tmp_path / "sends.csv")
+    assert message.startswith("playing"), message
+    return s
+
+
+def test_a_new_session_stops_the_sequence(tmp_path):
+    # Point 1: the reconnect path calls stop_sequence(), then neutral()
+    s = sticks_playing(tmp_path)
+    s.stop_sequence()
+    s.neutral()
+    mode, roll, pitch, yaw, step, done = s.next_frame(105.0)  # mid-sequence
+    assert (mode, roll, pitch, yaw, step) == (0, 0, 0, 0, None)
+    assert not s.playing
+
+
+def test_r_during_the_sequence_never_brings_back_an_old_move(tmp_path):
+    # #265 re-review: m 300, then p, then R (ARM on the new session). After
+    # R the FC must get neutral, not the roll from before the sequence.
+    import ground_link
+
+    s = ground_link.Sticks()
+    s.move(300)
+    s.play(100.0, True, tmp_path / "sends.csv")
+    assert s.on_new_session(arm_it=True) is None
+    assert s.next_frame(105.0)[:5] == (0, 0, 0, 0, None)
+
+
+def test_r_keeps_an_m_move_when_no_sequence_played():
+    import ground_link
+
+    s = ground_link.Sticks()
+    s.move(300)
+    s.on_new_session(arm_it=True)
+    assert s.next_frame(1.0)[:4] == (1, 300, 0, 0)
+
+
+def test_a_new_session_without_r_goes_neutral_and_says_so(tmp_path):
+    s = sticks_playing(tmp_path)
+    said = s.on_new_session(arm_it=False)
+    assert "sticks neutral" in said
+    assert s.next_frame(105.0)[:5] == (0, 0, 0, 0, None)
+
+
+@pytest.mark.parametrize("how", ["neutral", "move"])
+def test_n_m_and_s_stop_the_sequence(tmp_path, how):
+    # Point 4: `s` calls neutral() too, so `u` resumes neutral, as RESUME needs
+    s = sticks_playing(tmp_path)
+    if how == "neutral":
+        s.neutral()
+        assert s.next_frame(105.0)[:4] == (0, 0, 0, 0)
+    else:
+        s.move(300)
+        assert s.next_frame(105.0)[:4] == (1, 300, 0, 0)
+    assert not s.playing
+
+
+def test_p_is_refused_unless_streaming_and_while_playing(tmp_path):
+    # Point 5
+    import ground_link
+
+    s = ground_link.Sticks()
+    assert "not STREAMING" in s.play(100.0, False, tmp_path / "sends.csv")
+    assert not s.playing
+    s = sticks_playing(tmp_path)
+    assert "already playing" in s.play(101.0, True, tmp_path / "sends.csv")
+
+
+def test_the_sequence_ends_neutral_with_a_message(tmp_path):
+    s = sticks_playing(tmp_path)
+    mode, roll, pitch, yaw, step, done = s.next_frame(100.0 + sequence.total_seconds())
+    assert (mode, roll, step) == (0, 0, None)
+    assert done.startswith("sequence done")
+    assert not s.playing
+
+
+def test_each_p_writes_a_new_sends_log(tmp_path):
+    import ground_link
+
+    first = ground_link.sends_log_path(tmp_path / "sends.csv", 0.0)
+    later = ground_link.sends_log_path(tmp_path / "sends.csv", 3600.0)
+    assert first != later
+    assert first.name.startswith("sends_") and first.suffix == ".csv"
+    s = sticks_playing(tmp_path)
+    s.log_send(100.5, s.next_frame(100.5)[4])
+    s.neutral()  # closes the log
+    assert s.sends_path.read_text().count("\n") == 2  # header + one send
+
+
+def test_the_last_steps_window_ends_one_period_after_it(tmp_path):
+    # Point 6: a reading 5 s later (another command) is not its latency
+    sends, reads = tmp_path / "sends.csv", tmp_path / "reads.csv"
+    write_sends(
+        sends,
+        [
+            (0.00, "level start", 1500, 1500, 1500),
+            (0.02, "yaw_rate +300", 1500, 1500, 1650),
+            (0.04, "yaw_rate +300", 1500, 1500, 1650),
+        ],
+    )
+    write_reads(
+        reads,
+        [
+            (0.005, 1500, 1500, 1500, 1000),
+            (0.025, 1500, 1500, 1500, 1000),
+            (0.045, 1500, 1500, 1500, 1000),
+            (5.0, 1500, 1500, 1650, 1000),
+        ],
+    )
+    summary = analyze.summarize(
+        analyze.read_log(sends), ("yaw",), analyze.read_reads(reads)
+    )
+    assert summary.latencies_s == []
+    assert "never reached the FC: yaw_rate +300" in analyze.report(summary)
+
+
+def test_a_step_with_no_readings_is_flagged_not_dropped(tmp_path):
+    # Point 7: the only readings are long before; msp_check stopped mid-run
+    sends, reads = tmp_path / "sends.csv", tmp_path / "reads.csv"
+    write_sends(
+        sends,
+        [
+            (1.00, "level start", 1500, 1500, 1500),
+            (1.02, "yaw_rate +300", 1500, 1500, 1650),
+            (1.04, "level", 1500, 1500, 1500),
+        ],
+    )
+    write_reads(reads, [(0.5, 1500, 1500, 1500, 1000), (0.9, 1500, 1500, 1650, 1000)])
+    summary = analyze.summarize(
+        analyze.read_log(sends), ("yaw",), analyze.read_reads(reads)
+    )
+    assert all(r.no_readings for r in summary.steps)
+    text = analyze.report(summary)
+    assert "no readings while sent: level start, yaw_rate +300, level" in text
+    assert "never reached" not in text
+
+
+def test_analyze_refuses_no_axes(tmp_path):
+    # Point 8
+    log = tmp_path / "run.csv"
+    write_log(log, [(0.0, "level", 1500, 1500, 1500, 0.004, 1500, 1500, 1500)])
+    with pytest.raises(SystemExit, match="no axes"):
+        analyze.main([str(log), "--axes", ","])
+
+
+def test_rc_refuses_rate_zero_and_closes_the_client(monkeypatch):
+    closed = []
+
+    class FakeClient:
+        def close(self):
+            closed.append(True)
+
+    monkeypatch.setattr(msp_check, "make_client", lambda args: (FakeClient(), "fake"))
+    args = type("Args", (), {"rate": 0, "log": None, "timeout": 0.1})()
+    with pytest.raises(SystemExit, match="--rate"):
+        msp_check.cmd_rc(args)
+    assert closed == [True]
+
+
+# --- #265 re-review: leaving STREAMING, a stale STATE, the last window
+
+
+def test_leaving_streaming_stops_the_sequence(tmp_path):
+    import ground_link
+
+    from sd_protocol.messages import EspState
+
+    s = sticks_playing(tmp_path)
+    assert s.on_state(EspState.STREAMING) is None
+    assert s.playing
+    said = s.on_state(EspState.LINK_FAILSAFE)
+    assert "left STREAMING" in said
+    assert s.next_frame(105.0)[:5] == (0, 0, 0, 0, None)
+    assert ground_link.Sticks().on_state(EspState.LINK_FAILSAFE) is None
+
+
+def test_p_needs_a_fresh_streaming_state():
+    import ground_link
+
+    from sd_protocol.messages import EspState
+
+    class State:
+        esp_state = EspState.STREAMING
+
+    assert ground_link.streaming_now(State(), 0.2)
+    assert not ground_link.streaming_now(State(), ground_link.STATE_STALE_S)
+    assert not ground_link.streaming_now(None, 0.0)
+    State.esp_state = EspState.SESSION_IDLE
+    assert not ground_link.streaming_now(State(), 0.2)
+
+
+def test_the_sends_log_name_has_the_date():
+    import ground_link
+
+    path = ground_link.sends_log_path("results/sends.csv", 0.0)
+    assert len(path.stem.split("_")[1]) == 10  # YYYY-MM-DD
+    assert path.parent.name == "results"
+
+
+def test_the_last_window_and_the_missing_count_agree(tmp_path):
+    # One yaw send at 1.0, readings at 0.99 and 1.025: the step has a
+    # reading in its window and the send is not counted as missing
+    sends, reads = tmp_path / "sends.csv", tmp_path / "reads.csv"
+    write_sends(sends, [(1.0, "yaw_rate +300", 1500, 1500, 1650)])
+    write_reads(
+        reads, [(0.99, 1500, 1500, 1500, 1000), (1.025, 1500, 1500, 1650, 1000)]
+    )
+    summary = analyze.summarize(
+        analyze.read_log(sends), ("yaw",), analyze.read_reads(reads)
+    )
+    assert summary.missing_readings == 0
+    assert summary.latencies_s == [pytest.approx(0.025)]
+    assert "no readings" not in analyze.report(summary)

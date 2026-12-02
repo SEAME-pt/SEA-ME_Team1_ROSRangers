@@ -13,6 +13,10 @@ each must end in the defined safe state (ESP Link State Machine).
     r        RESUME_REQUEST (500 ms of neutral and 1 s of FC RC acks: n, u, wait 1.5 s)
     n        neutral sticks (SETPOINT mode 0, the default)
     m R      move: mode 1 with roll R (-1000..1000), the rest at 0
+    p        play the sim-to-real sequence in mode 1 (#244, run 3): only while
+             the ESP is STREAMING (the operator ARMs first with a; p never
+             does), logging each send to a new sends_<date>_<time>.csv next to
+             --sends-log; n, m, s or a new session stop it
     s        stop UDP: simulated link loss; shows the failsafe time
     u        UDP on again
     g        garbage: bad tag, replayed seq, old seq, bad mode, random bytes
@@ -502,6 +506,123 @@ class Stdin:
         return [line.decode(errors="replace") for line in done]
 
 
+def open_sequence(path):
+    """The sim-to-real player and its sends log (#244). Imported here, so the
+    tool runs without drone/tools/sim2real when `p` is never used."""
+    sys.path.insert(0, str(REPO / "drone" / "tools" / "sim2real"))
+    import player as sim2real_player
+
+    return sim2real_player.SequencePlayer(), sim2real_player.SendsLog(path)
+
+
+def sends_log_path(base, when: float) -> pathlib.Path:
+    """A new sends log for each `p`, next to --sends-log, so a run never
+    overwrites the last one, also on another day (#265 review). Example:
+    sends.csv on 2026-12-04 at 14:30:02 -> sends_2026-12-04_143002.csv."""
+    base = pathlib.Path(base)
+    stamp = time.strftime("%Y-%m-%d_%H%M%S", time.localtime(when))
+    return base.with_name(f"{base.stem}_{stamp}{base.suffix}")
+
+
+def streaming_now(state, age_s: float) -> bool:
+    """`p` may start: the last STATE says STREAMING and is fresh (younger
+    than STATE_STALE_S), not an old one from before a silence (#265 review)."""
+    if state is None or age_s >= STATE_STALE_S:
+        return False
+    return state.esp_state == EspState.STREAMING
+
+
+class Sticks:
+    """What the SETPOINT stream sends: neutral (`n`), `m R` (mode 1, roll R),
+    or the sim-to-real sequence (`p`). Every way back to neutral, and `m`,
+    also stops the sequence, so nothing of it is sent after a log line that
+    says the sticks are neutral (#265 review)."""
+
+    def __init__(self, opener=open_sequence):
+        self.mode = 0
+        self.roll = 0
+        self.player = None
+        self.sends_log = None
+        self.sends_path = None
+        self._opener = opener
+
+    @property
+    def playing(self) -> bool:
+        return self.player is not None and self.player.playing
+
+    def stop_sequence(self) -> None:
+        if self.player is not None:
+            self.player.stop()
+        if self.sends_log is not None:
+            self.sends_log.close()
+            self.sends_log = None
+
+    def neutral(self) -> None:
+        self.stop_sequence()
+        self.mode = 0
+        self.roll = 0
+
+    def move(self, roll: int) -> None:
+        self.stop_sequence()
+        self.mode = 1
+        self.roll = roll
+
+    def play(self, now: float, streaming: bool, base_path) -> str:
+        """Starts the sequence, or says why not. Refused unless the ESP is
+        STREAMING (sends it would not forward show up as "never reached the
+        FC"), and while it already plays."""
+        if not streaming:
+            return "p refused: the ESP is not STREAMING (ARM first with a)"
+        if self.playing:
+            return "p refused: the sequence is already playing (n stops it)"
+        # Start from neutral: an `m` move from before must never come back
+        # when the sequence is stopped (e.g. `R` during it, #265 review)
+        self.neutral()
+        self.sends_path = sends_log_path(base_path, time.time())
+        self.player, self.sends_log = self._opener(self.sends_path)
+        self.player.start(now)
+        return (
+            f"playing the sim-to-real sequence ({len(self.player.steps)} steps), "
+            f"sends logged to {self.sends_path}"
+        )
+
+    def on_new_session(self, arm_it: bool) -> str | None:
+        """A new session never carries on with the sequence. Without `R`
+        (the operator's ARM on the new session) the sticks go neutral too;
+        with `R` an `m` move is kept, as before #244. Returns the line to log."""
+        self.stop_sequence()
+        if arm_it:
+            return None
+        self.neutral()
+        return "new session: sticks neutral; type a to ARM again"
+
+    def on_state(self, esp_state) -> str | None:
+        """A STATE arrived. Leaving STREAMING (link failsafe, E-stop, a new
+        session) stops the sequence: the ESP would drop its frames anyway
+        (#265 review). Returns the line to log."""
+        if self.playing and esp_state != EspState.STREAMING:
+            self.neutral()
+            return "sequence stopped: the ESP left STREAMING; sticks neutral"
+        return None
+
+    def next_frame(self, now: float):
+        """(mode, roll, pitch, yaw, step, message) to send now. `step` is the
+        sequence step being sent (to log), or None; `message` says when the
+        sequence just ended."""
+        if self.playing:
+            step = self.player.current(now)
+            if step is not None:
+                return 1, step.roll, step.pitch, step.yaw_rate, step, None
+            path = self.sends_path
+            self.neutral()
+            return 0, 0, 0, 0, None, f"sequence done, sticks neutral; sends in {path}"
+        return self.mode, self.roll, 0, 0, None, None
+
+    def log_send(self, now: float, step) -> None:
+        if step is not None and self.sends_log is not None:
+            self.sends_log.write(now, step)
+
+
 def run(args) -> None:
     link = GroundLink(load_psk())
     t0 = time.monotonic()
@@ -512,7 +633,7 @@ def run(args) -> None:
     udp.setblocking(False)
     dest = (args.host, args.port)
     stdin = Stdin()
-    mode, roll = 0, 0
+    sticks = Sticks()
     udp_on = True
     last_sent = None  # time of the last SETPOINT sent
     stopped_at = None  # the last SETPOINT before `s`
@@ -528,7 +649,8 @@ def run(args) -> None:
     # and whether the operator's `R` asked for ARM on it.
     pending, pending_arm = None, False
     replay, replay_reader = None, TcpReader()
-    print(__doc__.split("\n\n")[2], flush=True)
+    # The demo sentence and the key list (paragraphs 2 and 3 of the docstring)
+    print("\n\n".join(__doc__.split("\n\n")[2:4]), flush=True)
 
     def send_tcp(frame: bytes, what: str) -> None:
         if tcp is None:
@@ -545,9 +667,14 @@ def run(args) -> None:
     while True:
         now = time.monotonic()
         if udp_on and now >= next_sp:
+            mode, roll, pitch, yaw, step, done = sticks.next_frame(now)
+            if done:
+                log(t0, done)
             try:
-                udp.sendto(link.setpoint(mode, roll=roll), dest)
+                frame = link.setpoint(mode, roll=roll, pitch=pitch, yaw=yaw)
+                udp.sendto(frame, dest)
                 last_sent = now
+                sticks.log_send(now, step)
                 if udp_error:
                     log(t0, "UDP sending again")
                     udp_error = ""
@@ -582,6 +709,9 @@ def run(args) -> None:
                             )
                         last_state = st
                         last_state_t = time.monotonic()
+                        stopped = sticks.on_state(st.esp_state)
+                        if stopped:
+                            log(t0, stopped)
             except (BlockingIOError, ConnectionRefusedError):
                 pass
         if tcp is not None and tcp in ready:
@@ -680,10 +810,10 @@ def run(args) -> None:
                 last_state = None  # never show the old session's STATE
                 last_health = None
                 last_state_t = time.monotonic()
-                if not arm_it:
-                    mode, roll = 0, 0
+                said = sticks.on_new_session(arm_it)
+                if said:
                     stopped_at = None
-                    log(t0, "new session: sticks neutral; type a to ARM again")
+                    log(t0, said)
         if stdin.open and stdin.fd in ready:
             for line in stdin.lines():
                 try:
@@ -698,12 +828,23 @@ def run(args) -> None:
                     elif cmd == "r":
                         send_tcp(link.tcp(MsgType.RESUME_REQUEST), "RESUME_REQUEST")
                     elif cmd == "n":
-                        mode, roll = 0, 0
+                        sticks.neutral()
                         log(t0, "neutral sticks")
                     elif cmd == "m":
-                        mode, roll = 1, parse_roll(words)
+                        roll = parse_roll(words)
+                        sticks.move(roll)
                         log(t0, f"mode 1, roll {roll}")
+                    elif cmd == "p":
+                        streaming = streaming_now(
+                            last_state, time.monotonic() - last_state_t
+                        )
+                        log(
+                            t0, sticks.play(time.monotonic(), streaming, args.sends_log)
+                        )
                     elif cmd == "s":
+                        # The link loss also ends the sequence: after `u` the
+                        # sticks are neutral, as RESUME needs (#265 review)
+                        sticks.neutral()
                         udp_on = False
                         stopped_at = last_sent
                         log(t0, "UDP stopped (link loss)")
@@ -784,6 +925,11 @@ def main() -> None:
     )
     p.add_argument(
         "--print-every", type=float, default=0.5, help="STATE print period in s"
+    )
+    p.add_argument(
+        "--sends-log",
+        default="sends.csv",
+        help="base name of `p`'s sends logs: each `p` writes a new sends_<time>.csv (#244)",
     )
     p.add_argument(
         "--gen-psk", action="store_true", help="create a PSK in secrets.json and exit"
