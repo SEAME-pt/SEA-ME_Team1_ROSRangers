@@ -3,7 +3,7 @@ title: E-stop Fault Runbook
 type: test-plan
 status: draft
 date: 2026-11-30
-updated: 2026-11-30
+updated: 2026-12-02
 project: SEA autonomous drone
 aliases:
   - Fault Runbook
@@ -89,10 +89,12 @@ Drone on the bench, props off, battery in, safety pilot with the radio. `python3
 
 Until #236 sets `msp_override_channels_mask = 8` with the SD switch, `override` stays UNKNOWN and nothing the ground sends moves a stick on the FC. The rows can still show the ESP's safe states; the "stick returns to neutral on the FC" part needs #236.
 
+Since 2026-12-02 #236 is set up on the drone: SD on AUX4, mask 8 (yaw only). SD's pilot position is the one with the radio's LED **on**; ground control is LED **off**. SD goes to ground control only once `ground_link.py` shows `STREAMING` (#236), and `override=ON` in its status lines confirms it.
+
 | # | Fault | Command | Expected safe state | Time measured from → to | Ready? |
 |---|---|---|---|---|---|
 | D1 | Wi-Fi off (link loss) | `s` | ESP link failsafe | last SETPOINT → `LINK_FAILSAFE_ENTERED` (printed by `ground_link.py`; 254 ms on 2026-11-27) | ✅ (ESP side); FC side needs #236 |
-| D2 | Kill the ground app | `k` (sockets closed, no BYE) | ESP link failsafe: stick back to neutral, RC stops about 1 s after `LINK_FAILSAFE` | `k` → stick back to neutral, read on the FC with `msp_check.py --usb rc` (write its poll period in the result: it limits the timing). Pass is the sequence above, not an exact ms value | Until #236 (mask 8): covered by H1 (`test_link_loss_failsafe_within_250_ms`), because without the mask `msp_check.py rc` shows only the radio. After #236: dry run (Dot99, BrunoBMFT on #258, 2026-11-30) |
+| D2 | Kill the ground app | `p` (the sim-to-real sequence, #244), then `k` (sockets closed, no BYE) during the yaw +1000 step, 17.0–18.0 s after `p`. To see it: `msp_check.py --usb rc --rate 50 --log <reads>.csv` in one terminal and `tail -f <reads>.csv \| cut -d, -f4` (the FC's yaw) in another; press `k` while it shows 2000 | ESP link failsafe: stick back to neutral, RC stops about 1 s after `LINK_FAILSAFE` | `k` → stick back to neutral, read on the FC with `msp_check.py --usb rc` (write its poll period in the result: it limits the timing). Pass is the sequence above, not an exact ms value | Until #236 (mask 8): covered by H1 (`test_link_loss_failsafe_within_250_ms`), because without the mask `msp_check.py rc` shows only the radio. After #236: dry run (Dot99, BrunoBMFT on #258, 2026-11-30). ✅ Dry run passed 2026-12-02 (§6) |
 | D3 | Kill `flight_interface` | `make real`, then `docker kill ground-flight_interface` | ESP link failsafe (no BYE, A6) | kill → failsafe | Needs `make real` on the drone and `env/real.env` |
 | D4 | ESP reset | none on the drone | ESP back in `NO_SESSION`; no ground value without a new HELLO and ARM | n/a | **HIL only, see H7** (ThiagoTEP on #258, 2026-11-30): no ESP-only reset is usable on the drone. Its USB (the RTS line H7 pulses) stays unplugged while it is wired to the FC (ADR-012, Safety Rules #9), the gateway has no reset command, OTA runs only with no session, and pressing a button would mean touching the drone while it streams (Safety Rules #18). The firmware is the same as on the HIL bench |
 | D5 | Bad MAC | `g` (bad tag) | Frame refused, `rx_rejected` goes up, still `STREAMING` | n/a | ✅ |
@@ -106,6 +108,9 @@ Filled in at the rehearsal (#259) and the live demo (#245): one line per row abo
 
 | # | Date | Config | Expected safe state | Seen | Time to safe state | Pass |
 |---|---|---|---|---|---|---|
+| D2 (dry run) | 2026-12-02 | Drone props off, FC disarmed (SA off), mask 8, FC `serial_update_rate_hz` 100, ESP `sd-gw 0.2.0`; `msp_check.py --usb rc --rate 50` (reads about every 22 ms, largest gap 40 ms around the kill) | ESP link failsafe: yaw back to neutral on the FC | The FC's yaw read 2000 (ground's yaw +1000); `k` 17.54 s after `p`; the FC's yaw read 1500 (the radio's) at the next change, and stayed there. Throttle stayed the radio's (1562) throughout | 210 ms from the last SETPOINT (about 190 ms from `k`): `T_fresh` 150 ms + the ESP → FC path (61–93 ms in [[Sim-to-Real Report]] run 3) | ✅ |
+
+Dry-run notes (2026-12-02): SD was in the ground-control position before `STREAMING` (`override=ON` in the status lines before the ARM). Nothing reached the FC early (with no ground values Betaflight uses the radio's), but the order for the rehearsal is SD only after `STREAMING`. The first try pressed `k` 12.9 s after `p`, in the pitch −1000 step, where the FC's yaw was already 1500: hence the `tail -f` view in D2's row. D1, D5 and D6 were not run on 2026-12-02.
 
 ## 7. Related pages
 
