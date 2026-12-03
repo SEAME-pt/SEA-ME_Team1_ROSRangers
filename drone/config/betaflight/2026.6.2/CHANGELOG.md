@@ -101,6 +101,7 @@ The features were off since the new FC (2026-11-25): `rangefinder_hardware` and 
 ### MTF-02P bench checks, 2026-12-03, props off
 
 - **Raw frames** (`serialpassthrough UART1 115200`, about 48 Hz): the distance reads 20 mm resting and up to about 1000 mm lifted, so the sensor was fine. The frames carry MSPv2 0x1F01 (distance) and 0x1F02 (flow).
+- **Sensor jumper:** both protocol jumpers on the back of the MTF-02P (PX4 and ArduPilot, silkscreen "INAV") are bridged. Without them Betaflight receives nothing (#108 comment of 2026-11-25). Betaflight 2026.12 adds Micolink for this sensor, so check the jumpers and `serial UART1` after a firmware update.
 - **Height** (`MSP_SONAR_ALTITUDE` over USB, drone held level, 5 s per height, 50 of 50 readings valid, spread ±0.5 cm):
 
   | Real (cm) | Carpet (2 runs) | Black tatami (2 runs) | White table (1 run) |
