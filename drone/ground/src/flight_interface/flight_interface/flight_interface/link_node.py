@@ -164,6 +164,7 @@ class FlightInterface(Node):
         self.guard = None
         self._entities = []
         self._link_was_fresh = False
+        self._target_was_fresh = None  # #266: see _log_target_change
         self._estop_reason = ""  # the latch lives here, so cleanup cannot clear it
         self._attitude = None  # AttitudeConverter while /fc/* are published
         self.get_logger().info(
@@ -219,6 +220,7 @@ class FlightInterface(Node):
         if self._estop_reason:
             self.guard.trigger_estop(self._estop_reason)  # still latched
         self._link_was_fresh = False
+        self._target_was_fresh = None
         # (destroy function, entity), undone in _release(). Each entity is
         # added as soon as it exists, so a failure half-way releases what was
         # already created (on_error -> _release).
@@ -384,6 +386,7 @@ class FlightInterface(Node):
                     "drone link LOST: zero setpoints, mission_node goes IDLE"
                 )
             self._link_was_fresh = fresh
+        self._log_target_change(now)
         command = self.guard.command(now)
         if self.guard.clamped:
             # F18: the controller asked for more than the guard allows.
@@ -397,6 +400,40 @@ class FlightInterface(Node):
         due = self.guard.request_due(now)
         if due is not None:
             self._send_due_request(*due, now)
+
+    def _log_target_change(self, now):
+        """#266: one WARN when the setpoint goes stale (neutral from this tick),
+        one INFO when a fresh one arrives again. Nothing before the first fresh
+        setpoint after activation or an E-stop reset, and nothing while
+        inactive or in E-stop (those log their own lines).
+
+        _target_was_fresh: None = no fresh setpoint yet, True / False = the
+        state at the last tick. Example: fresh, fresh, stale -> one WARN;
+        stale, fresh -> one INFO; None, stale -> nothing.
+
+        The guard drops its setpoint outside the tick too (activate, E-stop
+        reset), so "no setpoint" (age None) also means "none yet", whatever
+        the flag said at the last tick."""
+        sending = self.guard.active and not self.guard.estop
+        age = self.guard.target_age(now)
+        if not sending or age is None:
+            self._target_was_fresh = None
+            return
+        fresh = self.guard.target_fresh(now)
+        if self._target_was_fresh is None:
+            if fresh:
+                self._target_was_fresh = True
+            return
+        if fresh == self._target_was_fresh:
+            return
+        if fresh:
+            self.get_logger().info("setpoint fresh again")
+        else:
+            self.get_logger().warning(
+                f"setpoint stale: last one {age:.2f} s ago "
+                f"(neutral within {self.guard.target_timeout:.2f} s): sending neutral"
+            )
+        self._target_was_fresh = fresh
 
     def _send_due_request(self, kind, mask, session, now):
         """The operator's held ARM or RESUME, now that the guard says it is
