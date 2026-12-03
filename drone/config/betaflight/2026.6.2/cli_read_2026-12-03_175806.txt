@@ -1,0 +1,166 @@
+# Read-only Betaflight CLI output. Nothing was saved to the FC.
+
+# ===== version
+# Betaflight / STM32F722 (F722) 2026.6.2 Nov 25 2026 / 09:07:45 (e0b7bb01b) MSP API: 1.48
+# config rev: 3a406c5
+# board: manufacturer_id: ODTY, board_name: ODDITYRCF7AIO
+
+# ===== status
+MCU: STM32F722xx CLK=216MHz, Vref=3.28V, Core temp=56degC
+STACK: 2048b (0x20010000)
+CONFIG: CONFIGURED (3913b / 16384b)
+
+DEVICES DETECTED: SPI=1, I2C=1 (0 errors)
+GYRO: (1) ICM42688P enabled locked dma
+ACC: ICM42688P
+BARO: DPS310
+RANGEFINDER: MTF02P
+OSD: MAX7456 (30 x 13)
+FLASH: JEDEC ID=0x00ef4018 16M
+
+BUILD KEY: d093b8fa48a8292d13ad3552d950be36 (2026.6.2)
+
+System Uptime: 269 seconds
+CPU:60%, cycle time: 126, GYRO rate: 7962, RX rate: 0, System rate: 10
+Voltage: 15.70V (4S battery - OK)
+Arming disable flags: RXLOSS CLI
+
+# ===== serial
+serial VCP 1 115200 57600 0 115200
+serial UART1 1 115200 57600 0 115200
+serial UART2 64 115200 57600 0 115200
+serial UART3 8192 115200 57600 0 115200
+serial UART4 1 115200 57600 0 115200
+serial UART6 0 115200 57600 0 115200
+
+# ===== get failsafe
+msp_override_failsafe = OFF
+Allowed values: OFF, ON
+
+failsafe_delay = 15
+Allowed range: 1 - 200
+
+failsafe_landing_time = 60
+Allowed range: 0 - 250
+
+failsafe_throttle = 1000
+Allowed range: 750 - 2250
+
+failsafe_switch_mode = STAGE1
+Allowed values: STAGE1, KILL, STAGE2
+
+failsafe_throttle_low_delay = 100
+Allowed range: 0 - 300
+
+failsafe_procedure = DROP
+Allowed values: AUTO-LAND, DROP, GPS-RESCUE
+
+failsafe_recovery_delay = 5
+Allowed range: 1 - 200
+
+failsafe_stick_threshold = 30
+Allowed range: 0 - 50
+
+# ===== get msp_override
+msp_override_channels_mask = 8
+Allowed range: 0 - 262143
+Default value: 0
+
+msp_override_failsafe = OFF
+Allowed values: OFF, ON
+
+# ===== get vbat
+vbat_max_cell_voltage = 435
+battery_profile 0
+Allowed range: 100 - 500
+Default value: 430
+
+vbat_full_cell_voltage = 410
+battery_profile 0
+Allowed range: 100 - 500
+
+vbat_min_cell_voltage = 330
+battery_profile 0
+Allowed range: 100 - 500
+
+vbat_warning_cell_voltage = 350
+battery_profile 0
+Allowed range: 100 - 500
+
+vbat_hysteresis = 1
+Allowed range: 0 - 250
+
+vbat_detect_cell_voltage = 300
+Allowed range: 0 - 2000
+
+use_vbat_alerts = ON
+Allowed values: OFF, ON
+
+vbat_cutoff_percent = 100
+Allowed range: 0 - 100
+
+vbat_display_lpf_period = 30
+Allowed range: 1 - 255
+
+vbat_sag_lpf_period = 2
+Allowed range: 1 - 255
+
+vbat_duration_for_warning = 0
+Allowed range: 0 - 150
+
+vbat_duration_for_critical = 0
+Allowed range: 0 - 150
+
+vbat_scale = 110
+Allowed range: 0 - 255
+
+vbat_divider = 10
+Allowed range: 1 - 255
+
+vbat_multiplier = 1
+Allowed range: 1 - 255
+
+vbat_sag_compensation = 100
+profile 0
+Allowed range: 0 - 150
+Default value: 0
+
+osd_vbat_pos = 234
+Allowed range: 0 - 65535
+
+# ===== get vtx_power
+vtx_power = 1
+Allowed range: 0 - 7
+Default value: 0
+
+# ===== tasks
+Task list             rate/hz  max/us  avg/us maxload avgload  total/ms   late    run reqd/us
+00 - (         SYSTEM)     10       4       0    0.0%    0.0%         1      3   2722       1
+01 - (         SYSTEM)    996      13       0    1.2%    0.0%       185    111 270534       4
+02 - (           GYRO)   7968      14       3   11.1%    2.5%      6591      0 2168639       0
+03 - (         FILTER)   7968      34      19   27.0%   15.5%     42891      0 2168639       0
+04 - (            PID)   7968      79      48   62.9%   38.8%    111434      0 2168639       0
+05 - (            ACC)    995      20       5    1.9%    0.5%      1357     14 269087      10
+06 - (       ATTITUDE)    495      27       8    1.3%    0.4%      1062     15 134637      13
+07 - (             RX)     20      32      15    0.1%    0.0%       275      6  16377      16
+08 - (         SERIAL)     51    2408      61   12.3%    0.3%       830      0  13967      31
+09 - (       DISPATCH)    996      10       0    0.9%    0.0%       183     90 270680       1
+10 - (BATTERY_VOLTAGE)    199      12       2    0.2%    0.0%       147      0  53894       8
+11 - (BATTERY_CURRENT)     50      19       3    0.0%    0.0%        42      2  13540       9
+12 - ( BATTERY_ALERTS)      5      12       3    0.0%    0.0%         4      1   1361       9
+13 - (         BEEPER)     51       5       3    0.0%    0.0%        42   1718  13967       0
+14 - (        ALTHOLD)     51      13       0    0.0%    0.0%        12     10  13967       5
+15 - (        POSHOLD)     51       8       1    0.0%    0.0%        15      4  13967       5
+16 - (           BARO)     17      34       5    0.0%    0.0%       177      3  27637       7
+17 - (    RANGEFINDER)     49      19       2    0.0%    0.0%        40      2  13247       9
+18 - (    OPTICALFLOW)     49      16       3    0.0%    0.0%        35      1  13242       8
+19 - (       ALTITUDE)     51      23       8    0.1%    0.0%       116     11  13967      13
+20 - (      TELEMETRY)    336      22       0    0.7%    0.0%       323     67  95743       7
+21 - (            OSD)     12      41      18    0.4%    0.3%       855     35  59656      30
+23 - (            CMS)     17      15       2    0.0%    0.0%        11      2   4639       7
+24 - (        VTXCTRL)      5      38       2    0.0%    0.0%        42      1   1315      37
+26 - (    ADCINTERNAL)      1      12       4    0.0%    0.0%         1      1    272      11
+28 - (  SPEED_NEGOT'N)     51      21       1    0.1%    0.0%        25     95  13967      14
+29 - (      OSD_CTEXT)     51      14       0    0.0%    0.0%        14    104  13967       1
+Check Functions (RX, ...)          14       2            0.0%       245
+Total                                                   58.3%
