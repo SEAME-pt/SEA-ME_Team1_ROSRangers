@@ -337,7 +337,7 @@ class FlightInterfaceRosTests(unittest.TestCase):
             self.assertEqual(self.backend.sent[-1][1], NEUTRAL)
             stale = self.lines(warning, "setpoint stale")
             self.assertEqual(len(stale), 1)
-            self.assertIn("neutral within 0.25 s", stale[0])
+            self.assertIn("(timeout 0.25 s), neutral", stale[0])
             self.spin(0.3, target=0.3)  # back again
             self.assertEqual(self.backend.sent[-1][1], commanded(0.3))
         self.assertEqual(len(self.lines(info, "setpoint fresh again")), 1)

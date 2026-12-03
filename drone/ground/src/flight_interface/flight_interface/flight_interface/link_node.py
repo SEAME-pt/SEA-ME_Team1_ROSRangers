@@ -431,7 +431,7 @@ class FlightInterface(Node):
         else:
             self.get_logger().warning(
                 f"setpoint stale: last one {age:.2f} s ago "
-                f"(neutral within {self.guard.target_timeout:.2f} s): sending neutral"
+                f"(timeout {self.guard.target_timeout:.2f} s), neutral"
             )
         self._target_was_fresh = fresh
 
