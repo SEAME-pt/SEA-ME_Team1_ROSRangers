@@ -92,6 +92,56 @@ def test_compare_diffs_ignores_comments(tmp_path, capsys):
     assert "-set gyro = 1" in out and "+set gyro = 2" in out
 
 
+def _powersave(call):
+    """The value given to 802-11-wireless.powersave in one nmcli call, or None."""
+    args = list(call)
+    if "802-11-wireless.powersave" not in args:
+        return None
+    return args[args.index("802-11-wireless.powersave") + 1]
+
+
+def test_setup_turns_wifi_power_save_off_on_a_new_profile(monkeypatch):
+    calls = []
+
+    def nmcli(*args, **kwargs):
+        calls.append(args)
+        if args[:2] == ("-t", "-f"):
+            return "SEAME\n" if "connection" in args else "wlo1:wifi\n"
+        return ""
+
+    monkeypatch.setattr(setup_production, "nmcli", nmcli)
+    setup_production.setup_pc_connection("seame-drone-0850")
+    add = [c for c in calls if c[:2] == ("connection", "add")]
+    assert len(add) == 1 and _powersave(add[0]) == "2"
+
+
+def test_setup_turns_wifi_power_save_off_on_an_existing_profile(monkeypatch):
+    calls = []
+
+    def nmcli(*args, **kwargs):
+        calls.append(args)
+        return "seame-drone\n" if args[:2] == ("-t", "-f") else ""
+
+    monkeypatch.setattr(setup_production, "nmcli", nmcli)
+    setup_production.setup_pc_connection("seame-drone-0850")
+    modify = [c for c in calls if c[:3] == ("connection", "modify", "seame-drone")]
+    assert len(modify) == 1 and _powersave(modify[0]) == "2"
+
+
+def test_connect_turns_power_save_off_before_the_link_comes_up(monkeypatch):
+    # A profile made before this fix still has power save on: connect fixes it
+    calls = []
+    monkeypatch.setattr(setup_production, "nmcli", lambda *a, **k: calls.append(a))
+    monkeypatch.setattr(setup_production, "nm_up", lambda pw: calls.append("up"))
+    monkeypatch.setattr(
+        setup_production, "production_password", lambda: ({"ssid": "x"}, "pw")
+    )
+    monkeypatch.setattr(setup_production.time, "sleep", lambda s: None)
+    setup_production.cmd_connect(None)
+    fix = [i for i, c in enumerate(calls) if c != "up" and _powersave(c) == "2"]
+    assert fix and fix[0] < calls.index("up")
+
+
 def test_reboot_once_times_connect_and_ping(monkeypatch):
     clock = iter([0.0, 4.2, 4.5, 5.1, 5.3])
     pings = iter([False, True])
