@@ -76,7 +76,7 @@ Lines added on top of the baseline (Thiago, #189 comment of 2026-11-27):
 | `aux 3 11 2 1700 2100 0 0` | POS HOLD on AUX3 1700–2100, the same SC range as ALTHOLD |
 | `ap_max_angle = 15` | The most the autopilot may tilt in ALTHOLD/POSHOLD, the same as `angle_limit = 15` (default 50) |
 
-## 2026-11-27 · `diff_all_2026-11-27_145012.txt` (current)
+## 2026-11-27 · `diff_all_2026-11-27_145012.txt`
 
 | Setting | Before | After | Why |
 |---|---|---|---|
@@ -85,3 +85,35 @@ Lines added on top of the baseline (Thiago, #189 comment of 2026-11-27):
 Motor pole count checked the same day (#189, Open Questions "Physical checks"): one motor bell has 12 magnets, so `motor_poles = 12` is right and stays (no change).
 
 Nothing else changed: the rest of the file is the same as `diff_all_2026-11-25_112415.txt`. Read-only capture: `cli_read_2026-11-27_145007.txt`.
+
+## 2026-12-02 to 2026-12-03 · `diff_all_2026-12-03_175812.txt` (current)
+
+| Date | Setting | Before | After | Why |
+|---|---|---|---|---|
+| 2026-12-02 | `aux 4 50 3 900 1300 0 0` | (none) | **MSP OVERRIDE on AUX4 900–1300** | SD, 2 positions: LED on = pilot, LED off = ground (#236). Used in the #257 bench tests, props off |
+| 2026-12-02 | `msp_override_channels_mask` | 0 | **8** | The ground overrides yaw only on the bench (#236, #257) |
+| 2026-12-03 | `feature RANGEFINDER`, `feature OPTICALFLOW` | off | **on** | Without them Betaflight never runs the RANGEFINDER and OPTICALFLOW tasks (`tasks` listed neither), so `MSP_SONAR_ALTITUDE` stayed at −1 although the MTF-02P was sending valid frames (#108) |
+| 2026-12-03 | `opticalflow_rotation` | 0 | **270** | Flow axes were swapped and inverted, see below (#108) |
+| 2026-12-03 | `opticalflow_flip_x` | OFF | **ON** | Same |
+
+The features were off since the new FC (2026-11-25): `rangefinder_hardware` and `opticalflow_hardware` alone only detect the sensor.
+
+### MTF-02P bench checks, 2026-12-03, props off
+
+- **Raw frames** (`serialpassthrough UART1 115200`, about 48 Hz): the distance reads 20 mm resting and up to about 1000 mm lifted, so the sensor was fine. The frames carry MSPv2 0x1F01 (distance) and 0x1F02 (flow).
+- **Height** (`MSP_SONAR_ALTITUDE` over USB, drone held level, 5 s per height, 50 of 50 readings valid, spread ±0.5 cm):
+
+  | Real (cm) | Carpet (2 runs) | Black tatami (2 runs) | White table (1 run) |
+  |---|---|---|---|
+  | 20 | 15.7, 16.0 | 17.0, 17.2 | 12.0 |
+  | 30 | 26.9, 27.0 | 27.7, 29.0 | 23.6 |
+  | 50 | 47.0, 47.6 | 49.0, 48.0 | 44.9 |
+  | 100 | 97.7, 98.0 | 99.3, 99.1 | 96.1 |
+
+  The heights were measured by hand to the sensor, so part of the steady 1–4 cm offset may be the ruler.
+- **Flow quality** over the carpet: 102–117 at about 50 cm (Betaflight needs `poshold_opticalflow_quality_min = 30`).
+- **Flow orientation.** Betaflight's position estimator expects x = right and y = forward (`position_estimator.c`). With rotation 0 and flip OFF, the raw flow gave x negative moving forward and y negative moving right, so the estimator would have read forward as left and right as backward. Position hold would have pushed the wrong way. With rotation 270 and flip_x ON, the processed flow (`debug_mode = OPTICALFLOW`, values 6 and 7) read forward y +96, backward y −159, right x +359, left x −239 (sums over each move).
+- **Not checked yet:** that the gyro compensation removes tilt in place (the flow should stay near 0 when the drone only tilts). Check it in the first flight in the cage (#239) or with `debug_mode = OPTICALFLOW` again.
+- `debug_mode` is back to `NONE`. With it on and `MSP_DEBUG` polled at about 100 Hz over USB, the FC's USB stopped answering (write timeout) until a power cycle. At 10 Hz with it off, 2 minutes ran without a failure. Poll the FC gently.
+
+Read-only capture: `cli_read_2026-12-03_175806.txt`.
