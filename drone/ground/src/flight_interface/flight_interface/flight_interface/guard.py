@@ -449,6 +449,13 @@ class Guard:
         zero goes out within target_timeout whatever the tick phase."""
         return self._fresh(self._target_t, now + self.tick_period, self.target_timeout)
 
+    def target_age(self, now):
+        """Seconds since the latest setpoint, None with none since activation
+        (or the last E-stop reset). Read-only: for the stale log line (#266)."""
+        if self._target_t is None:
+            return None
+        return now - self._target_t
+
     def link_fresh(self, now):
         return self._fresh(self._drone_t, now, self.link_timeout)
 

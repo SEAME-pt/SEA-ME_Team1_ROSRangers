@@ -180,6 +180,15 @@ def test_zero_goes_out_within_the_target_timeout_whatever_the_tick_phase():
     assert g.command(1.24) == NEUTRAL
 
 
+def test_target_age_is_none_until_a_setpoint_and_after_a_drop():
+    g = ready(1.0)
+    assert g.target_age(1.0) is None
+    g.on_setpoint(FORWARD, now=1.0)
+    assert g.target_age(1.3) == pytest.approx(0.3)
+    g.deactivate()
+    assert g.target_age(1.3) is None
+
+
 def test_clock_going_backwards_is_not_fresh():
     g = ready(1.0)
     g.on_setpoint(FORWARD, now=1.0)
