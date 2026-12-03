@@ -41,7 +41,8 @@ AP_IP = "192.168.4.1"
 PC_IP = "192.168.4.2"
 NM_NAME = "seame-drone"
 # Wi-Fi power save off on the drone connection (NetworkManager: 2 = disable).
-# With the default (3, on) the laptop's Wi-Fi dozes: on 2026-12-02 the ESP saw
+# A profile's default (0) follows NetworkManager's global setting, which is
+# usually 3 (on); then the laptop's Wi-Fi dozes: on 2026-12-02 the ESP saw
 # SETPOINT_STALE and went to LINK_FAILSAFE in 2 of 2 runs, also with the motors
 # stopped; with it off, 0 of 3 (#257). The HIL Pi's profile does the same.
 POWERSAVE_OFF = ("802-11-wireless.powersave", "2")
@@ -161,7 +162,10 @@ def cmd_setup(args):
 
 
 def nm_up(password: str, wait: int = 0):
-    """Bring the drone connection up; the password goes through a temporary passwd-file."""
+    """Bring the drone connection up; the password goes through a temporary passwd-file.
+    Power save goes off first on every way up (connect, reboot_once), also for a
+    profile made before setup_pc_connection set it (#270 review)."""
+    nmcli("connection", "modify", NM_NAME, *POWERSAVE_OFF)
     fd, path = tempfile.mkstemp()
     try:
         with os.fdopen(fd, "w") as fh:
@@ -190,8 +194,6 @@ def production_password() -> tuple[dict, str]:
 
 def cmd_connect(args):
     p, password = production_password()
-    # Also for a profile made before power save was set here (setup_pc_connection)
-    nmcli("connection", "modify", NM_NAME, *POWERSAVE_OFF)
     nmcli("device", "wifi", "rescan", check=False)
     time.sleep(3)
     nm_up(password)

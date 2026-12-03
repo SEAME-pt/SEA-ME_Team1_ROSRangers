@@ -1,6 +1,8 @@
 import pathlib
 import sys
 
+import pytest
+
 sys.path.insert(
     0, str(pathlib.Path(__file__).resolve().parents[3] / "drone" / "tools" / "bench")
 )
@@ -128,18 +130,17 @@ def test_setup_turns_wifi_power_save_off_on_an_existing_profile(monkeypatch):
     assert len(modify) == 1 and _powersave(modify[0]) == "2"
 
 
-def test_connect_turns_power_save_off_before_the_link_comes_up(monkeypatch):
-    # A profile made before this fix still has power save on: connect fixes it
+@pytest.mark.parametrize("wait", [0, 30])
+def test_nm_up_turns_power_save_off_before_the_link_comes_up(monkeypatch, wait):
+    # Every way up (connect, reboot_once) goes through nm_up, so a profile made
+    # before this fix is fixed there too (#270 review)
     calls = []
     monkeypatch.setattr(setup_production, "nmcli", lambda *a, **k: calls.append(a))
-    monkeypatch.setattr(setup_production, "nm_up", lambda pw: calls.append("up"))
-    monkeypatch.setattr(
-        setup_production, "production_password", lambda: ({"ssid": "x"}, "pw")
-    )
-    monkeypatch.setattr(setup_production.time, "sleep", lambda s: None)
-    setup_production.cmd_connect(None)
-    fix = [i for i, c in enumerate(calls) if c != "up" and _powersave(c) == "2"]
-    assert fix and fix[0] < calls.index("up")
+    setup_production.nm_up("pw", wait)
+    up = [i for i, c in enumerate(calls) if "up" in c and "connection" in c]
+    fix = [i for i, c in enumerate(calls) if _powersave(c) == "2"]
+    assert len(up) == 1 and fix and fix[0] < up[0]
+    assert calls[fix[0]][:3] == ("connection", "modify", "seame-drone")
 
 
 def test_reboot_once_times_connect_and_ping(monkeypatch):
