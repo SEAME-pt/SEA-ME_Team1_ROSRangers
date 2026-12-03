@@ -67,6 +67,7 @@ The board target `ODDITYRCF7AIO` defines UART4 as PA0 (TX) / PA1 (RX). There is 
 ### Update 2026-12-03: UART1 checked with the MTF-02P (#108)
 
 - The MTF-02P is soldered to UART1 (sensor TX → R1, sensor RX → T1) and Betaflight reads it at 115200 (`serial UART1 1 115200 57600 0 115200`, MSP). It also needs `feature RANGEFINDER` and `feature OPTICALFLOW` ([[ADR-016 Flow Sensor Path|ADR-016]] update 2026-12-03).
+- On the sensor, both protocol jumpers (PX4 and ArduPilot, silkscreen "INAV") must be bridged, otherwise nothing Betaflight reads arrives on UART1. Betaflight 2026.12 adds Micolink for this sensor, so the jumpers and this port setting may change after a firmware update ([[ADR-016 Flow Sensor Path|ADR-016]] update 2026-12-03).
 - 5V rail: a steady 5.07 V at the sensor's V and G pins, on battery only, with the ESP on the same rail, both idle and with a phone joined to the ESP's access point. This is voltage, not current; a multimeter does not catch short peaks.
 
 ## 3. Consequences
