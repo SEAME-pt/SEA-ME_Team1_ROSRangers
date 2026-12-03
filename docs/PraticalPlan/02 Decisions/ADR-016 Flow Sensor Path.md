@@ -3,7 +3,7 @@ title: ADR-016 — ThoneFlow-3901U Integration Path
 type: adr
 status: accepted
 date: 2026-10-12
-updated: 2026-11-24
+updated: 2026-12-03
 project: SEA autonomous drone
 aliases:
   - D16
@@ -70,6 +70,15 @@ The facilitators approved and supplied a **MicoAir MTF-02P** (SKU `MA_OF_MTF02P`
 - **UART (team, 2026-11-24): UART1** (T1/R1), the only free FC UART. The ESP loses its spare / fallback port ([[ADR-011 FC UART Allocation|ADR-011]] update 2026-11-24).
 - **Position hold (team, 2026-11-24): Betaflight** Position Hold with the flow (`poshold_position_source = OPTICALFLOW_ONLY`), not the ground controller. The ground sends no position loop for [[Requirements|REQ-NAV-002]]; Betaflight's own estimator combines the accelerometer, baro, rangefinder and flow ([[Height Sensor Study]] §3.4).
 - **Code still written for the ThoneFlow:** the Python parser `sd_protocol/thoneflow.py` and the `flow_status` field of the STATE message (ThoneFlow §8.1 values). Removing or reusing them is a follow-up, not part of this entry; ThiagoTEP updates the ThoneFlow code and issues.
+
+### Update 2026-12-03: bench check on the drone, props off (#108)
+
+The MTF-02P is fitted on UART1 and Betaflight 2026.6.2 reads it. Two things the 2026-11-24 entry did not have were needed:
+
+- **`feature RANGEFINDER` and `feature OPTICALFLOW`.** `rangefinder_hardware` and `opticalflow_hardware` only detect the sensor. Without the features Betaflight never runs the rangefinder and flow tasks, and the height stays at −1.
+- **Flow orientation: `opticalflow_rotation = 270`, `opticalflow_flip_x = ON`.** Betaflight's position estimator expects x = right and y = forward. With our mounting and the defaults it would have read forward as left and right as backward, so Position Hold would have pushed the wrong way. Checked with `debug_mode = OPTICALFLOW`: forward y+, backward y−, right x+, left x−.
+
+Bench results: 100 cm reads 97.7–99.3 cm on the carpet and the tatami. Flow quality over the carpet is 102–117, and Betaflight needs 30. The full table and the `diff all` are in `drone/config/betaflight/2026.6.2/CHANGELOG.md` (PR #271). **Not checked yet:** that the gyro compensation removes tilt in place; check it in the first cage flight (#239).
 
 ## 3. Consequences
 

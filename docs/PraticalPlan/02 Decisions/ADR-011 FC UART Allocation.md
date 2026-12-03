@@ -3,7 +3,7 @@ title: ADR-011 — FC UART Allocation
 type: adr
 status: accepted
 date: 2026-10-12
-updated: 2026-11-24
+updated: 2026-12-03
 project: SEA autonomous drone
 aliases:
   - D11
@@ -63,6 +63,11 @@ The board target `ODDITYRCF7AIO` defines UART4 as PA0 (TX) / PA1 (RX). There is 
 - UART1 was the only free UART ([[ADR-016 Flow Sensor Path|ADR-016]] update 2026-11-24). **The ESP now has no spare FC UART**: if UART4 fails, the fallback has to be found again (UART6 is only on the digital-VTX connector).
 - Wiring is crossed like the ESP's (sensor TX → R1, sensor RX → T1, 5V, GND; [[Wiring and Pinout]]). Not soldered yet: the drone has not arrived.
 - Before soldering: continuity-check T1/R1 to the MCU side and check for shorts, as for T4/R4 (§3). After: set the port in Betaflight, save a new `diff all`, check height and flow in the Sensors tab, and measure the sensor's current on the FC 5V rail it shares with the ESP, props off ([[Safety Rules]] #1).
+
+### Update 2026-12-03: UART1 checked with the MTF-02P (#108)
+
+- The MTF-02P is soldered to UART1 (sensor TX → R1, sensor RX → T1) and Betaflight reads it at 115200 (`serial UART1 1 115200 57600 0 115200`, MSP). It also needs `feature RANGEFINDER` and `feature OPTICALFLOW` ([[ADR-016 Flow Sensor Path|ADR-016]] update 2026-12-03).
+- 5V rail: a steady 5.07 V at the sensor's V and G pins, on battery only, with the ESP on the same rail, both idle and with a phone joined to the ESP's access point. This is voltage, not current; a multimeter does not catch short peaks.
 
 ## 3. Consequences
 
