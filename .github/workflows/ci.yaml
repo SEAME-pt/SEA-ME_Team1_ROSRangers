@@ -195,8 +195,9 @@ jobs:
       - run: pip install -r drone/tools/bench/requirements.txt
       - run: pytest drone/tests/tools -q
 
-  # The pass/fail rules of make sim-smoke and make sim-hold (#86, #199):
-  # smoke_checks.py and hold_checks.py, no ROS and no px4_msgs. The scenarios
+  # The pass/fail rules of make sim-smoke, make sim-hold and make sim-sequence
+  # (#86, #199, #244): smoke_checks.py, hold_checks.py and sequence_checks.py,
+  # no ROS and no px4_msgs. The scenarios
   # need px4_msgs (and gz-transport) and run only in the PX4 SITL image; the
   # simulation is not run in CI
   sim-smoke-python:
@@ -213,7 +214,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pytest pytest-cov
-      - run: python3 -m pytest test -q --cov=sim_smoke.smoke_checks --cov=sim_smoke.hold_checks --cov-fail-under=90
+      - run: python3 -m pytest test -q --cov=sim_smoke.smoke_checks --cov=sim_smoke.hold_checks --cov=sim_smoke.sequence_checks --cov-fail-under=90
 
   # The HIL tests that need no bench, on every PR: the Wi-Fi window script
   # against a fake nmcli, and the smoke test's parsers. The hardware tests
@@ -457,8 +458,27 @@ jobs:
             fi
           done
           # conftest.py waits for TCP 5761 and an MSP answer, up to 60 s, and
-          # says why it gave up (refused, connected without an answer, ...)
-          pytest drone/tests/sitl -v
+          # says why it gave up (refused, connected without an answer, ...).
+          # -rP: the sim-to-real run prints its numbers (#244)
+          pytest drone/tests/sitl -v -rP
+
+      # Sim-to-real run 2 (#244): keep the run log, with its plot, for the
+      # report (test_sim2real_sequence.py writes it to results/sim2real/)
+      - name: Sim-to-real run log and plot
+        if: success()
+        run: |
+          pip install -q "matplotlib>=3.5"
+          for log in results/sim2real/*.csv; do
+            [[ -e $log ]] || continue # no log: the upload below warns
+            python3 drone/tools/sim2real/analyze.py "$log" --plot "${log%.csv}.png"
+          done
+      - name: Upload the sim-to-real run
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim2real-bf-sitl
+          path: results/sim2real/
+          if-no-files-found: warn
 
       - name: SITL state at the failure
         if: failure()

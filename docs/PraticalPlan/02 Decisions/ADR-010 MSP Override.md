@@ -3,7 +3,7 @@ title: ADR-010 — MSP Override for Setpoints
 type: adr
 status: accepted-with-conditions
 date: 2026-10-12
-updated: 2026-11-24
+updated: 2026-12-04
 project: SEA autonomous drone
 aliases:
   - D10
@@ -84,6 +84,7 @@ Conditions 1–6 above are unchanged, and [[Safety Rules]] #14 stays bench-only.
 
 - The bench plan in [[ESP_to_FC]] §11 is the gate before any override flight.
 - REQ-SAF-007 (was SAF-07) (pilot awareness): telemetry `override_active` plus a switch-position convention. OSD element still open (FC-14).
+- **2026-11-30 (#252):** `override_active` needs an `MSP_STATUS` under 500 ms old. With Betaflight's SERIAL task at 100 Hz it went 1–3 s stale while the ESP streamed RC, so it stayed UNKNOWN and `flight_interface` could only send zero setpoints. It is now kept fresh by the ESP's urgent status poll (#254) and the FC's `serial_update_rate_hz = 500` ([[ADR-009 ESP to FC Link|ADR-009]], entry 2026-11-30). With mask 8 and the SD switch (#236) the ON / OFF check passed on the drone on 2026-12-04 at 500 Hz (ON and OFF followed SD, never UNKNOWN).
 
 ## 4. Related pages
 

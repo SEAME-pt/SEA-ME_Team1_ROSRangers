@@ -1,6 +1,8 @@
 import pathlib
 import sys
 
+import pytest
+
 sys.path.insert(
     0, str(pathlib.Path(__file__).resolve().parents[3] / "drone" / "tools" / "bench")
 )
@@ -90,6 +92,55 @@ def test_compare_diffs_ignores_comments(tmp_path, capsys):
     fc_cli.cmd_compare_diffs(type("Args", (), {"files": [old, new]})())
     out = capsys.readouterr().out
     assert "-set gyro = 1" in out and "+set gyro = 2" in out
+
+
+def _powersave(call):
+    """The value given to 802-11-wireless.powersave in one nmcli call, or None."""
+    args = list(call)
+    if "802-11-wireless.powersave" not in args:
+        return None
+    return args[args.index("802-11-wireless.powersave") + 1]
+
+
+def test_setup_turns_wifi_power_save_off_on_a_new_profile(monkeypatch):
+    calls = []
+
+    def nmcli(*args, **kwargs):
+        calls.append(args)
+        if args[:2] == ("-t", "-f"):
+            return "SEAME\n" if "connection" in args else "wlo1:wifi\n"
+        return ""
+
+    monkeypatch.setattr(setup_production, "nmcli", nmcli)
+    setup_production.setup_pc_connection("seame-drone-0850")
+    add = [c for c in calls if c[:2] == ("connection", "add")]
+    assert len(add) == 1 and _powersave(add[0]) == "2"
+
+
+def test_setup_turns_wifi_power_save_off_on_an_existing_profile(monkeypatch):
+    calls = []
+
+    def nmcli(*args, **kwargs):
+        calls.append(args)
+        return "seame-drone\n" if args[:2] == ("-t", "-f") else ""
+
+    monkeypatch.setattr(setup_production, "nmcli", nmcli)
+    setup_production.setup_pc_connection("seame-drone-0850")
+    modify = [c for c in calls if c[:3] == ("connection", "modify", "seame-drone")]
+    assert len(modify) == 1 and _powersave(modify[0]) == "2"
+
+
+@pytest.mark.parametrize("wait", [0, 30])
+def test_nm_up_turns_power_save_off_before_the_link_comes_up(monkeypatch, wait):
+    # Every way up (connect, reboot_once) goes through nm_up, so a profile made
+    # before this fix is fixed there too (#270 review)
+    calls = []
+    monkeypatch.setattr(setup_production, "nmcli", lambda *a, **k: calls.append(a))
+    setup_production.nm_up("pw", wait)
+    up = [i for i, c in enumerate(calls) if "up" in c and "connection" in c]
+    fix = [i for i, c in enumerate(calls) if _powersave(c) == "2"]
+    assert len(up) == 1 and fix and fix[0] < up[0]
+    assert calls[fix[0]][:3] == ("connection", "modify", "seame-drone")
 
 
 def test_reboot_once_times_connect_and_ping(monkeypatch):

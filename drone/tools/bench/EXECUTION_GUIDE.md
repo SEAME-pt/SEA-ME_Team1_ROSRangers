@@ -167,7 +167,7 @@ python3 drone/tools/bench/seame.py network production setup
 8. Enables DHCP on the ESP.
 9. Configures the persistent UDP transparent bridge.
 10. Reboots the ESP.
-11. Creates or updates the PC NetworkManager profile.
+11. Creates or updates the PC NetworkManager profile, with Wi-Fi power save off.
 12. Saves the active scenario.
 
 Connect the PC to the new network:
@@ -178,6 +178,13 @@ python3 drone/tools/bench/seame.py network production connect
 
 The PC uses static address `192.168.4.2/24`. Internet access is normally
 unavailable while this connection is active.
+
+`connect` also turns Wi-Fi power save off on the `seame-drone` profile
+(`802-11-wireless.powersave 2`), so a profile made before this setting
+existed is fixed too. With NetworkManager's default (power save on), the
+laptop's Wi-Fi dozes: on 2026-12-02 the ESP reported `SETPOINT_STALE` and
+went to `LINK_FAILSAFE` in 2 of 2 runs, also with the motors stopped; with
+power save off, 0 of 3 (#257).
 
 Check the scenario:
 

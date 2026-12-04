@@ -4,6 +4,8 @@ __pycache__/
 *.csv
 # ThoneFlow bench captures replayed by the parser tests (#107)
 !drone/ground/src/sd_protocol_py/tests/data/thoneflow/*.csv
+# Sim-to-real run logs the report cites (#244, #267 review)
+!docs/PraticalPlan/03 Architecture/sim2real/*.csv
 *.bin
 .pytest_cache/
 config/

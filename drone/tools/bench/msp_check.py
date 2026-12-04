@@ -452,23 +452,81 @@ def cmd_attitude(args):
         c.close()
 
 
+# `rc --log`: one row per MSP_RC answer, for the sim-to-real run on the drone
+# (#244, drone/tools/sim2real/merge.py). MSP_RC is roll, pitch, yaw, throttle.
+RC_LOG_FIELDS = (
+    "t_read_s",
+    "rc_roll",
+    "rc_pitch",
+    "rc_yaw",
+    "rc_throttle",
+    "rtt_s",
+)
+
+
+def rc_log_row(t_read, channels, rtt):
+    """One `rc --log` row: the answer's time (time.monotonic(), the clock the
+    sender logs with too), the first four channels by name, and the request's
+    round trip. The FC took the value somewhere in that round trip, so
+    `t_read_s - rtt_s` is roughly the earliest it can have been read (the
+    timing starts just after the request is written, so not strictly; #265
+    review). analyze.py does not use it yet. Example:
+    (12.5, [1650, 1500, 1500, 1000, ...], 0.008) -> {"t_read_s": "12.500000",
+    "rc_roll": 1650, "rc_pitch": 1500, "rc_yaw": 1500, "rc_throttle": 1000,
+    "rtt_s": "0.008000"}."""
+    row = {"t_read_s": f"{t_read:.6f}"}
+    for name, value in zip(RC_LOG_FIELDS[1:5], channels[:4]):
+        row[name] = value
+    row["rtt_s"] = f"{rtt:.6f}"
+    return row
+
+
+def next_poll(scheduled, now, period):
+    """The next poll time on a fixed grid, so the poll rate is `1 / period`
+    and not the round trip plus `period`. A poll that runs late skips the
+    missed slots instead of bursting. Example, period 0.02: scheduled 1.00,
+    now 1.005 -> 1.02; scheduled 1.00, now 1.051 -> 1.06."""
+    following = scheduled + period
+    if following > now:
+        return following
+    missed = int((now - scheduled) / period)
+    return scheduled + (missed + 1) * period
+
+
 def cmd_rc(args):
     c, label = make_client(args)
     print(f"Target: {label}. Ctrl+C to stop. Move the sticks and switches (props off).")
+    log = None
+    writer = None
     try:
+        if args.rate <= 0:
+            sys.exit("--rate must be above 0")
+        period = 1.0 / args.rate
+        if args.log:
+            log = open(args.log, "w", newline="")
+            writer = csv.DictWriter(log, fieldnames=RC_LOG_FIELDS)
+            writer.writeheader()
+            print(f"Logging every answer to {args.log}, {args.rate:g} polls a second")
+        scheduled = time.monotonic()
         while True:
             f, rtt = c.request(msp.MSP_RC, args.timeout)
             if f is None:
                 print("no answer", flush=True)
             else:
-                print(
-                    format_rc(msp.decode(msp.MSP_RC, f.payload)["channels"]), flush=True
-                )
-            time.sleep(1.0 / args.rate)
+                channels = msp.decode(msp.MSP_RC, f.payload)["channels"]
+                if writer is not None:
+                    writer.writerow(rc_log_row(time.monotonic(), channels, rtt))
+                    log.flush()
+                else:
+                    print(format_rc(channels), flush=True)
+            scheduled = next_poll(scheduled, time.monotonic(), period)
+            time.sleep(max(0.0, scheduled - time.monotonic()))
     except KeyboardInterrupt:
         pass
     finally:
         c.close()
+        if log is not None:
+            log.close()
 
 
 def format_rc(channels):
@@ -1069,6 +1127,11 @@ def main():
     )
     p = sub.add_parser("rc", help="print the RC channels the FC sees (MSP_RC)")
     p.add_argument("--rate", type=float, default=5)
+    p.add_argument(
+        "--log",
+        metavar="CSV",
+        help="log every answer with its time instead of printing (sim-to-real run, #244)",
+    )
     p.add_argument("--trace", action="store_true", help="print raw MSP frames")
     p = sub.add_parser(
         "rc-order", help="S2-04: send distinct AETR values and read them back (--write)"

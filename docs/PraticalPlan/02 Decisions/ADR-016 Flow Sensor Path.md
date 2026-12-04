@@ -3,7 +3,7 @@ title: ADR-016 — ThoneFlow-3901U Integration Path
 type: adr
 status: accepted
 date: 2026-10-12
-updated: 2026-11-24
+updated: 2026-12-03
 project: SEA autonomous drone
 aliases:
   - D16
@@ -71,6 +71,17 @@ The facilitators approved and supplied a **MicoAir MTF-02P** (SKU `MA_OF_MTF02P`
 - **Position hold (team, 2026-11-24): Betaflight** Position Hold with the flow (`poshold_position_source = OPTICALFLOW_ONLY`), not the ground controller. The ground sends no position loop for [[Requirements|REQ-NAV-002]]; Betaflight's own estimator combines the accelerometer, baro, rangefinder and flow ([[Height Sensor Study]] §3.4).
 - **Code still written for the ThoneFlow:** the Python parser `sd_protocol/thoneflow.py` and the `flow_status` field of the STATE message (ThoneFlow §8.1 values). Removing or reusing them is a follow-up, not part of this entry; ThiagoTEP updates the ThoneFlow code and issues.
 
+### Update 2026-12-03: bench check on the drone, props off (#108)
+
+The MTF-02P is fitted on UART1 and Betaflight 2026.6.2 reads it. Three things the 2026-11-24 entry did not have were needed:
+
+- **Protocol jumper on the sensor.** The back of the MTF-02P has two solder jumpers, marked PX4 and ArduPilot, which the silkscreen labels together as INAV. Both must be bridged, otherwise the sensor sends nothing Betaflight reads. Bridged, it sends MSP v2 `0x1F01` (distance) and `0x1F02` (flow) at about 48 Hz (#108 comment of 2026-11-25). Betaflight 2026.12 adds Micolink for this sensor, so the jumpers and the serial setting may change if we update the firmware.
+
+- **`feature RANGEFINDER` and `feature OPTICALFLOW`.** `rangefinder_hardware` and `opticalflow_hardware` only detect the sensor. Without the features Betaflight never runs the rangefinder and flow tasks, and the height stays at −1.
+- **Flow orientation: `opticalflow_rotation = 270`, `opticalflow_flip_x = ON`.** Betaflight's position estimator expects x = right and y = forward. With our mounting and the defaults it would have read forward as left and right as backward, so Position Hold would have pushed the wrong way. Checked with `debug_mode = OPTICALFLOW`: forward y+, backward y−, right x+, left x−.
+
+Bench results: 100 cm reads 97.7–99.3 cm on the carpet and the tatami. Flow quality over the carpet is 102–117 at about 50 cm, and Betaflight needs 30. The full table and the `diff all` are in `drone/config/betaflight/2026.6.2/CHANGELOG.md` (PR #271). **Not checked yet:** that the gyro compensation removes tilt in place. It is listed on #239 for the first cage flight.
+
 ## 3. Consequences
 
 - The parser stays a portable library ([[ADR-007 Portable Protocol Library and Custom ESP Firmware|ADR-007]]), whichever reader wins.
@@ -92,4 +103,8 @@ The facilitators approved and supplied a **MicoAir MTF-02P** (SKU `MA_OF_MTF02P`
 | **UART** | Universal Asynchronous Receiver/Transmitter: an asynchronous serial interface. |
 | **ToF** | Time-of-Flight: a rangefinder that measures height with light. The MTF-02P has one (update 2026-11-24). |
 | **MTF-02P** | MicoAir optical-flow + ToF rangefinder module (UART, MSP), supplied by the facilitators on 2026-11-24. Read by Betaflight on FC UART1. |
+| **`feature`** | Betaflight CLI command that turns a whole function on or off. `feature RANGEFINDER` and `feature OPTICALFLOW` must be on for Betaflight to run the sensor tasks (update 2026-12-03). |
+| **`debug_mode`** | Betaflight setting that fills 8 debug values with internal data, readable over MSP or in the blackbox. `OPTICALFLOW` shows the flow before and after rotation and gyro compensation. Kept at `NONE` outside bench checks. |
+| **Flow quality** | 0–255 value the MTF-02P sends with each flow reading: how well the camera sees the floor texture. Betaflight ignores flow below `poshold_opticalflow_quality_min` (30). |
+| **Position Hold** | Betaflight 2026.6 flight mode (POS HOLD) that keeps the drone over the same spot, here from the optical flow (`poshold_position_source = OPTICALFLOW_ONLY`). |
 | **OD-xx / FC-xx / TF-xx** | Open-decision IDs in PC_to_ESP, ESP_to_FC and ThoneFlow. The Decision Register shows which ADR resolves each one. |

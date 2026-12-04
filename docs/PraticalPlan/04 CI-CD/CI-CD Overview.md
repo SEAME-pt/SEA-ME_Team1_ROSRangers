@@ -3,7 +3,7 @@ title: CI/CD Overview
 type: ci-cd
 status: draft
 date: 2026-10-21
-updated: 2026-11-30
+updated: 2026-12-04
 project: SEA autonomous drone
 owner: Track D
 tags:
@@ -114,12 +114,13 @@ Recorded in [[ADR-022 CI Gates and Lint Rules|ADR-022]] (accepted; issue #73, PR
 - **shellcheck** in pre-commit.
 - **Stricter ruff, repo-wide** (`ruff.toml`), with `E501` left to `ruff-format`.
 
+**Required checks (2026-12-04, #275):** the 12 `ci` jobs are required on `main` and `dev`; `hil` is not, as it never runs on PRs ([[ADR-022 CI Gates and Lint Rules|ADR-022]] update 2026-12-04).
+
 **Later (not done yet):**
 - Run `ground-ros2` inside the gesture image, so one place defines the dependencies.
 - Pin `ros:jazzy-ros-base` by digest, with Dependabot proposing updates. It only helps partly while the apt packages are not pinned.
 - Docker layer cache for `ground-docker`, once a real run shows how long the job takes.
 - hadolint for the Dockerfiles.
-- Make `lint`, `ground-ros2` and `ground-docker` required checks on `dev` (repo settings, admin only).
 
 ## 5. Related pages
 
@@ -150,7 +151,7 @@ Recorded in [[ADR-022 CI Gates and Lint Rules|ADR-022]] (accepted; issue #73, PR
 | **hadolint** | Linter for Dockerfiles. |
 | **JUnit report** | An XML file listing each test and its result, which CI tools can display. |
 | **Path filter** | A rule that runs a CI job only when a PR changes certain files. |
-| **Required check** | A CI job that must pass before a PR can be merged (set in the repo's branch protection). |
+| **Required check** | A CI job that must pass before a PR can be merged (set in the repo's rulesets `Main` and `Dev`, Settings → Rules). |
 | **ROS 2** | The second-generation Robot Operating System middleware used for robotics integration. |
 | **ruff** | Python linter and formatter (`ruff` and `ruff-format` hooks). |
 | **shellcheck** | Linter for shell scripts (`.sh`), run as a pre-commit hook. |

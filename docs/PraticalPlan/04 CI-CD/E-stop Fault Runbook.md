@@ -3,6 +3,7 @@ title: E-stop Fault Runbook
 type: test-plan
 status: draft
 date: 2026-11-30
+updated: 2026-12-04
 project: SEA autonomous drone
 aliases:
   - Fault Runbook
@@ -45,9 +46,28 @@ Start: `cd drone/ground && make sim` (needs `env/sim.env`). `C` below is `docker
 
 | # | Fault | Command | Expected safe state | Time measured from → to | Ready? |
 |---|---|---|---|---|---|
-| S1 | Kill `flight_interface` | `$C kill -s SIGKILL flight_interface_sim` (no restart, A6) | PX4 Offboard-loss failsafe. **TODO:** write PX4's configured action here before the run (PX4 SITL Setup: RTL and land at the end of a run) | kill → PX4 mode change in the PX4 log | Needs #199 ✅ (PR #253 merged); dry run |
-| S2 | Kill the ground app | `$C kill -s SIGKILL mission controller` | Ground neutral: `flight_interface` sees no setpoint for `MAX_TARGET_TIMEOUT` (250 ms) and sends neutral; with the px4 backend neutral is PX4's position hold (F19) | kill → first neutral on `/flight/state` (`ros2 topic echo`) | Dry run |
-| S3 | Out-of-range values | `ros2 topic pub --once /control/attitude_setpoint std_msgs/msg/String` with roll 90° (JSON, see `controller_logic.py`) | Value clamped to 15° (F4, F18), the node logs the clamped field | publish → clamped value in the log | **TODO:** write the exact JSON and check the topic accepts a hand-published message |
+| S1 | Kill `flight_interface` | `$C kill -s SIGKILL flight_interface_sim` (no restart, A6) | PX4 Offboard-loss failsafe: Offboard lost after `COM_OF_LOSS_T` (1 s) → Hold for `COM_FAIL_ACT_T` (5 s) → Return (`NAV_RCL_ACT` 2: climb, fly home, land). `COM_OBL_RC_ACT` 0 (Position) can't run without RC in the sim (PX4 v1.17.0 defaults, BrunoBMFT on #258, 2026-11-30) | Two times from the PX4 log: kill → Hold, then Hold → Return | Needs #199 ✅ (PR #253 merged); dry run. The fallback to Return is worked out from the defaults, not measured yet |
+| S2 | Kill the ground app | `date -u +%T.%3N; $C kill -s SIGKILL mission controller` (the time printed is a cross-check, see the time column) | Ground neutral: `flight_interface` sees no setpoint for `MAX_TARGET_TIMEOUT` (250 ms) and sends neutral; with the px4 backend neutral is PX4's position hold (F19) | kill → the `setpoint stale` warning in `$C logs -t flight_interface_sim` (UTC). The kill time is the warning's time minus the age it gives for the last setpoint (the last setpoint arrived just before the kill). Accurate to about 20–40 ms: the last setpoint can come up to one controller period (20 ms) before the kill, and the warning comes on a 20 ms tick. The `date -u` time is only a cross-check: it is printed before `docker compose` starts, about 0.25–0.3 s before the kill lands | ✅ Dry run on 2026-12-03 (#266 branch, 2 runs): one stale warning, last setpoint 0.25 s old, so kill → neutral 0.25 s; `date -u` → warning 0.56 s and 0.51 s. After `$C start mission controller`, one `setpoint fresh again` |
+| S3 | Out-of-range values | §3.1: stop the controller, then publish roll 90° (S3a) and throttle 1.5 (S3b) on `/control/attitude_setpoint` for 2 s | S3a: value clamped, roll 15° (`TILT_CAP_DEG`, F4, F18; mask 15 owns roll in the sim), `flight_interface` logs "attitude setpoint clamped: roll". S3b: the message is dropped as malformed (throttle outside 0–1, F18) and the warning is logged; nothing reaches PX4, and position hold continues (the link has been neutral since S3a ended, so there is no new neutral to time) | n/a (pass/fail, from the `flight_interface` log and PX4's attitude) | Dry run |
+
+### 3.1 S3 commands
+
+`flight_interface_sim` reads `/control/attitude_setpoint` (`std_msgs/String`, JSON with `roll`, `pitch`, `yaw_rate` in degrees, `throttle` 0–1 and `active`; `guard.py` `parse_setpoint()`). The controller publishes on it at 50 Hz, so stop it first, or its next message replaces the hand-written one within 20 ms:
+
+```bash
+cd drone/ground
+C="docker compose --env-file env/sim.env --profile sim"
+$C stop controller
+# S3a: roll 90 deg, 2 s at 50 Hz -> clamped to 15 deg
+$C run --rm echo ros2 topic pub -r 50 -t 100 /control/attitude_setpoint std_msgs/msg/String \
+  "data: '{\"roll\": 90.0, \"pitch\": 0.0, \"yaw_rate\": 0.0, \"throttle\": 0.73, \"active\": true}'"
+# S3b: throttle 1.5 -> dropped as malformed, then neutral
+$C run --rm echo ros2 topic pub -r 50 -t 100 /control/attitude_setpoint std_msgs/msg/String \
+  "data: '{\"roll\": 0.0, \"pitch\": 0.0, \"yaw_rate\": 0.0, \"throttle\": 1.5, \"active\": true}'"
+$C start controller
+```
+
+`0.73` is the sim's `hover_throttle` (`config/sim.yaml`). Watch the `flight_interface_sim` log (`$C logs -f flight_interface_sim`) for the clamp warning and the dropped messages. The malformed-message warning is throttled to once every 2 s, so S3b shows one or two lines, not one per message.
 
 ## 4. HIL bench (spare ESP on the Pi, CI)
 
@@ -61,23 +81,23 @@ These run in `hil.yaml` (`pytest drone/tests/hil/gateway/wifi`; H7 in a second S
 | H4 | Replayed packet | Same test (duplicate seq, old seq); `test_wrong_psk_hello_gets_no_ack_and_the_session_keeps_running` | Frame refused; a wrong HELLO gets no ACK and the session keeps running | n/a (pass/fail) | ✅ in CI |
 | H5 | Out-of-range values | `test_armed_setpoint_reaches_the_fc_clamped` (roll 1500) | Value clamped at the ESP | n/a (pass/fail) | ✅ in CI |
 | H6 | FC silent | `test_a_silent_fc_is_reported_within_500_ms` | FC link lost | silence → `FC_LINK_LOST` (the test asserts ≤ 500 ms) | ✅ in CI |
-| H7 | ESP reset | `test_esp_reset_mid_session_needs_a_new_hello_and_arm` (own SoftAP window in `hil.yaml`, `-k esp_reset`) | After the reboot the ESP is in `NO_SESSION`: the old session's ground values never reach the FC, a new session starts in `SESSION_IDLE` and needs an operator ARM; only neutral RC on the UART | reset → new HELLO_ACK (printed by the test; it includes the test's own 1 s of old-session sending first) | ✅ 2026-11-30: passed in 2 of 2 HIL runs, reset → new HELLO_ACK 2.2 s |
+| H7 | ESP reset | `test_esp_reset_mid_session_needs_a_new_hello_and_arm` (own SoftAP window in `hil.yaml`, `-k esp_reset`) | After the reboot the ESP is in `NO_SESSION`: the old session's ground values never reach the FC, a new session starts in `SESSION_IDLE` and needs an operator ARM; only neutral RC on the UART | reset → new HELLO_ACK (printed by the test with `-rP`; it includes the test's own 1 s of old-session sending first) | ✅ In CI on `dev` since 2026-11-30 (#262, with the reboot proof: boot release, no BYE "replaced"). 4 of 4 green: 3 branch runs, then `dev` run 46408613832; reset → new HELLO_ACK 2.0–2.2 s |
 
 ## 5. Drone, props off (`ground_link.py`)
 
 Drone on the bench, props off, battery in, safety pilot with the radio. `python3 drone/tools/bench/ground_link.py | tee results/estop_<date>.log`, `n`, wait 2 s, `a`. The FC side is read over USB with `msp_check.py rc` where the row says so.
 
-Until #236 sets `msp_override_channels_mask = 8` with the SD switch, `override` stays UNKNOWN and nothing the ground sends moves a stick on the FC. The rows can still show the ESP's safe states; the "stick returns to neutral on the FC" part needs #236.
+Since 2026-12-02 #236 is set up on the drone, so the "stick on the FC" part of D1 and D2 can be checked: SD on AUX4, mask 8 (yaw only). SD's pilot position is the one with the radio's LED **on**; ground control is LED **off**. SD goes to ground control only once `ground_link.py` shows `STREAMING` (#236), and `override=ON` in its status lines confirms it.
 
 | # | Fault | Command | Expected safe state | Time measured from → to | Ready? |
 |---|---|---|---|---|---|
-| D1 | Wi-Fi off (link loss) | `s` | ESP link failsafe | last SETPOINT → `LINK_FAILSAFE_ENTERED` (printed by `ground_link.py`; 254 ms on 2026-11-27) | ✅ (ESP side); FC side needs #236 |
-| D2 | Kill the ground app | `k` (sockets closed, no BYE) | ESP link failsafe | `k` → failsafe; read the ESP's state from a second `ground_link.py` or the HIL log | **TODO:** how to see the ESP's state after the only ground is gone |
+| D1 | Wi-Fi off (link loss) | Yaw trim off centre (the FC reads about 1550 with SD at pilot); `n`, `a`, wait for `STREAMING`, **only then** SD to ground control; `s`; leave SD at ground control 5 s | ESP link failsafe | last SETPOINT → `LINK_FAILSAFE_ENTERED` (printed by `ground_link.py`; 254 ms on 2026-11-27, 258–274 ms on 2026-12-04) | ✅ Dry run on 2026-12-04 (§6), ESP and FC side: `LINK_FAILSAFE_ENTERED` 258–274 ms, then the radio's yaw back on the FC with SD still at ground control. For the FC side, keep the yaw trim off centre and read the FC's yaw as in D2 |
+| D2 | Kill the ground app | Yaw trim off centre (the FC reads about 1550 with SD at pilot); `n`, `a`, wait for `STREAMING`, **only then** SD to ground control. `p` (the sim-to-real sequence, #244), then `k` (sockets closed, no BYE) during the yaw +1000 step, 17.0–18.0 s after `p`. To see it: `msp_check.py --usb rc --rate 50 --log <reads>.csv` in one terminal and `tail -f <reads>.csv \| cut -d, -f4` (the FC's yaw) in another; press `k` while it shows 2000 | ESP link failsafe: stick back to neutral, RC stops about 1 s after `LINK_FAILSAFE`, then the FC takes the radio's yaw, with SD still at ground control | `k` → stick back to neutral, read on the FC with `msp_check.py --usb rc` (write its poll period in the result: it limits the timing). Pass is the sequence above, not an exact ms value | ✅ Dry run on 2026-12-04 (§6): the whole sequence, with the yaw trim off centre through the kill. Partial on 2026-12-02 (trim centred, so the radio's yaw and the ESP's neutral both read 1500). Keep the trim off centre at the rehearsal, or the last step can't be seen |
 | D3 | Kill `flight_interface` | `make real`, then `docker kill ground-flight_interface` | ESP link failsafe (no BYE, A6) | kill → failsafe | Needs `make real` on the drone and `env/real.env` |
-| D4 | ESP reset | Power-cycle the ESP: **TODO** (it is soldered to the FC; a battery unplug resets the FC too) | ESP back in `NO_SESSION`; no ground value without a new HELLO and ARM | reset → reconnect refused until HELLO | **TODO:** agree how to reset the ESP alone |
-| D5 | Bad MAC | `g` (bad tag) | Frame refused, `rx_rejected` goes up, still `STREAMING` | n/a | ✅ |
-| D6 | Replayed packet | `g` (duplicate and old seq), `h` (replayed HELLO) | Frame refused; the replayed HELLO gets no session | n/a | ✅ |
-| D7 | Out-of-range values | **Missing:** `ground_link.py` keeps `m R` within ±1000 | Value clamped at the ESP | n/a | **TODO:** a flag to send one out-of-range SETPOINT, or point to H5 |
+| D4 | ESP reset | none on the drone | ESP back in `NO_SESSION`; no ground value without a new HELLO and ARM | n/a | **HIL only, see H7** (ThiagoTEP on #258, 2026-11-30): no ESP-only reset is usable on the drone. Its USB (the RTS line H7 pulses) stays unplugged while it is wired to the FC (ADR-012, Safety Rules #9), the gateway has no reset command, OTA runs only with no session, and pressing a button would mean touching the drone while it streams (Safety Rules #18). The firmware is the same as on the HIL bench |
+| D5 | Bad MAC | `g` (bad tag) | Frame refused, `rx_rejected` goes up, still `STREAMING` | n/a | ✅ Dry run on 2026-12-04 (§6) |
+| D6 | Replayed packet | `g` (duplicate and old seq), `h` (replayed HELLO) | Frame refused; the replayed HELLO gets no confirmed session (the ESP answers it with a pending session it drops after 2 s, as the replay can't prove it has the key) | n/a | ✅ Dry run on 2026-12-04 (§6) |
+| D7 | Out-of-range values | none on the drone | Value clamped at the ESP | n/a | **Covered by H5 (HIL), not repeated on the drone.** The clamp is the shared protocol library (`drone/lib/protocol/src/setpoint.cpp`), the same code on the bench and on the drone, and H5, the C++ tests and the golden vectors check it. No out-of-range flag in `ground_link.py` (Dot99, BrunoBMFT on #258, 2026-11-30) |
 | D8 | ELRS TX off | #257 (three cases, safety pilot) | Betaflight RX failsafe | TX off → failsafe flag in `MSP_STATUS` | Needs #257 |
 
 ## 6. Results
@@ -86,6 +106,16 @@ Filled in at the rehearsal (#259) and the live demo (#245): one line per row abo
 
 | # | Date | Config | Expected safe state | Seen | Time to safe state | Pass |
 |---|---|---|---|---|---|---|
+| D2 (dry run) | 2026-12-02 | Drone props off, FC disarmed (SA off), mask 8, FC `serial_update_rate_hz` 100, ESP `sd-gw 0.2.0`; `msp_check.py --usb rc --rate 50` (reads about every 22 ms, largest gap 40 ms around the kill) | ESP link failsafe: stick back to neutral, RC stops about 1 s after `LINK_FAILSAFE` | The FC's yaw read 2000 (the ground's yaw +1000) until 168 ms after `k`, then 1500 (the ESP's `T_fresh` neutral) from 188 ms on, and stayed 1500 for the 17 s read after the kill. Three more tries the same day (below) gave 182–206 ms from `k` and did not show more. Not shown: `LINK_FAILSAFE_ENTERED` (`k` ends `ground_link.py`, which prints it), and whether RC stopped and the radio took yaw back (the ESP's neutral and a centred yaw stick both read about 1500) | `k` → neutral: **188 ms** (−20/+0 ms: the read before was 168 ms) | Partial |
+| D5, D6 (dry run) | 2026-12-04 | Drone props off, FC disarmed (SA off), mask 8, FC `serial_update_rate_hz` 100 (`diff_all_2026-12-04_102207.txt`), ESP `sd-gw 0.2.0` | Frame refused; the replayed HELLO gets no confirmed session (a pending session is dropped after 2 s); still `STREAMING` | `g`: `rx_rejected` 0 → 5 (one per bad frame), still `STREAMING`. `h`: the replay got a HELLO_ACK for a pending session it can't confirm (no key), and the ESP closed that connection 2 s later; the real session stayed `STREAMING`. The run ended with `s`: `LINK_FAILSAFE_ENTERED` 258 ms after the last SETPOINT (D1, ESP side) (`results/d56_2026-12-04.log`) | n/a (`s`: 258 ms) | ✅ |
+| D2 (dry run) | 2026-12-04 | Drone props off, FC disarmed (SA off), mask 8, FC `serial_update_rate_hz` 100 (`diff_all_2026-12-04_102207.txt`), ESP `sd-gw 0.2.0`; yaw trim off centre (the radio's yaw read 1658); `msp_check.py --usb rc --rate 50` (reads every 20 ms, largest gap 53 ms) | ESP link failsafe: stick back to neutral, RC stops about 1 s after `LINK_FAILSAFE`, then the radio's yaw | The FC's yaw read 2000 until 174 ms after `k`, 1500 (the ESP's neutral) from 194 ms, then **1658, the radio's yaw, from 1.57 s, with SD still at ground control** (the read before, at 1.53 s, was 1500). `k` was 8 ms after the last SETPOINT sent (`results/d2e_*`, `d12_reads_2026-12-04.csv`) | `k` → neutral **194 ms** (−20/+0 ms); `k` → radio's yaw **1.57 s** (−40/+0 ms) | ✅ |
+| D1 (dry run) | 2026-12-04 | Drone props off, FC disarmed (SA off), mask 8, FC `serial_update_rate_hz` 100 (`diff_all_2026-12-04_102207.txt`), ESP `sd-gw 0.2.0`; yaw trim off centre (1553); same `msp_check.py` read (largest gap 43 ms) | ESP link failsafe, then the radio's yaw | `s`: `LINK_FAILSAFE_ENTERED` 274 ms after the last SETPOINT. The FC's yaw went 1553 (SD at pilot) → 1500 (SD to ground control, the ESP's neutral) → **1555, the radio's yaw, with SD still at ground control**, and stayed there until SD went back to pilot (`results/d1b_*`). A first try the same day (`results/d1_*`, 264 ms) had the trim back at centre, so its FC side showed nothing | last SETPOINT → `LINK_FAILSAFE_ENTERED` **274 ms**; `s` → radio's yaw about 1.6–2.1 s (matched through the SD flip: the two logs share no clock event) | ✅ |
+
+Dry-run notes (2026-12-02): The ESP sends neutral from `T_fresh` (150 ms after its last accepted SETPOINT), enters `LINK_FAILSAFE` at 250 ms, keeps neutral for 1 s, then stops sending RC (`drone/lib/protocol/src/link.cpp`, `fc_output()`); only then can the radio's yaw come back. After the kill the FC's yaw read exactly 1500 for 17 s while the radio's centred roll and pitch read 1505–1510, so the FC may keep the ESP's last value once RC stops, rather than take the radio's: to be checked with the yaw off centre.
+
+Further tries on 2026-12-02 (logs `results/d2b_*`, `d2c_*`, `d2d_*`): `k` → neutral was 182–206 ms each time (from `k`, as D2 defines it). None showed the radio taking yaw back by itself: the radio's centred yaw reads exactly 1500, the same as the ESP's neutral, and the off-centre value (stick to 1701, then the trim to about 1570) was no longer there at the kill. In the last try the pilot flipped SD to the pilot position (LED on) 7.6 s after the kill and moved the yaw stick: the FC followed it at once, so the SD takeover works after a ground kill. Whether the FC also returns yaw to the radio **with SD still at ground control**, once the ESP stops sending (about 1.25 s after the kill), was open on 2026-12-02; **answered on 2026-12-04: it does** (next paragraph).
+
+Dry-run notes (2026-12-04): the trim was off centre through the kill, as planned after 2026-12-02. **The open question is answered:** once the ESP stops sending RC (about 1.25 s after its last accepted SETPOINT, `fc_output()`), Betaflight gives yaw back to the radio by itself, with SD still at ground control; no SD flip is needed. The FC showed the radio's yaw 1.57 s after `k` in D2, about 0.3 s after the ESP's 1.25 s; where that extra time goes (the ESP's last frames, Betaflight's MSP override timeout) was not measured. D1 ends the same way: after `LINK_FAILSAFE` it runs the same ESP code as D2. On 2026-12-02 the radio was centred, so the radio's yaw and the ESP's neutral both read 1500 and could not be told apart. In the D2 run SD was again at ground control before `STREAMING` (`override=ON` already in `SESSION_IDLE`); in D1 the order was right. At the rehearsal: SD to ground control only after `STREAMING`, and the trim off centre for D1 and D2. A 500 Hz `serial_update_rate_hz` test (#252) ran the same morning; the FC was back at 100 before these rows ran.
 
 ## 7. Related pages
 

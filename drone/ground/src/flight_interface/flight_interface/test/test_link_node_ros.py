@@ -321,6 +321,58 @@ class FlightInterfaceRosTests(unittest.TestCase):
             any("clamped: pitch" in c.args[0] for c in warning.call_args_list)
         )
 
+    @staticmethod
+    def lines(mocked, text):
+        return [c.args[0] for c in mocked.call_args_list if text in c.args[0]]
+
+    def test_a_stale_setpoint_logs_one_warning_and_fresh_again_one_info(self):
+        # #266: the switch to neutral is visible in the log, once per change.
+        self.configure_and_activate()
+        self.spin(0.3, target=0.3)
+        with (
+            mock.patch.object(self.node.get_logger(), "warning") as warning,
+            mock.patch.object(self.node.get_logger(), "info") as info,
+        ):
+            self.spin(0.6)  # the controller stopped
+            self.assertEqual(self.backend.sent[-1][1], NEUTRAL)
+            stale = self.lines(warning, "setpoint stale")
+            self.assertEqual(len(stale), 1)
+            self.assertIn("(timeout 0.25 s), neutral", stale[0])
+            self.spin(0.3, target=0.3)  # back again
+            self.assertEqual(self.backend.sent[-1][1], commanded(0.3))
+        self.assertEqual(len(self.lines(info, "setpoint fresh again")), 1)
+        self.assertEqual(len(self.lines(warning, "setpoint stale")), 1)
+
+    def test_no_stale_warning_before_the_first_setpoint(self):
+        with mock.patch.object(self.node.get_logger(), "warning") as warning:
+            self.configure_and_activate()
+            self.spin(0.5)  # active, but no controller yet
+        self.assertEqual(self.lines(warning, "setpoint stale"), [])
+
+    def test_no_stale_warning_after_an_estop(self):
+        # The E-stop drops the target and logs its own line; no stale WARN on
+        # top, neither while latched nor after the reset until a new setpoint.
+        self.configure_and_activate()
+        self.spin(0.3, target=0.3)
+        with mock.patch.object(self.node.get_logger(), "warning") as warning:
+            self.assertTrue(self.call(self.estop).success)
+            self.spin(0.4)
+            self.assertTrue(self.call(self.reset).success)
+            self.spin(0.4)
+        self.assertEqual(self.lines(warning, "setpoint stale"), [])
+
+    def test_no_stale_warning_when_reactivated_between_ticks(self):
+        # Deactivate + activate with no tick between them drops the setpoint
+        # while the node last saw it fresh: "none yet", not "stale".
+        self.configure_and_activate()
+        self.spin(0.3, target=0.3)
+        self.node.trigger_deactivate()
+        self.node.trigger_activate()
+        with mock.patch.object(self.node.get_logger(), "warning") as warning:
+            self.spin(0.4)
+        self.assertEqual(self.lines(warning, "setpoint stale"), [])
+        self.assertEqual(self.backend.sent[-1][1], NEUTRAL)
+
     def test_bad_hover_throttle_fails_configure_before_the_backend(self):
         for value in (0.95, "high", True):
             with self.subTest(value=value):
