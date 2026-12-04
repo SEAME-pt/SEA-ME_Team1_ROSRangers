@@ -134,9 +134,9 @@ _[TBD: the CI run on `dev` after the merge, and its plot (CI artifact `sim2real-
 - **Next run 3, the order of steps** (Safety Rules #6; BrunoBMFT on #244, 2026-12-04, after SD went over too early on 2026-12-02):
   1. Props off, FC disarmed (SA off), safety pilot at the radio, **SD in the pilot position (LED on)**.
   2. Start the reads: `msp_check.py --usb rc --rate 50 --log <reads>.csv` (a new file name per try).
-  3. `ground_link.py --sends-log <sends>.csv`: `n`, wait 2 s, `a`.
+  3. `ground_link.py --mask 8 --sends-log <sends>.csv` (mask 8 written out: run 3 is yaw only): `n`, wait 2 s, `a`.
   4. **Wait until `ground_link.py` shows `STREAMING`, then move SD to ground control (LED off).** Check `override=ON` in the status line.
-  5. `p` (the sequence, 22 s), then `s`, then SD back to the pilot position, then `b`.
+  5. `p` (the sequence, 22 s). When it ends, `n` (neutral sticks; it also stops the sequence), then **SD back to the pilot position (LED on)**, then `b` (BYE). Not `s`: that key fakes a link loss and would end the run in the ESP's 250 ms failsafe.
 
 ### Position hold in SITL (REQ-NAV-001)
 
