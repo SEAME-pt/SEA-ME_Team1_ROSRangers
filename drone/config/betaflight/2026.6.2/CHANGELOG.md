@@ -86,7 +86,7 @@ Motor pole count checked the same day (#189, Open Questions "Physical checks"): 
 
 Nothing else changed: the rest of the file is the same as `diff_all_2026-11-25_112415.txt`. Read-only capture: `cli_read_2026-11-27_145007.txt`.
 
-## 2026-12-02 to 2026-12-03 · `diff_all_2026-12-03_175812.txt` (current)
+## 2026-12-02 to 2026-12-03 · `diff_all_2026-12-03_175812.txt`
 
 | Date | Setting | Before | After | Why |
 |---|---|---|---|---|
@@ -119,13 +119,13 @@ The features were off since the new FC (2026-11-25): `rangefinder_hardware` and 
 
 Read-only capture: `cli_read_2026-12-03_175806.txt`.
 
-## 2026-12-04 · `diff_all_2026-12-04_101445.txt` (next: set after the #252 PR merges)
+## 2026-12-04 · `diff_all_2026-12-04_101445.txt` = `diff_all_2026-12-04_115330.txt` (current, set 2026-12-04 11:53; the two files are identical)
 
 | Setting | Before | After | Why |
 |---|---|---|---|
 | `serial_update_rate_hz` | 100 (default) | **500** | Betaflight answers MSP once per SERIAL task pass. At 100 Hz the ESP's RC at 50 Hz took almost every slot and the status and attitude polls starved (#252). ADR-009 entry 2026-11-30, approved by BrunoBMFT on #252 on conditions. |
 
-The FC stays at 100 until the #252 PR merges (Bruno's condition); then set 500 and `save`, and this entry becomes the current one. The file is `diff_all_2026-12-03_175812.txt` plus that one line, nothing else.
+Set on the FC on 2026-12-04 at 11:53, after #278 merged (Bruno's condition): `fc_cli.py --write run --save "set serial_update_rate_hz = 500"`, then `fc_cli.py dump`. The new `diff_all_2026-12-04_115330.txt` is identical to `diff_all_2026-12-04_101445.txt`, and the before-file `diff_all_2026-12-04_115256_before.txt` is identical to `diff_all_2026-12-04_102207.txt` (100 Hz), so the only change is that one line. `tasks` in `cli_read_2026-12-04_115324.txt` (USB only, no battery): SERIAL 498 Hz, CPU 51 %, GYRO / FILTER / PID 0 late, the same as the USB-only baseline.
 
 Bench test on 2026-11-27 (props off, set to 500 and back to 100 the same day): CPU 51 % and GYRO/PID 7968 Hz with 0 late at both rates (no ESP traffic); while streaming, attitude age at most 33 ms (was 3.2 s), status at most 186 ms, 87 requests a second, RC 50 a second with none replaced. Log: `link_logs/drone_252_fc500_2026-11-27.log`. Captures: `diff_all_2026-11-27_151050_before.txt`, `diff_all_2026-11-27_151201.txt` (500), `diff_all_2026-11-27_151446_before.txt`, `cli_read_2026-11-27_151155.txt`.
 
