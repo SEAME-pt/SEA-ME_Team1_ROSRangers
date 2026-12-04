@@ -246,7 +246,7 @@ the command; `--save` belongs to `run` and goes **after** it. The same holds
 for `fc_cli.py` run directly:
 
 ```bash
-python3 drone/tools/bench/fc_cli.py --write run --save "set serial_update_rate_hz = 100"   # right
+python3 drone/tools/bench/fc_cli.py --write run --save "set vtx_power = 1"   # right
 python3 drone/tools/bench/fc_cli.py run --write --save "..."   # wrong: "unrecognized arguments: --write"
 ```
 

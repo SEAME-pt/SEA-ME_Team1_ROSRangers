@@ -119,7 +119,7 @@ The features were off since the new FC (2026-11-25): `rangefinder_hardware` and 
 
 Read-only capture: `cli_read_2026-12-03_175806.txt`.
 
-## 2026-12-04 · `diff_all_2026-12-04_101445.txt` (current, set 2026-12-04 11:53)
+## 2026-12-04 · `diff_all_2026-12-04_101445.txt` = `diff_all_2026-12-04_115330.txt` (current, set 2026-12-04 11:53; the two files are identical)
 
 | Setting | Before | After | Why |
 |---|---|---|---|

@@ -111,7 +111,7 @@ _[TBD: the CI run on `dev` after the merge, and its plot (CI artifact `sim2real-
 
 ### Run 3: the drone, props off
 
-2026-12-02, on the bench: props off, FC disarmed (SA off), safety pilot at the radio, SD in the ground-control position, mask 8 (#236; its `diff all` comes in the #236 PR), FC at `serial_update_rate_hz` 100 (the baseline), ESP firmware `sd-gw 0.2.0`. `ground_link.py` key `p` sent the sequence at 50.0 Hz (1,100 sends); `msp_check.py --usb rc --rate 50` read `MSP_RC` over the FC's USB on the same laptop clock. Analysed with `analyze.py <sends> --reads <reads> --axes yaw --plot run3.png` (the files: [`sim2real/run3_sends_2026-12-02_152045.csv`](sim2real/run3_sends_2026-12-02_152045.csv), [`sim2real/run3_reads_2026-12-02.csv`](sim2real/run3_reads_2026-12-02.csv), the plot [`sim2real/run3_2026-12-02.png`](sim2real/run3_2026-12-02.png)).
+2026-12-02, on the bench: props off, FC disarmed (SA off), safety pilot at the radio, SD in the ground-control position, mask 8 (#236; its `diff all` comes in the #236 PR), FC at `serial_update_rate_hz` 100 (the setting at the time; 500 from 2026-12-04, #252), ESP firmware `sd-gw 0.2.0`. `ground_link.py` key `p` sent the sequence at 50.0 Hz (1,100 sends); `msp_check.py --usb rc --rate 50` read `MSP_RC` over the FC's USB on the same laptop clock. Analysed with `analyze.py <sends> --reads <reads> --axes yaw --plot run3.png` (the files: [`sim2real/run3_sends_2026-12-02_152045.csv`](sim2real/run3_sends_2026-12-02_152045.csv), [`sim2real/run3_reads_2026-12-02.csv`](sim2real/run3_reads_2026-12-02.csv), the plot [`sim2real/run3_2026-12-02.png`](sim2real/run3_2026-12-02.png)).
 
 | Change | Sent (µs) | FC read (µs) | Command → FC |
 |---|---|---|---|
