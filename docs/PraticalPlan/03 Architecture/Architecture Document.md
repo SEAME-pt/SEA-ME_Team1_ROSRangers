@@ -3,7 +3,7 @@ title: Architecture Document (Module 1)
 type: architecture
 status: active
 date: 2026-11-02
-updated: 2026-11-30
+updated: 2026-12-04
 project: SEA autonomous drone
 tags:
   - architecture
@@ -35,10 +35,12 @@ flowchart TB
     ESP["gateway firmware<br/>allow-list, HMAC, seq window,<br/>250 ms link failsafe"]
   end
   subgraph L4["Real-time layer (drone, FC)"]
-    FC["Betaflight 2026.6.2<br/>attitude/rate loops, MSP Override,<br/>RC failsafe"]
+    FC["Betaflight 2026.6.2<br/>attitude/rate loops, MSP Override,<br/>RC failsafe, ALTHOLD / Position Hold"]
   end
   subgraph L5["Sensors / actuators"]
-    IMU[IMU] --> FC
+    IMU["IMU (gyro + accel)"] --> FC
+    BARO["DPS310 baro"] --> FC
+    MTF["MicoAir MTF-02P<br/>ToF height + optical flow"] -->|"MSP v2, UART1, 115200"| FC
     FC --> ESC[ESC + motors]
     FC --> VTX[VTX]
   end
@@ -59,6 +61,21 @@ Two independent paths reach the FC:
 | Wi-Fi: ground → ESP → FC (UART4, MSP) | roll, pitch, yaw (and throttle from mask 15) **only while the pilot has override on** | Only inside the override mask ([[ADR-010 MSP Override\|ADR-010]]) |
 
 Authority order (from [[System Overview]] §2): safety pilot (ELRS) > Betaflight failsafe > ESP link failsafe ([[ADR-004 ESP Failsafe|ADR-004]]) > `flight_interface` watchdog > mission / gestures. Gestures never arm.
+
+### Sensors (as fitted on 2026-12-03)
+
+Betaflight reads every sensor itself. Nothing on the ground or the ESP estimates height or position on the real drone ([[ADR-016 Flow Sensor Path|ADR-016]] update 2026-11-24).
+
+| Sensor | Connection | Used for | Status |
+|---|---|---|---|
+| IMU (on the FC) | on board | attitude and rate loops | in use |
+| DPS310 barometer (on the FC) | on board | height fallback when the rangefinder has no reading | in use; reading jumps under prop wash (#134) |
+| MicoAir MTF-02P: ToF rangefinder + optical flow | FC **UART1**, MSP v2 (`0x1F01` height, `0x1F02` flow, about 48 Hz each), 115200; both protocol jumpers bridged | height (`altitude_source = RANGEFINDER_PREFER`) and Position Hold (`poshold_position_source = OPTICALFLOW_ONLY`) | read by Betaflight on the bench, props off (#108, PR #271). Height error against a tape: #200. Flight: waits for the cage (#239, #240) |
+
+- **Betaflight settings that make it work** ([`CHANGELOG.md`](../../../drone/config/betaflight/2026.6.2/CHANGELOG.md), 2026-12-03): `feature RANGEFINDER` and `feature OPTICALFLOW` on (without them the tasks never run and the height stays −1), `rangefinder_hardware = MTF02P`, `opticalflow_hardware = MT`, `opticalflow_rotation = 270` and `opticalflow_flip_x = ON` so the flow reads x = right, y = forward as Betaflight's position estimator expects.
+- **UART cost:** UART1 was the last free FC UART. The ESP has no spare port if UART4 fails ([[ADR-011 FC UART Allocation|ADR-011]] update 2026-11-24).
+- **Not on the ground link:** the flow fields of the STATE message (`flow_x`, `flow_y`, `flow_quality`, `flow_status`) were defined for the ThoneFlow. The gateway sends `flow_status = no data` (`main.cpp`), so the ground gets no flow or rangefinder height in Module 1.
+- **Dropped: the ThoneFlow-3901U** (2026-11-24). Betaflight has no driver for it and the ESP had no free hardware RX. [[ThoneFlow]] is kept as history; its parser `sd_protocol/thoneflow.py` is still in the repo (follow-up with ThiagoTEP, #200).
 
 ## 2. ROS 2 node graph (topics and rates)
 
@@ -256,6 +273,10 @@ The same command sequence through PX4 SITL, Betaflight SITL and the drone (props
 | **FC** | Flight Controller: the OddityRC F7 AIO running Betaflight. |
 | **HMAC** | Hash-based Message Authentication Code: a keyed tag proving the sender holds the key. |
 | **Jitter** | Variation of a period around its nominal value; here, how much the ESP `loop()` period varies. |
+| **MTF-02P** | MicoAir module with a ToF rangefinder and an optical-flow camera, on FC UART1; Betaflight reads it over MSP v2. |
+| **Optical flow** | How fast the ground texture moves in a downward camera; with the height it gives horizontal speed. |
+| **Position Hold** | Betaflight 2026.6.2 flight mode that holds position from the flow and height, with no GPS. |
+| **ToF** | Time of flight: a rangefinder that measures distance from the time light takes to come back. |
 | **MCAP** | The default rosbag file format in ROS 2 Jazzy. |
 | **Late bound** | How much later than the session's `HELLO` a control frame may arrive before the ESP refuses it (200 ms, Protocol Spec §4 rule 3a). |
 | **MSP** | MultiWii Serial Protocol, used to talk to Betaflight. |
