@@ -118,3 +118,28 @@ The features were off since the new FC (2026-11-25): `rangefinder_hardware` and 
 - `debug_mode` is back to `NONE`. With it on and `MSP_DEBUG` polled at about 100 Hz over USB, the FC's USB stopped answering (write timeout) until a power cycle. At 10 Hz with it off, 2 minutes ran without a failure. Poll the FC gently.
 
 Read-only capture: `cli_read_2026-12-03_175806.txt`.
+
+## 2026-12-04 · `diff_all_2026-12-04_101445.txt` (next: set after the #252 PR merges)
+
+| Setting | Before | After | Why |
+|---|---|---|---|
+| `serial_update_rate_hz` | 100 (default) | **500** | Betaflight answers MSP once per SERIAL task pass. At 100 Hz the ESP's RC at 50 Hz took almost every slot and the status and attitude polls starved (#252). ADR-009 entry 2026-11-30, approved by BrunoBMFT on #252 on conditions. |
+
+The FC stays at 100 until the #252 PR merges (Bruno's condition); then set 500 and `save`, and this entry becomes the current one. The file is `diff_all_2026-12-03_175812.txt` plus that one line, nothing else.
+
+Bench test on 2026-11-27 (props off, set to 500 and back to 100 the same day): CPU 51 % and GYRO/PID 7968 Hz with 0 late at both rates (no ESP traffic); while streaming, attitude age at most 33 ms (was 3.2 s), status at most 186 ms, 87 requests a second, RC 50 a second with none replaced. Log: `results/drone_252_fc500_2026-11-27.log`. Captures: `diff_all_2026-11-27_151050_before.txt`, `diff_all_2026-11-27_151201.txt` (500), `diff_all_2026-11-27_151446_before.txt`, `cli_read_2026-11-27_151155.txt`.
+
+Load while the ESP streams (Bruno's condition, 2026-12-04, battery in, props off, FC disarmed, safety pilot present), both rates in the same conditions a few minutes apart:
+
+| | 100 Hz | 500 Hz |
+|---|---|---|
+| CPU / cycle time | 63 % / 126 µs | 65 % / 126 µs |
+| GYRO / FILTER / PID | 7968 Hz, 0 late | 7968 Hz, 0 late |
+| PID average time | 52 µs | 51 µs |
+| ACC / ATTITUDE late (of runs) | 378 / 211 (about 0.1 %) | 349 / 196 (about 0.1 %) |
+| SERIAL rate, average time, average load | 53 Hz, 60 µs, 0.3 % | 431 Hz, 16 µs, 0.7 % |
+| Capture | `cli_read_2026-12-04_102201.txt` | `cli_read_2026-12-04_101439.txt` |
+
+The step from 51 % (2026-11-27, USB only) to about 64 % comes from the battery: with it in, the receiver runs (RX 250 Hz instead of 0) and PID takes 52 µs instead of 39 µs, at 100 Hz as well. 500 Hz itself adds about 2 points and no `late` on GYRO, FILTER or PID. While streaming at 100 Hz the SERIAL task got only 53 passes a second.
+
+Link while streaming, same session (`results/a252_2026-12-04.log`, `results/a252_100hz_2026-12-04.log`): at 500 Hz status age at most 109 ms, attitude at most 52 ms, 87 requests a second, RC 50 a second with none replaced, and `override` ON / OFF following SD (#236, mask 8); at 100 Hz status up to 519 ms, attitude up to 3.4 s, RC 45 a second with 189 replaced in 40 s, `override` OFF or UNKNOWN. The FC was set back to 100 and saved at 10:15: `diff_all_2026-12-04_102207.txt` is the same as `diff_all_2026-12-03_175812.txt`. Before-files: `diff_all_2026-12-04_100925_before.txt`, `diff_all_2026-12-04_101542_before.txt`.
