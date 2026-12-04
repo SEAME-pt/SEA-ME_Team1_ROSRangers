@@ -254,6 +254,7 @@ python3 drone/tools/bench/fc_cli.py run --write --save "..."   # wrong: "unrecog
 reboots the FC. A command or an MSP request sent while it reboots gets no
 answer (2026-11-27: an `MSP_ACC_CALIBRATION` sent right after an `fc_cli.py`
 run was lost, #189).
+
 `fc dump`, `fc reboot` and `fc backup-firmware` do not change FC settings.
 
 Every CLI session ends with `exit`, and Betaflight reboots when it leaves the

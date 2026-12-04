@@ -3,7 +3,7 @@ title: Verified Facts and Sources
 type: reference
 status: active
 date: 2026-10-12
-updated: 2026-11-30
+updated: 2026-12-04
 project: SEA autonomous drone
 tags:
   - reference
@@ -35,7 +35,7 @@ tags:
 | 4.5.1 override has no freshness check (885 µs before the first frame; values held) | Betaflight 4.5.1 `rx/msp_override.c`, `rx/msp.c` |
 | 300 ms freshness guard first in 2026.6.0-rc1; absent in 4.5.5 and 2025.12.5 | `rx/msp.c` at each tag |
 | Failsafe defaults (1.5 s Stage 1, DROP, 0.5 s recovery, 100 ms detection, 300 ms hold) | Betaflight 4.5.1 `flight/failsafe.c`, `rx/rx.c` |
-| 2026.6.2 answers MSP once per pass of the SERIAL task, which runs at `serial_update_rate_hz` (default 100 Hz, range 100–2000, low priority). On the drone at 100 Hz an MSP exchange took about 19 ms; at 500 Hz the ESP got all 87 requests a second answered (2026-11-27, #252) | Betaflight 2026.6.2 `fc/tasks.c` (SERIAL task), `cli/settings.c` (range); drone `tasks` and link logs 2026-11-25 and 2026-11-27 |
+| 2026.6.2 answers MSP once per pass of the SERIAL task, which runs at `serial_update_rate_hz` (default 100 Hz, range 100–2000, low priority). On the drone at 100 Hz an MSP exchange took about 19 ms; at 500 Hz the ESP got all 87 requests a second answered (2026-11-27, #252) | Betaflight 2026.6.2 `fc/tasks.c` (SERIAL task), `cli/settings.c` (range); drone `tasks` 2026-11-25, link logs 2026-11-26 (100 Hz, #218) and 2026-11-27 (500 Hz) |
 | **4.5.1 has no optical-flow driver**. 2026.6.2 has MT and UPT1 only. ALTHOLD/POS HOLD not default below 1 MB flash. | Betaflight source trees |
 | 2026.6.2 SITL builds (~25 s) and answers MSP v1/v2 on TCP 5761. 4.5.1 SITL link error. | built and run |
 | INAV supports CX-OF but has no OddityRC target | `iNavFlight/inav` source tree |
