@@ -137,7 +137,7 @@ tags:
 
 - Decision **extended**: [[ADR-022 CI Gates and Lint Rules|ADR-022]]: the `esp-firmware` job runs cppcheck on the firmware (`pio check`, every built env, fails on any finding). clang-tidy can't parse the firmware with the Arduino core's xtensa headers, so it stays on the protocol library only (#246).
 
-- Decision **extended**: [[ADR-009 ESP to FC Link|ADR-009]]: the FC answers MSP at 500 Hz (`serial_update_rate_hz = 500`, was the default 100), so the ESP's polls are no longer starved by RC; on the condition that a `tasks` capture while the ESP streams shows no worse load. Captured 2026-12-04 (65 % at 500 Hz against 63 % at 100 Hz, same session, battery in; the baseline question is on #252). The FC stays at 100 until #278 merges, then is set to 500. [[ADR-010 MSP Override|ADR-010]]: pointer, `override_active` needs that fresh status (#252, BrunoBMFT).
+- Decision **extended**: [[ADR-009 ESP to FC Link|ADR-009]]: the FC answers MSP at 500 Hz (`serial_update_rate_hz = 500`, was the default 100), so the ESP's polls are no longer starved by RC; on the condition that a `tasks` capture while the ESP streams shows no worse load. Condition met 2026-12-04 (BrunoBMFT on #252): 65 % at 500 Hz against 63 % at 100 Hz, same session, battery in; ADR-009 keeps both baselines (51 % USB only, 63 % battery in and ESP streaming). The FC stays at 100 until #278 merges, then is set to 500. [[ADR-010 MSP Override|ADR-010]]: pointer, `override_active` needs that fresh status (#252, BrunoBMFT).
 
 ## 16. Still open
 
