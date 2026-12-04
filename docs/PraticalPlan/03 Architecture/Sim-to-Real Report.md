@@ -50,7 +50,7 @@ The drone's values: `angle_limit = 15` (the baseline `diff_all_2026-11-27_145012
 
 - **Resolution:** the ESP maps 2 stick units to 1 µs (`v / 2`). Near the centre one µs is 0.14 °/s of yaw and 0.003° of angle; at the 45 °/s cap it is about 0.68 °/s of yaw.
 - **The guard's yaw cap** (45 °/s, `guard.py`) is about ±222 units, not ±67 as a linear mapping would give.
-- **Checked, not measured:** the ACTUAL curve above was **checked against the Betaflight 2026.6.2 source and the settings read from SITL, not measured**. Betaflight SITL reaches no attitude or rate to compare: its accelerometer is off (`override.cli`) and no physics simulator is attached. Run 1 doesn't check this curve either: PX4 uses its own mapping, and run 1 only shows that the values arrived. Measuring the curve (a SITL with a physics feed, or the drone in the cage) is left for after Module 1; for Module 1 the source and settings check is enough (BrunoBMFT, #244, 2026-12-04). Note that SITL's own `angle_limit` is the default 60, not the drone's 15.
+- **Checked, not measured:** the ACTUAL curve above was **checked against the Betaflight 2026.6.2 source and the settings read from SITL, not measured**. Betaflight SITL reaches no attitude or rate to compare: its accelerometer is off (`override.cli`) and no physics simulator is attached. Run 1 doesn't check this curve either: PX4 uses its own mapping, and run 1 only shows that the values arrived. Measuring the curve (a SITL with a physics feed, or the drone in the cage) is left for after Module 1 (#281); for Module 1 the source and settings check is enough (BrunoBMFT, #244, 2026-12-04). Note that SITL's own `angle_limit` is the default 60, not the drone's 15.
 
 ## 2. The three runs
 
