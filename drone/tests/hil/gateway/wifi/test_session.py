@@ -492,7 +492,7 @@ def test_esp_reset_mid_session_needs_a_new_hello_and_arm(fake_fc, armed):
     armed.stream(0.5, mode=1, roll=500)
     fake_fc.clear()  # from here: only what the ESP sends after the pulse
     t_reset = time.monotonic()
-    pulse_reset(fake_fc.port)
+    pulse_reset(fake_fc.port, flush=False)  # the fake FC thread owns reads
     # The old ground keeps going through the reboot, as a ground that missed it
     end = t_reset + 1.0
     while time.monotonic() < end:
