@@ -79,7 +79,7 @@ Betaflight reads every sensor itself. Nothing on the ground or the ESP estimates
 
 ## 2. ROS 2 node graph (topics and rates)
 
-Checked against the code by BrunoBMFT (2026-11-03). Details per node: [[00 Gesture Pipeline]], [[04 Mission Node]].
+Checked against the code on 2026-12-04 (`dev` at 1cc1c84, #248; first check by BrunoBMFT, 2026-11-03). Details per node: [[00 Gesture Pipeline]], [[04 Mission Node]].
 
 ```mermaid
 flowchart LR
@@ -92,6 +92,7 @@ flowchart LR
   MIS -->|"/mission/state"| OUT([logs, rosbag])
   FI -->|"/flight/state"| MIS
   FI <-->|"SETPOINT / STATE, FC_HEALTH<br/>UDP + TCP 5759"| ESP([ESP gateway])
+  FI <-.->|"sim only, px4 backend:<br/>/fmu/in/* setpoints, /fmu/out/* status"| PX4([PX4 SITL + Gazebo])
   FI -->|"/fc/attitude, /fc/battery<br/>from STATE (ESP backend)"| OUT
   FC([bench only: FC on USB,<br/>or esp_bridge firmware UDP 5760]) -.-> FCT["fc_telemetry<br/>flight_interface package (#96)"]
   FCT -->|"/fc/attitude 20 Hz<br/>/fc/battery 5 Hz"| OUT
