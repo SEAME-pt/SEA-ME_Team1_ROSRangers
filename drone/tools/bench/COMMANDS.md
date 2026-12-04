@@ -240,6 +240,21 @@ python3 drone/tools/bench/seame.py fc --write run \
 
 `fc run` is read-only unless `--write` is supplied. `--save` requires
 `--write`. Before write operations, the script saves a `diff all` backup.
+
+**Option order:** `--write` and `--port` belong to the tool and go **before**
+the command; `--save` belongs to `run` and goes **after** it. The same holds
+for `fc_cli.py` run directly:
+
+```bash
+python3 drone/tools/bench/fc_cli.py --write run --save "set serial_update_rate_hz = 100"   # right
+python3 drone/tools/bench/fc_cli.py run --write --save "..."   # wrong: "unrecognized arguments: --write"
+```
+
+**Wait about 10 s between two FC commands.** Each one leaves the CLI, which
+reboots the FC. A command or an MSP request sent while it reboots gets no
+answer (2026-11-27: an `MSP_ACC_CALIBRATION` sent right after an `fc_cli.py`
+run was lost, #189).
+
 `fc dump`, `fc reboot` and `fc backup-firmware` do not change FC settings.
 
 Every CLI session ends with `exit`, and Betaflight reboots when it leaves the
