@@ -3,7 +3,7 @@ title: ADR-022 — CI Gates and Lint Rules
 type: adr
 status: accepted
 date: 2026-10-21
-updated: 2026-11-30
+updated: 2026-12-04
 project: SEA autonomous drone
 aliases:
   - D22
@@ -69,6 +69,8 @@ The gate in §3.2 grew with the packages. `ci.yaml` (`ground-ros2`, `ROS_PKGS`) 
 
 > Update 2026-11-30 (#246): the `esp-firmware` job now runs **cppcheck** on `drone/firmware/esp8266/src` with `pio check`, for every env it builds, and fails on any finding (`--fail-on-defect` low, medium and high: one value alone fails only on that severity). The checks are the protocol library's (`--enable=warning,style,performance --inline-suppr`, `check_*` in `platformio.ini`). `unusedFunction` stays off as in the library: cppcheck can't see the library calling the `LinkIo` overrides nor the core calling `setup()`/`loop()`, so its 9 findings were all false. No other finding on the day, so no firmware change. **clang-tidy does not run on the firmware.** It can't parse the sources: without the Arduino core headers (`check_skip_packages`) it stops at `ArduinoOTA.h`, and with them PlatformIO's clang-tidy 15 (x86_64) fails on the xtensa GCC 10 headers (`size_t` and `uintptr_t` widths, `operator new`); `--target=i686` still fails in libstdc++. `pio check` hides these `clang-diagnostic-error`s and reports PASSED, so a clang-tidy step would be green without analysing anything. The protocol library, which holds the link, failsafe and MSP logic, keeps clang-tidy in `protocol-cpp`.
 
+> Update 2026-12-04 (#275): **required checks on `main` and `dev`**, the deferred item above. Both rulesets already had "Require status checks to pass" switched on, but with an empty list, so red CI did not block a merge. They now require the 12 `ci` jobs: `lint`, `check-components`, `check-sitl`, `protocol-cpp`, `ground-python`, `scripts-python`, `sim-smoke-python`, `hil-unit`, `esp-firmware`, `betaflight-sitl`, `ground-ros2`, `ground-docker`, accepted from GitHub Actions only. A job skipped through its `if:` counts as passed, which is why path filters stay inside `check-components` (§3). `hil` is not required: it runs on pushes, never on PRs, so it would stay pending; HIL green before `dev` → `main` stays a manual check ([[ADR-020 HIL Runner|ADR-020]]). `dev` also requires the branch to be up to date (unchanged). A new or renamed job must be added to both rulesets by an admin, or it does not gate (new) or blocks every PR (renamed).
+
 ## 5. Related pages
 
 - [[CI-CD Overview]] · [[GitHub Actions Starter]] · [[Testing Strategy]] · [[ADR-017 Branching Model|ADR-017]] · [[ADR-018 Ground OS and ROS 2|ADR-018]] · [[Decision Register]]
@@ -93,7 +95,7 @@ The gate in §3.2 grew with the packages. `ci.yaml` (`ground-ros2`, `ROS_PKGS`) 
 | **JUnit report** | An XML file listing each test and its result, which CI tools can display. |
 | **Path filter** | A rule that runs a CI job only when a PR changes certain files. |
 | **PR** | Pull Request: a proposed change submitted for review before merging. |
-| **Required check** | A CI job that must pass before a PR can be merged (set in the repo's branch protection). |
+| **Required check** | A CI job that must pass before a PR can be merged (set in the repo's rulesets `Main` and `Dev`, Settings → Rules). |
 | **ROS 2** | The second-generation Robot Operating System middleware used for robotics integration. |
 | **ruff** | Python linter and formatter (`ruff` and `ruff-format` hooks). |
 | **shellcheck** | Linter for shell scripts (`.sh`), run as a pre-commit hook. |
