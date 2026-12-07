@@ -144,7 +144,7 @@ Values proposed 2026-10-20 ([[ADR-016 Flow Sensor Path|ADR-016]] update). The te
 | ID | Requirement | Source | Verification | Level | Status |
 |---|---|---|---|---|---|
 | REQ-SYS-001 | An architecture document gives the layer diagram, the ROS 2 node graph, the message contracts and the timing budget (Module 1 deliverable). | [[Study Plan v2]] §5, §11.1 | inspection | review | draft |
-| REQ-SYS-002 | A sim-to-real report compares the same commanded motion in PX4 SITL and in the cage and states the measured differences (Module 1 deliverable). | [[Study Plan v2]] §8, §11.1 | analysis | SITL + cage | draft |
+| REQ-SYS-002 | A sim-to-real report compares the same commanded motion in PX4 SITL and in the cage and states the measured differences (Module 1 deliverable). | [[Study Plan v2]] §8, §11.1 | analysis | SITL + cage (2026-12-07: SITL + props-off bench done in the [[Sim-to-Real Report]], #244; cage part pending #240) | draft |
 
 ### Hardware (`REQ-HW`)
 
