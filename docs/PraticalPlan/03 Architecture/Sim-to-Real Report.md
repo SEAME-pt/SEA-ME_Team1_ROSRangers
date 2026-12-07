@@ -3,7 +3,7 @@ title: Sim-to-Real Report (Module 1)
 type: report
 status: draft
 date: 2026-11-30
-updated: 2026-12-02
+updated: 2026-12-04
 project: SEA autonomous drone
 aliases:
   - Sim-to-Real
@@ -50,7 +50,7 @@ The drone's values: `angle_limit = 15` (the baseline `diff_all_2026-11-27_145012
 
 - **Resolution:** the ESP maps 2 stick units to 1 µs (`v / 2`). Near the centre one µs is 0.14 °/s of yaw and 0.003° of angle; at the 45 °/s cap it is about 0.68 °/s of yaw.
 - **The guard's yaw cap** (45 °/s, `guard.py`) is about ±222 units, not ±67 as a linear mapping would give.
-- **Not checked by motion in Betaflight SITL:** its accelerometer is off (`override.cli`) and no physics simulator is attached, so SITL reaches no attitude or rate to compare. The mapping is checked against Betaflight's source and against the settings read from SITL; the motion is compared in run 1 (PX4 SITL). Note that SITL's own `angle_limit` is the default 60, not the drone's 15.
+- **Checked, not measured:** the ACTUAL curve above was **checked against the Betaflight 2026.6.2 source and the settings read from SITL, not measured**. Betaflight SITL reaches no attitude or rate to compare: its accelerometer is off (`override.cli`) and no physics simulator is attached. Run 1 doesn't check this curve either: PX4 uses its own mapping, and run 1 only shows that the values arrived. Measuring the curve (a SITL with a physics feed, or the drone in the cage) is left for after Module 1 (#281); for Module 1 the source and settings check is enough (BrunoBMFT, #244, 2026-12-04). Note that SITL's own `angle_limit` is the default 60, not the drone's 15.
 
 ## 2. The three runs
 
@@ -58,7 +58,7 @@ The drone's values: `angle_limit = 15` (the baseline `diff_all_2026-11-27_145012
 |---|---|---|---|
 | 1 | PX4 SITL, `flight_interface` `px4` backend (#199) | the setpoints PX4 receives and its attitude response | **Done 2026-12-02** (§4), two runs on a laptop, not in CI. The sequence in degrees comes from the mapping in §1.1. The sender: `make sim-sequence` (in `drone/ground/`). It writes the steps in degrees (`drone/tools/sim2real/run1_steps.py`), then sends them at 50 Hz on `/control/attitude_setpoint` with the controller and `mission_node` stopped, mask 15 and the hover throttle. It logs what `flight_interface` sends PX4 (`/fmu/in/vehicle_attitude_setpoint_v1`) and the drone's answer (`/fmu/out/vehicle_odometry`) to `logs/sim-sequence/<start time>/`. The guard caps the yaw rate at 45 °/s (ADR-025 C1.4, clamped by F18), so the four yaw steps (75 and 670 °/s on the drone's curve) reach PX4 as ±45 °/s |
 | 2 | Betaflight 2026.6.2 SITL | the channels sent (`MSP_SET_RAW_RC`, as the ESP) and the channels the FC reports (`MSP_RC`), with times | **Automated:** `drone/tests/sitl/test_sim2real_sequence.py`, in CI's `betaflight-sitl` job and `make test-sitl` |
-| 3 | The drone, props off: the sequence sent with `ground_link.py` (mode 1). It complies with REQ-SAF-023: the operator sends `ARM_CONTROL_REQUEST` (`a`), `p` never does | `MSP_RC` over the FC's USB (`msp_check.py --usb rc --log`, `--rate 50`), on the same laptop clock as the sender; `analyze.py --reads` times each step against those readings | **Done 2026-12-02, yaw only** (§4). #236 (mask 8, SD on AUX4) is set up on the drone since 2026-12-02 (#236; its `diff all` and the ADR-010 entry are still to come). The sender: `ground_link.py`'s key `p` plays the whole sequence, yaw included, in mode 1, only while the ESP is `STREAMING`, and writes each send to a new `sends_<date>_<time>.csv` (`drone/tools/sim2real/player.py`). **With mask 8 only yaw reaches the FC**, so run 3 compares yaw only (`analyze.py --axes yaw`): 8 changes, the 4 yaw steps and their 4 returns to level; roll and pitch would need mask 11 on the bench, the safety pilot's call (asked on #244, 2026-12-02); until then the report reads yaw only. Measures **ESP → FC only**, not `flight_interface`: its ESP backend sends only mode 0 (ADR-025 F6, kept by F29). `flight_interface` is measured in run 1 only (BrunoBMFT on #244, 2026-11-30) |
+| 3 | The drone, props off: the sequence sent with `ground_link.py` (mode 1). It complies with REQ-SAF-023: the operator sends `ARM_CONTROL_REQUEST` (`a`), `p` never does | `MSP_RC` over the FC's USB (`msp_check.py --usb rc --log`, `--rate 50`), on the same laptop clock as the sender; `analyze.py --reads` times each step against those readings | **Done 2026-12-02, yaw only** (§4). #236 (mask 8, SD on AUX4) is set up on the drone since 2026-12-02 (#236; its `diff all` and the ADR-010 entry are still to come). The sender: `ground_link.py`'s key `p` plays the whole sequence, yaw included, in mode 1, only while the ESP is `STREAMING`, and writes each send to a new `sends_<date>_<time>.csv` (`drone/tools/sim2real/player.py`). **With mask 8 only yaw reaches the FC**, so run 3 compares yaw only (`analyze.py --axes yaw`): 8 changes, the 4 yaw steps and their 4 returns to level; decided 2026-12-04 (BrunoBMFT, safety pilot, #244): run 3 stays yaw only, with no mask 11 on the bench for this report; more axes go through #104. Measures **ESP → FC only**, not `flight_interface`: its ESP backend sends only mode 0 (ADR-025 F6, kept by F29). `flight_interface` is measured in run 1 only (BrunoBMFT on #244, 2026-11-30) |
 
 ## 3. How it is measured
 
@@ -130,7 +130,13 @@ _[TBD: the CI run on `dev` after the merge, and its plot (CI artifact `sim2real-
 - **Against the simulators:** Betaflight SITL (run 2) 21–42 ms, with no Wi-Fi, no ESP and a 50 Hz test receiver; PX4 SITL (run 1) 3–6 ms to PX4's input (one 50 Hz tick at most). The drone's command path is about 30–50 ms slower than Betaflight SITL's.
 - 104 of the 1,100 sends have no reading of their own (reads at 45.7 Hz against sends at 50 Hz); no change was missed.
 - **A first try the same day measured nothing:** MSP Override stayed `OFF` (`ground_link.py` showed `override=OFF` throughout) because SD was in the pilot position (LED on); the ground-control position is LED off (#236, 2026-12-02). The FC kept the radio's sticks, as it should. In the run above, SD was already in the ground-control position before the ESP was `STREAMING`; the plan says only after `STREAMING` ([[Safety Rules]] #6). Nothing reached the FC early (with no ground values, Betaflight uses the radio's), but the order is to be kept next time.
-- **Not measured:** roll and pitch on the drone (mask 11, the safety pilot's call, #244); how the drone moves (props off; the cage, #239, #240).
+- **Not measured:** roll and pitch on the drone (run 3 is yaw only, BrunoBMFT on #244, 2026-12-04; more axes go through #104); how the drone moves (props off; the cage, #239, #240).
+- **Next run 3, the order of steps** (Safety Rules #6; BrunoBMFT on #244, 2026-12-04, after SD went over too early on 2026-12-02):
+  1. Props off, FC disarmed (SA off), safety pilot at the radio, **SD in the pilot position (LED on)**.
+  2. Start the reads: `msp_check.py --usb rc --rate 50 --log <reads>.csv` (a new file name per try).
+  3. `ground_link.py --mask 8 --sends-log <sends>.csv` (mask 8 written out: run 3 is yaw only): `n`, wait 2 s, `a`.
+  4. **Wait until `ground_link.py` shows `STREAMING`, then move SD to ground control (LED off).** Check `override=ON` in the status line.
+  5. `p` (the sequence, 22 s). When it ends, `n` (neutral sticks; it also stops the sequence), then **SD back to the pilot position (LED on)**, then `b` (BYE). Not `s`: that key fakes a link loss and would end the run in the ESP's 250 ms failsafe.
 
 ### Position hold in SITL (REQ-NAV-001)
 
