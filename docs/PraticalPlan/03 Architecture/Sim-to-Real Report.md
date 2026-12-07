@@ -1,7 +1,7 @@
 ---
 title: Sim-to-Real Report (Module 1)
 type: report
-status: draft
+status: final
 date: 2026-11-30
 updated: 2026-12-07
 project: SEA autonomous drone
@@ -15,7 +15,7 @@ tags:
 
 # Sim-to-Real Report (Module 1)
 
-> [!info] Status: draft (updated 2026-12-02). Run 2 (Betaflight SITL) is automated and passed (§4). The degrees ↔ stick units mapping (§1.1) and run 3's path (§5) were decided on 2026-11-30. Runs 1 (PX4 SITL) and 3 (the drone, props off, yaw only) ran on 2026-12-02 (§4). Due 2026-12-11 (#244, REQ-SYS-002).
+> [!info] Status: final for Module 1 (2026-12-07). Run 2 (Betaflight SITL) is automated and passed (§4). The degrees ↔ stick units mapping (§1.1) and run 3's path (§5) were decided on 2026-11-30. Runs 1 (PX4 SITL) and 3 (the drone, props off, yaw only) ran on 2026-12-02 (§4); the ground → ESP cross-check and the yaw sign were added on 2026-12-07. Not measured: how the drone flies, which waits for the cage (#239, #240), and Betaflight's curve (#281). Due 2026-12-11 (#244, REQ-SYS-002).
 
 Module 1 asks for "the same commanded motion in simulation and on hardware, with the measured difference". There are no props-on flights until the flight cage is set up (#239), so the hardware side is props off and measures the **command path**, where [[ADR-019 Sim Backends|ADR-019]] says the gap is largest: PX4 takes attitude setpoints, Betaflight takes stick values.
 
@@ -105,7 +105,7 @@ _[TBD: the CI run on `dev` after the merge, and its plot (CI artifact `sim2real-
 - **Setpoint → PX4 depends on the phase:** `flight_interface` sends to PX4 from its own 50 Hz timer, not when a setpoint arrives, so the time is at most one 20 ms tick plus transport, and it changes from run to run (6.0 ms in A, 3.1 ms in B).
 - **Roll and pitch:** PX4 got ±1.68° and ±15°, as §1.1 says (run B's "PX4 got" column). The time to 90 % is about the same for 1.68° and 15° (run B: roll 394–466 ms, pitch 454–534 ms), so it is how fast PX4's attitude loop settles in SITL, not a limit that the big steps hit.
 - **Yaw:** the guard caps the yaw rate at 45 °/s (ADR-025 C1.4, clamped by F18), so PX4 got ±45 °/s for all four yaw steps (75 and 670 °/s on the drone's curve): run 1 cannot tell the small yaw step from the full one. The yaw response is 153–374 ms (run B).
-- **Sign assumed for yaw:** stick + turns right (clockwise seen from above), as Betaflight does, so the sequence's yaw +300 is −45 °/s in `/control/attitude_setpoint`'s signs (+ = turn left). The Protocol Spec does not say which way + turns; to be confirmed on #244.
+- **Sign of yaw:** stick + turns right (clockwise seen from above), as Betaflight does, so the sequence's yaw +300 is −45 °/s in `/control/attitude_setpoint`'s signs (+ = turn left). Agreed on #244 on 2026-12-07 as the SETPOINT (wire) convention, now in [[Protocol Spec v0]] §5 (v1.6.4): SETPOINT yaw + = clockwise. The ROS signs on `/control/attitude_setpoint` are not settled by this (BrunoBMFT).
 - **Height is not held:** the throttle is fixed at the hover value during the sequence and nothing closes the loop on height. In run A PX4's height estimate went from 1.7 m to 2.3 m in the roll steps, down to 0.83 m in the ±15° pitch steps (a tilted drone loses lift), then up to 7.8 m by the end; run B went from 1.02 to 7.42 m. Only the simulation sees this: on the drone the pilot keeps the throttle for now (masks 8 and 11), until the ADR-010 throttle stage (#236). Once the ground owns the throttle, height needs a closed loop, not a fixed hover value.
 - **Not measured here:** the drone's own latency (run 3), and the difference between SITL's and the drone's attitude loop; the times above are PX4's, not Betaflight's.
 
