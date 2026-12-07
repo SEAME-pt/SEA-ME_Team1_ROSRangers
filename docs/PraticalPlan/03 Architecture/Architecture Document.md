@@ -224,7 +224,7 @@ Plotted by `drone/tools/bench/rt_profile.py` from two logs, never by hand. Comma
 
 ### Sim-to-real (REQ-SYS-002, #244)
 
-The same command sequence through PX4 SITL, Betaflight SITL and the drone (props off), with the measured differences: [[Sim-to-Real Report]]. The Betaflight SITL run is automated in CI (`betaflight-sitl`); on 2026-11-30 every step reached the FC with the values sent, command → FC latency median 31–41 ms, max 42 ms, at about 48 Hz (SITL's SERIAL task at 100 Hz, as on the drone). Betaflight maps the stick to an angle or rate through its rate curve, not linearly (report §1.1). The drone run measures ESP → FC only: `flight_interface`'s ESP backend sends neutral (ADR-025 F6), so `flight_interface` itself is measured in PX4 SITL.
+The same command sequence through PX4 SITL, Betaflight SITL and the drone (props off), with the measured differences: [[Sim-to-Real Report]]. The Betaflight SITL run is automated in CI (`betaflight-sitl`); every step reaches the FC with the values sent, command → FC latency median 40.8 ms, max 41.5 ms on 2026-11-30 and median 40.7 ms, max 50.8 ms on `dev` on 2026-12-07, at about 48 Hz (SITL's SERIAL task at 100 Hz, as on the drone). PX4 SITL (run 1) gets each value within 3–6 ms; the drone (run 3, props off, yaw only, FC at 100 Hz) shows it on the FC after median 73.0 ms, max 93.1 ms, about 30 ms slower than Betaflight SITL at the median. Betaflight maps the stick to an angle or rate through its rate curve, not linearly (report §1.1). The drone run measures ESP → FC only: `flight_interface`'s ESP backend sends neutral (ADR-025 F6), so `flight_interface` itself is measured in PX4 SITL.
 
 ## 5. Related pages
 
