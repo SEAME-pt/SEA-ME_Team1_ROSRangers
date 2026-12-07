@@ -12,7 +12,7 @@ tags:
 
 # Architecture Document (Module 1)
 
-> [!info] Status: complete for Module 1 (2026-11-20): every section is filled from merged code and bench results. One figure is still open: the gesture → motors latency (§4), which needs gestures to reach the motors on the drone (through Betaflight Position Hold, ADR-025 F29 note 2026-11-27). Final review 2026-12-11.
+> [!info] Status: final for Module 1 (due 2026-12-11), checked against merged code and bench results up to 2026-12-04. Two figures are not in yet: the time to safe state per fault from the E-stop demo (§4, from the [[E-stop Fault Runbook]] results table after the live demo, #245), and the gesture → motors latency (§4), which needs gestures to reach the motors on the drone (through Betaflight Position Hold, ADR-025 F29 note 2026-11-27).
 > Module 1 deliverable, REQ-SYS-001, issue #98. This page brings together what is decided elsewhere and links to the sources instead of copying them: [[System Overview]] (target picture), [[Protocol Spec v0]] (wire format), [[ESP Link State Machine]] (ESP behaviour), the ADRs in the [[Decision Register]].
 >
 > **Owners per section:** §1 layers Dot99 · §2 node graph **BrunoBMFT** (he wrote the nodes) · §3 message contracts follow the Protocol Spec v0 freeze (ptorrao-git, #97) · §4 timing budget Dot99 with ptorrao-git.
@@ -73,7 +73,7 @@ Betaflight reads every sensor itself. Nothing on the ground or the ESP estimates
 | MicoAir MTF-02P: ToF rangefinder + optical flow | FC **UART1**, MSP v2 (`0x1F01` height, `0x1F02` flow, about 48 Hz each), 115200; both protocol jumpers bridged | height (`altitude_source = RANGEFINDER_PREFER`) and Position Hold (`poshold_position_source = OPTICALFLOW_ONLY`) | read by Betaflight on the bench, props off (#108, PR #271). Height error against a tape: #200. Flight: waits for the cage (#239, #240) |
 
 - **Betaflight settings that make it work** ([`CHANGELOG.md`](../../../drone/config/betaflight/2026.6.2/CHANGELOG.md), 2026-12-03): `feature RANGEFINDER` and `feature OPTICALFLOW` on (without them the tasks never run and the height stays −1), `rangefinder_hardware = MTF02P`, `opticalflow_hardware = MT`, `opticalflow_rotation = 270` and `opticalflow_flip_x = ON` so the flow reads x = right, y = forward as Betaflight's position estimator expects.
-- **UART cost:** UART1 was the last free FC UART. The ESP has no spare port if UART4 fails ([[ADR-011 FC UART Allocation|ADR-011]] update 2026-11-24).
+- **UART cost:** UART1 was the last free FC UART with solder pads (UART6 is only on the digital-VTX connector). The ESP has no spare port if UART4 fails ([[ADR-011 FC UART Allocation|ADR-011]] update 2026-11-24).
 - **Not on the ground link:** the flow fields of the STATE message (`flow_x`, `flow_y`, `flow_quality`, `flow_status`) were defined for the ThoneFlow. The gateway sends `flow_status = no data` (`main.cpp`), so the ground gets no flow or rangefinder height in Module 1.
 - **Dropped: the ThoneFlow-3901U** (2026-11-24). Betaflight has no driver for it and the ESP had no free hardware RX. [[ThoneFlow]] is kept as history; its parser `sd_protocol/thoneflow.py` is still in the repo (follow-up with ThiagoTEP, #200).
 
@@ -215,9 +215,10 @@ Measured in #30 on the custom bridge firmware (ESP Bench Test Plan S1-05 / S1-09
 | **Late bound** | A control frame (`SETPOINT`, `ARM_CONTROL_REQUEST`, `RESUME_REQUEST`) more than **200 ms** later than the session's `HELLO` lag (plus 200 ppm clock drift) is refused, so frames held back and replayed in order can't keep the link alive. **Confirmed** on the cage runs: no extra failsafe from refusing frames younger than the bound | Protocol Spec v0 §4 rule 3a (v1.6.3), #204, #219 (ESP-S1-09 re-run, 2026-11-25) |
 | Link failsafe on the drone (gateway firmware, `ground_link.py` `s`, props off) | 254–274 ms from the last `SETPOINT` to `LINK_FAILSAFE_ENTERED`, in 6 runs (2026-11-26 after the 80 MHz flash change, three runs on 2026-11-27, two on 2026-12-04: 274 ms in the D1 dry run, 258 ms after the D5/D6 run) | #218, #252, #258, logs in `results/` |
 | E-stop on the drone, SD left at ground control (mask 8, props off, 2026-12-04 dry runs) | **D2, ground app killed:** neutral yaw on the FC 194 ms after the kill; once the ESP stops RC (1 s after the link failsafe), Betaflight gives yaw back to the radio by itself, 1.57 s after the kill. **D1, link loss:** `LINK_FAILSAFE_ENTERED` at 274 ms, radio yaw back about 1.6–2.1 s after the link stopped. No SD flip needed for the radio to get yaw back | [[E-stop Fault Runbook]] §6, #258, PR #277, #236 |
+| Time to safe state per fault (E-stop demo) | filled from the [[E-stop Fault Runbook]] §6 results table after the live demo of 2026-12-11 (rehearsal 2026-12-04, #259) | #245, #259 |
 | Link loss on the HIL bench (gateway firmware, fake FC, props off) | First neutral RC on the UART at `T_fresh` (150 ms, −5/+90 ms), `LINK_FAILSAFE_ENTERED` at `T_loss` (250 ms, −5/+180 ms for Wi-Fi both ways), RC stops 1 s later. Resume only through `RESUME_REQUEST` | #106, `test_link_loss_failsafe_within_250_ms` in `drone/tests/hil/gateway/wifi/test_session.py`; in CI since PR #180 (2026-11-10), last green `dev` run 46408613832 (2026-11-30) |
 | FC link lost / back (ESP ↔ FC) | lost after 250 ms without a reply; back only after 250 ms of replies; ARM and RESUME need 1 s of acknowledged RC | #179, #188 (`sd::FcLink`, `drone/lib/protocol/include/sd/fc_link.hpp`) |
-| ESP ↔ FC MSP exchange (drone, while streaming) | **~19 ms per request/reply**: Betaflight answers MSP once per pass of its SERIAL task, `serial_update_rate_hz` 100 Hz by default. 51 requests/s, of which 4.8 polls/s next to 50 Hz RC. With the ESP's status poll first (#254): status at most 328 ms old (limit 500 ms), attitude up to 3.2 s. With the FC at 500 Hz (bench test 2026-11-27): 87 requests/s (every poll at its full rate), attitude at most 33 ms, status at most 186 ms, CPU unchanged at 51 %. **The FC runs at 500 Hz since 2026-12-04** ([[ADR-009 ESP to FC Link\|ADR-009]], #278, #279): the same day, battery in and the ESP streaming, status at most 109 ms, attitude at most 52 ms, RC 50/s with none replaced, CPU 65 % against 63 % at 100 Hz, GYRO / FILTER / PID 0 late | #252, drone logs `results/drone_252_*_2026-11-27.log`, `drone/config/betaflight/2026.6.2/link_logs/` |
+| ESP ↔ FC MSP exchange (drone, while streaming) | **The FC runs at 500 Hz since 2026-12-04** ([[ADR-009 ESP to FC Link\|ADR-009]], #278, #279): battery in and the ESP streaming, status at most 109 ms, attitude at most 52 ms, RC 50/s with none replaced, CPU 65 % against 63 % at 100 Hz, GYRO / FILTER / PID 0 late. Betaflight answers MSP once per pass of its SERIAL task (`serial_update_rate_hz`). **History at 100 Hz (the Betaflight default, until 2026-12-04):** ~19 ms per request/reply, 51 requests/s, of which 4.8 polls/s next to 50 Hz RC; with the ESP's status poll first (#254), status at most 328 ms old (limit 500 ms), attitude up to 3.2 s. First 500 Hz bench test (2026-11-27): 87 requests/s (every poll at its full rate), attitude at most 33 ms, status at most 186 ms, CPU unchanged at 51 % | #252, drone logs `results/drone_252_*_2026-11-27.log`, `drone/config/betaflight/2026.6.2/link_logs/` |
 | ESP reset during a session | ESP back and a new session open in about 2 s (HIL bench, 4 runs). After the reboot the ESP is in `NO_SESSION`: no ground value reaches the FC until a new `HELLO` and an operator ARM | `test_esp_reset_mid_session_needs_a_new_hello_and_arm` (#258, PR #262) |
 | MSP write + read budget (spike #123, 2026-12-03) | **Plan kept:** 3 × 10 min of the gateway's real traffic (50 Hz neutral setpoints, mask 8, the ESP's telemetry polls, props off, FC at `serial_update_rate_hz` 100, before the 500 Hz change): **0 silences ≥ 250 ms**, no `fc=LOST`, 0 timeouts or errors, 51.0 MSP requests/s. About 7.3 % of RC frames are replaced by a newer one before they are sent, so the FC gets about **46 RC frames/s, not 50** (effective override rate about 46 Hz). The oldest reply seen was 23 ms, sampled every 0.5 s, so not the longest gap; the ESP checks the 250 ms limit itself. At 500 Hz (row above) RC reaches 50/s with none replaced. This is the ESP's real traffic, not a stress test of the FC's limit | #123 (ThiagoTEP, closed 2026-12-03), one of the two conditions of Safety Rules #14 (#104 is the other) |
 | `flight_interface` held ARM / RESUME | sent after 1.5 s of neutral setpoints, dropped after 3 s | [[ADR-025 flight_interface Ground Node\|ADR-025]] K6 |
@@ -260,42 +261,53 @@ The same command sequence through PX4 SITL, Betaflight SITL and the drone (props
 | --- | --- |
 | **ADR** | Architecture Decision Record: a documented decision and its rationale. |
 | **AETR** | Channel order aileron (roll), elevator (pitch), throttle, rudder (yaw). |
+| **ARM / RESUME** | Operator requests (`~/arm_control`, `~/resume`) that let the ESP pass the ground's values to the FC; never sent by the node itself (REQ-SAF-023). |
+| **Attitude setpoint** | Roll, pitch, yaw rate and throttle: what the controller asks the drone to hold. |
 | **`base_link`** | Standard ROS name for the drone's body frame (REP-105), used as `frame_id` on the ground topics. |
 | **BatteryState / Vector3Stamped** | Standard ROS message types for a battery reading and for a stamped 3-value vector (here roll, pitch, yaw). |
 | **CRSF** | Crossfire serial protocol between the ELRS receiver and the FC (UART2). |
 | **DDS** | Data Distribution Service: the middleware ROS 2 topics run on. |
-| **ELRS** | ExpressLRS: the radio-control link from the safety pilot's radio to the drone. |
 | **E-stop** | The operator's `~/estop` on `flight_interface`: latched until `~/reset_estop`. |
-| **`FC_HEALTH`** | ESP → ground message (0x81, 5 Hz): FC alive, armed flag, value ages, counters. |
-| **Held request** | An operator ARM or RESUME that `flight_interface` keeps until 1.5 s of neutral setpoints went out (ADR-025 K6). |
-| **Gateway firmware** | The ESP firmware on the drone since 2026-11-13 (#106): the [[ESP Link State Machine]], HMAC-checked frames, and MSP to the FC only from an allow-list. |
-| **HIL** | Hardware-in-the-loop: the real ESP on a bench, driven by a Raspberry Pi that plays the ground and a fake FC, run from CI (props off, no LiPo). |
-| **Lifecycle node** | A ROS 2 node with explicit states (unconfigured, inactive, active) changed with `ros2 lifecycle set`. |
+| **ELRS** | ExpressLRS: the radio-control link from the safety pilot's radio to the drone. |
+| **ESC** | Electronic speed controller: drives each motor from the FC's output. |
 | **ESP8266** | The Wi-Fi microcontroller on the drone that bridges the ground to the FC over UART4. |
 | **FC** | Flight Controller: the OddityRC F7 AIO running Betaflight. |
+| **`FC_HEALTH`** | ESP → ground message (0x81, 5 Hz): FC alive, armed flag, value ages, counters. |
+| **FLU** | Body frame with x forward, y left, z up (REP-103). |
+| **Gateway firmware** | The ESP firmware on the drone since 2026-11-13 (#106): the [[ESP Link State Machine]], HMAC-checked frames, and MSP to the FC only from an allow-list. |
+| **Held request** | An operator ARM or RESUME that `flight_interface` keeps until 1.5 s of neutral setpoints went out (ADR-025 K6). |
+| **HIL** | Hardware-in-the-loop: the real ESP on a bench, driven by a Raspberry Pi that plays the ground and a fake FC, run from CI (props off, no LiPo). |
 | **HMAC** | Hash-based Message Authentication Code: a keyed tag proving the sender holds the key. |
 | **Jitter** | Variation of a period around its nominal value; here, how much the ESP `loop()` period varies. |
-| **MTF-02P** | MicoAir module with a ToF rangefinder and an optical-flow camera, on FC UART1; Betaflight reads it over MSP v2. |
-| **Optical flow** | How fast the ground texture moves in a downward camera; with the height it gives horizontal speed. |
-| **Position Hold** | Betaflight 2026.6.2 flight mode that holds position from the flow and height, with no GPS. |
-| **ToF** | Time of flight: a rangefinder that measures distance from the time light takes to come back. |
-| **MCAP** | The default rosbag file format in ROS 2 Jazzy. |
 | **Late bound** | How much later than the session's `HELLO` a control frame may arrive before the ESP refuses it (200 ms, Protocol Spec §4 rule 3a). |
+| **Lifecycle node** | A ROS 2 node with explicit states (unconfigured, inactive, active) changed with `ros2 lifecycle set`. |
+| **LiPo** | Lithium-polymer battery. Never on the HIL bench. |
+| **Mask** | The set of RC channels MSP Override may replace (8 yaw, 11, 15), sent with the ARM ([[ADR-010 MSP Override\|ADR-010]]). |
+| **MCAP** | The default rosbag file format in ROS 2 Jazzy. |
+| **Measured velocity** | The velocity the drone really has, on `/estimate/velocity`: from PX4, in the simulation only. On the real drone nothing publishes it: Betaflight's Position Hold holds position itself. |
 | **MSP** | MultiWii Serial Protocol, used to talk to Betaflight. |
 | **MSP Override** | Betaflight feature that lets MSP replace selected RC channels while the pilot's switch is on. |
+| **MSP v2** | The second MSP framing; the MTF-02P sends its height and flow in it. |
+| **MTF-02P** | MicoAir module with a ToF rangefinder and an optical-flow camera, on FC UART1; Betaflight reads it over MSP v2. |
+| **Optical flow** | How fast the ground texture moves in a downward camera; with the height it gives horizontal speed. |
+| **OTA** | Over-the-air firmware update of the ESP over Wi-Fi ([[ADR-024 OTA Firmware Updates\|ADR-024]]). |
 | **p99** | 99th percentile: 99 % of samples are at or below this value. |
+| **Position Hold** | Betaflight 2026.6.2 flight mode that holds position from the flow and height, with no GPS. |
+| **PX4** | An open-source flight-control stack, used here only in simulation (PX4 SITL + Gazebo). |
+| **px4 backend** | Sim-only backend of `flight_interface`: attitude setpoints (or, when nothing commands, PX4's own hold of a frozen position) → PX4, PX4 state → `/flight/state`, PX4 velocity → `/estimate/velocity`. |
 | **QoS** | Quality of Service: ROS 2 delivery settings of a topic (reliable or best effort, history depth). |
 | **REP-103** | ROS convention for units and axes: SI units, x forward, y left, z up. |
 | **RTT** | Round-trip time: request sent to reply received. |
+| **Safety pilot** | The person at the radio, whose radio always wins over code ([[Safety Rules]]). |
+| **SD (takeover switch)** | The radio switch for MSP Override: in the pilot position the radio has full control; ground values reach the FC only in the ground-control position, moved there only once the ESP is `STREAMING` ([[ADR-010 MSP Override\|ADR-010]], #236). |
+| **SERIAL task** | Betaflight's scheduler task that reads the serial ports, MSP included, `serial_update_rate_hz` times a second (default 100; 500 on this drone since 2026-12-04, [[ADR-009 ESP to FC Link\|ADR-009]]); the FC answers each MSP request on its next pass. |
+| **SITL** | Software In The Loop: the flight code runs on the PC against a simulator. |
 | **SoftAP** | The Wi-Fi network the ESP creates itself, which the ground PC joins. |
 | **`T_fresh`** | Maximum age of the last accepted setpoint (150 ms). Older → neutral sticks until the next valid setpoint; no failsafe. |
-| **SERIAL task** | Betaflight's scheduler task that reads the serial ports, MSP included, `serial_update_rate_hz` times a second (100 by default); the FC answers each MSP request on its next pass. |
 | **`T_loss`** | Time without an accepted control packet after which the ESP enters link failsafe (250 ms). |
+| **ToF** | Time of flight: a rangefinder that measures distance from the time light takes to come back. |
 | **Transparent bridge** | The first custom ESP firmware (`esp_bridge`): forwards raw MSP between UDP 5760 and the FC unchanged. Replaced by the gateway on the drone (#106); kept as a bench tool. |
+| **UART** | Serial port on the FC: UART1 MTF-02P, UART2 ELRS (CRSF), UART3 VTX (Tramp), UART4 ESP ([[ADR-011 FC UART Allocation\|ADR-011]]). |
+| **UDP / TCP** | The ground ↔ ESP transports on port 5759: UDP for control and telemetry, TCP for the session and events. |
+| **VTX** | Video transmitter on the FC (IRC Tramp on UART3). |
 | **Yaw zero** | The FC yaw reading taken as 0 at the first attitude sample after `fc_telemetry` starts or `flight_interface` is configured, and again after each `activate`. Needed because the drone has no magnetometer, so Betaflight's yaw only counts from FC power-up and drifts. |
-| **Attitude setpoint** | Roll, pitch, yaw rate and throttle: what the controller asks the drone to hold. |
-| **FLU** | Body frame with x forward, y left, z up (REP-103). |
-| **Measured velocity** | The velocity the drone really has, on `/estimate/velocity`: from PX4, in the simulation only. On the real drone nothing publishes it: Betaflight's Position Hold holds position itself. |
-| **PX4** | An open-source flight-control stack, used here only in simulation (PX4 SITL + Gazebo). |
-| **px4 backend** | Sim-only backend of `flight_interface`: attitude setpoints (or, when nothing commands, PX4's own hold of a frozen position) → PX4, PX4 state → `/flight/state`, PX4 velocity → `/estimate/velocity`. |
-| **SITL** | Software In The Loop: the flight code runs on the PC against a simulator. |
