@@ -92,9 +92,14 @@ def open_esp(baud: int = ROM_BAUD):
     return port
 
 
-def pulse_reset(port):
-    """Pulse EN through RTS, like esptool's hard reset."""
-    port.reset_input_buffer()
+def pulse_reset(port, flush: bool = True):
+    """Pulse EN through RTS, like esptool's hard reset.
+
+    flush=False while a FakeFc thread reads the port (#282): a flush between
+    its select() and read() makes pyserial raise "readiness to read but
+    returned no data", and the fake FC thread dies."""
+    if flush:
+        port.reset_input_buffer()
     port.rts = True
     time.sleep(0.1)
     port.rts = False
@@ -214,6 +219,10 @@ class FakeFc:
         silent gateway."""
         if self.error is not None:
             raise RuntimeError("fake FC thread died") from self.error
+
+    def pulse_reset(self):
+        """Reset the ESP while this thread reads the port: never flush (#282)."""
+        pulse_reset(self.port, flush=False)
 
     def clear(self):
         with self._lock:
