@@ -220,6 +220,10 @@ class FakeFc:
         if self.error is not None:
             raise RuntimeError("fake FC thread died") from self.error
 
+    def pulse_reset(self):
+        """Reset the ESP while this thread reads the port: never flush (#282)."""
+        pulse_reset(self.port, flush=False)
+
     def clear(self):
         with self._lock:
             self.raw.clear()
