@@ -3,7 +3,7 @@ title: Sim-to-Real Report (Module 1)
 type: report
 status: draft
 date: 2026-11-30
-updated: 2026-12-04
+updated: 2026-12-07
 project: SEA autonomous drone
 aliases:
   - Sim-to-Real
@@ -129,6 +129,10 @@ _[TBD: the CI run on `dev` after the merge, and its plot (CI artifact `sim2real-
 - **What the 73 ms covers:** ground → ESP over Wi-Fi (UDP), the ESP's `MSP_SET_RAW_RC`, the FC's SERIAL task at 100 Hz (#252), the wait for the next ELRS frame (run 2's note above), and the readback over USB. The USB reads came at 45.7 Hz, round trip 12.8 ms median (24.5 ms max), so a value is seen up to about one read period (22 ms) late: the numbers are an upper bound. The ELRS packet rate was not recorded.
 - **Against the simulators:** Betaflight SITL (run 2) 21–42 ms, with no Wi-Fi, no ESP and a 50 Hz test receiver; PX4 SITL (run 1) 3–6 ms to PX4's input (one 50 Hz tick at most). The drone's command path is about 30–50 ms slower than Betaflight SITL's.
 - 104 of the 1,100 sends have no reading of their own (reads at 45.7 Hz against sends at 50 Hz); no change was missed.
+- **Ground → ESP cross-check (#219 logs and `FC_HEALTH`, 2026-12-07):** the 73 ms is consistent with its parts.
+  - *Ground → ESP (Wi-Fi, UDP):* the #219 S1-09 re-run (2026-11-25, cage distance, 3 runs, about 130,000 SETPOINTs, `late_log.py analyze`) gives the delay above the fastest frame: median 5.2–11.7 ms, p99 26–42 ms, max 64–78 ms (one burst of 456 ms in run 1, whose 23 refused frames were all at least 211 ms late). The absolute one-way delay needs a shared clock and is not measured; #30's round trip next to the drone (median 12.2–12.5 ms) puts it at about 6 ms. Run 3 was next to the drone, so its share is probably at the low end.
+  - *ESP → FC (UART, MSP):* `FC_HEALTH` in run 3's own log (80 samples while streaming): FC alive throughout, 0 timeouts, 0 errors, MSP reply median 10 ms (max 21), 49.4 requests a second, RC written 45.7 a second with 8.7 % replaced by a newer frame before sending (214 of 2,470), the same 7–9 % as #123. Status age median 198 ms (max 322) and attitude median 3.3 s: the #252 starvation at 100 Hz, fixed by the FC at 500 Hz since 2026-12-04.
+  - *Sum:* ground → ESP about 6–12 ms, the wait for the ESP's MSP slot about 10–20 ms, the FC's SERIAL pass up to 10 ms and the next ELRS frame, then the USB readback (a poll every 22 ms, round trip 12.8 ms): roughly 45–70 ms, the range of the measured 73 ms median. The Wi-Fi p99 is too small to explain the 93 ms max, which comes from the 100 Hz SERIAL task and the USB polling.
 - **A first try the same day measured nothing:** MSP Override stayed `OFF` (`ground_link.py` showed `override=OFF` throughout) because SD was in the pilot position (LED on); the ground-control position is LED off (#236, 2026-12-02). The FC kept the radio's sticks, as it should. In the run above, SD was already in the ground-control position before the ESP was `STREAMING`; the plan says only after `STREAMING` ([[Safety Rules]] #6). Nothing reached the FC early (with no ground values, Betaflight uses the radio's), but the order is to be kept next time.
 - **Not measured:** roll and pitch on the drone (run 3 is yaw only, BrunoBMFT on #244, 2026-12-04; more axes go through #104); how the drone moves (props off; the cage, #239, #240).
 - **Next run 3, the order of steps** (Safety Rules #6; BrunoBMFT on #244, 2026-12-04, after SD went over too early on 2026-12-02):
