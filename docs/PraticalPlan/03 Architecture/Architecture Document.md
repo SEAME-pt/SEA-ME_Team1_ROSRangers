@@ -222,9 +222,13 @@ Plotted by `drone/tools/bench/rt_profile.py` from two logs, never by hand. Comma
 
 - **ESP loop jitter, drone, 2026-11-17 capture (`sd-gw 0.2.0T`, 704 s UDP control stream, props off, 40 MHz flash clock; raw log `results/esp_loop_2026-11-17.csv`, not committed):** 18 993 758 loops, median 31 µs, p99 88 µs, p99.9 1.47 ms, p99.99 1.98 ms, max 6.17 ms. 55 526 loops (0.3 %) took 1 ms or more; one took 5 ms or more; none reached the 20 ms RC period (`MSP_SET_RAW_RC` at 50 Hz). The worst stall is under a third of that period, so `loop()` keeps up with the control stream. The 0.4–0.6 ms and 1–2 ms bumps are loops that handle a packet or an MSP exchange (assumption, not measured per path). Percentiles are bucket lower edges (buckets are at most 6.25 % wide): median 31 µs means 31–32 µs, p99 88 µs means 88–92 µs. The max is exact. The time spent sending the 1 Hz report is left out of the histogram on purpose; only this build has that cost. The capture was taken at 40 MHz flash; don't compare it with an 80 MHz capture (the HIL spare ESP runs at 80 MHz since #212, the drone since #218, 2026-11-26).
 
+### Sim-to-real (REQ-SYS-002, #244)
+
+The same command sequence through PX4 SITL, Betaflight SITL and the drone (props off), with the measured differences: [[Sim-to-Real Report]]. The Betaflight SITL run is automated in CI (`betaflight-sitl`); every step reaches the FC with the values sent, command → FC latency median 40.8 ms, max 41.5 ms on 2026-11-30 and median 40.7 ms, max 50.8 ms on `dev` on 2026-12-07, at about 48 Hz (SITL's SERIAL task at 100 Hz, as on the drone). PX4 SITL (run 1) gets each value within 3–6 ms; the drone (run 3, props off, yaw only, FC at 100 Hz) shows it on the FC after median 73.0 ms, max 93.1 ms, about 30 ms slower than Betaflight SITL at the median. Betaflight maps the stick to an angle or rate through its rate curve, not linearly (report §1.1). The drone run measures ESP → FC only: `flight_interface`'s ESP backend sends neutral (ADR-025 F6), so `flight_interface` itself is measured in PX4 SITL.
+
 ## 5. Related pages
 
-[[System Overview]] · [[Protocol Spec v0]] · [[ESP Link State Machine]] · [[MSP Cheat Sheet]] · [[Wiring and Pinout]] · [[Decision Register]] · [[00 Gesture Pipeline]]
+[[System Overview]] · [[Protocol Spec v0]] · [[ESP Link State Machine]] · [[Sim-to-Real Report]] · [[E-stop Fault Runbook]] · [[MSP Cheat Sheet]] · [[Wiring and Pinout]] · [[Decision Register]] · [[00 Gesture Pipeline]]
 
 ## 6. Glossary
 
