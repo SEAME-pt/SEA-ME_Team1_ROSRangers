@@ -1,0 +1,255 @@
+[   0.052] session 0x9c940aa1 open, firmware 'sd-gw 0.2.0'
+It is the Sprint 2 fault-injection demo tool: each key below is one fault, and
+each must end in the defined safe state (ESP Link State Machine).
+
+    a        ARM_CONTROL_REQUEST with --mask (operator action only, REQ-SAF-023);
+             result 4 if the FC has not acked RC for 1 s: stream first
+    r        RESUME_REQUEST (500 ms of neutral and 1 s of FC RC acks: n, u, wait 1.5 s)
+    n        neutral sticks (SETPOINT mode 0, the default)
+    m R      move: mode 1 with roll R (-1000..1000), the rest at 0
+    p        play the sim-to-real sequence in mode 1 (#244, run 3): only while
+             the ESP is STREAMING (the operator ARMs first with a; p never
+             does), logging each send to a new sends_<date>_<time>.csv next to
+             --sends-log; n, m, s or a new session stop it
+    s        stop UDP: simulated link loss; shows the failsafe time
+    u        UDP on again
+    g        garbage: bad tag, replayed seq, old seq, bad mode, random bytes
+    h        replay the recorded HELLO on a second TCP connection
+    c KEY    CONFIG_GET of KEY (hex, e.g. c 40)
+    t        drop TCP only (no BYE): the session keeps flying on UDP (ADR-005)
+    R        reconnect: new TCP + HELLO, then ARM as the first frame under the
+             new keys (operator action), while UDP keeps flowing
+    k        kill: close everything without BYE, as a crashed ground node
+    b / q    BYE, then quit
+[   0.069] state=SESSION_IDLE override=ON last_ctrl_seq=1 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[   0.578] state=SESSION_IDLE override=ON last_ctrl_seq=25 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[   0.578]   fc=alive armed=0 flags=0x00000000 age status=68ms attitude=1980ms analog=1940ms reply=10ms req=2521 rep=2508 timeouts=12 errors=0 rc_sent=2267 rc_replaced=191
+[   1.063] state=SESSION_IDLE override=ON last_ctrl_seq=51 rx_rejected=0 msp_errors=12 roll=0.4 pitch=-0.1 vbat=15.54V
+[   1.063]   fc=alive armed=0 flags=0x00000000 age status=19ms attitude=2580ms analog=2540ms reply=2ms req=2551 rep=2538 timeouts=12 errors=0 rc_sent=2294 rc_replaced=194
+[   1.578] state=SESSION_IDLE override=ON last_ctrl_seq=75 rx_rejected=0 msp_errors=12 roll=0.4 pitch=-0.1 vbat=15.54V
+[   1.578]   fc=alive armed=0 flags=0x00000000 age status=94ms attitude=381ms analog=2940ms reply=15ms req=2570 rep=2557 timeouts=12 errors=0 rc_sent=2312 rc_replaced=196
+[   2.070] state=SESSION_IDLE override=ON last_ctrl_seq=100 rx_rejected=0 msp_errors=12 roll=0.4 pitch=-0.1 vbat=15.54V
+[   2.070]   fc=alive armed=0 flags=0x00000000 age status=46ms attitude=981ms analog=3540ms reply=7ms req=2600 rep=2587 timeouts=12 errors=0 rc_sent=2340 rc_replaced=198
+[   2.593] state=SESSION_IDLE override=ON last_ctrl_seq=126 rx_rejected=0 msp_errors=12 roll=0.4 pitch=-0.1 vbat=15.54V
+[   2.593]   fc=alive armed=0 flags=0x00000000 age status=120ms attitude=1381ms analog=81ms reply=1ms req=2620 rep=2607 timeouts=12 errors=0 rc_sent=2358 rc_replaced=200
+[   3.118] state=SESSION_IDLE override=ON last_ctrl_seq=151 rx_rejected=0 msp_errors=12 roll=0.4 pitch=-0.1 vbat=15.54V
+[   3.118]   fc=alive armed=0 flags=0x00000000 age status=71ms attitude=1981ms analog=681ms reply=13ms req=2649 rep=2636 timeouts=12 errors=0 rc_sent=2385 rc_replaced=203
+[   3.302] neutral sticks
+[   3.621] state=SESSION_IDLE override=ON last_ctrl_seq=177 rx_rejected=0 msp_errors=12 roll=0.4 pitch=-0.1 vbat=15.54V
+[   3.621]   fc=alive armed=0 flags=0x00000000 age status=21ms attitude=2581ms analog=1281ms reply=3ms req=2679 rep=2666 timeouts=12 errors=0 rc_sent=2412 rc_replaced=206
+[   4.142] state=SESSION_IDLE override=ON last_ctrl_seq=204 rx_rejected=0 msp_errors=12 roll=0.4 pitch=-0.1 vbat=15.54V
+[   4.142]   fc=alive armed=0 flags=0x00000000 age status=96ms attitude=2981ms analog=1681ms reply=17ms req=2698 rep=2685 timeouts=12 errors=0 rc_sent=2430 rc_replaced=208
+[   4.662] state=SESSION_IDLE override=ON last_ctrl_seq=230 rx_rejected=0 msp_errors=12 roll=0.4 pitch=-0.1 vbat=15.54V
+[   4.662]   fc=alive armed=0 flags=0x00000000 age status=46ms attitude=3581ms analog=2281ms reply=7ms req=2728 rep=2715 timeouts=12 errors=0 rc_sent=2458 rc_replaced=210
+[   5.178] state=SESSION_IDLE override=ON last_ctrl_seq=255 rx_rejected=0 msp_errors=12 roll=0.4 pitch=-0.1 vbat=15.54V
+[   5.178]   fc=alive armed=0 flags=0x00000000 age status=121ms attitude=3981ms analog=2681ms reply=2ms req=2748 rep=2735 timeouts=12 errors=0 rc_sent=2477 rc_replaced=211
+[   5.664] state=SESSION_IDLE override=ON last_ctrl_seq=280 rx_rejected=0 msp_errors=12 roll=0.4 pitch=-0.1 vbat=15.54V
+[   5.664]   fc=alive armed=0 flags=0x00000000 age status=70ms attitude=4581ms analog=3281ms reply=12ms req=2777 rep=2764 timeouts=12 errors=0 rc_sent=2504 rc_replaced=214
+[   6.178] state=SESSION_IDLE override=ON last_ctrl_seq=305 rx_rejected=0 msp_errors=12 roll=0.4 pitch=-0.1 vbat=15.54V
+[   6.178]   fc=alive armed=0 flags=0x00000000 age status=146ms attitude=4981ms analog=3681ms reply=6ms req=2797 rep=2784 timeouts=12 errors=0 rc_sent=2523 rc_replaced=215
+[   6.678] state=SESSION_IDLE override=ON last_ctrl_seq=331 rx_rejected=0 msp_errors=12 roll=0.4 pitch=-0.1 vbat=15.54V
+[   6.678]   fc=alive armed=0 flags=0x00000000 age status=96ms attitude=5581ms analog=4281ms reply=17ms req=2826 rep=2813 timeouts=12 errors=0 rc_sent=2549 rc_replaced=219
+[   7.188] state=SESSION_IDLE override=ON last_ctrl_seq=357 rx_rejected=0 msp_errors=12 roll=0.4 pitch=-0.1 vbat=15.54V
+[   7.188]   fc=alive armed=0 flags=0x00000000 age status=171ms attitude=5981ms analog=4681ms reply=10ms req=2846 rep=2833 timeouts=12 errors=0 rc_sent=2568 rc_replaced=220
+[   7.376] sent ARM_CONTROL_REQUEST mask 8
+[   7.392] ARM_CONTROL_ACK 0 OK
+[   7.698] state=STREAMING override=ON last_ctrl_seq=381 rx_rejected=0 msp_errors=12 roll=0.4 pitch=-0.1 vbat=15.54V
+[   7.698]   fc=alive armed=0 flags=0x00000000 age status=110ms attitude=6581ms analog=5281ms reply=10ms req=2876 rep=2863 timeouts=12 errors=0 rc_sent=2596 rc_replaced=222
+[   8.183] state=STREAMING override=ON last_ctrl_seq=407 rx_rejected=0 msp_errors=12 roll=0.4 pitch=-0.1 vbat=15.54V
+[   8.183]   fc=alive armed=0 flags=0x00000000 age status=175ms attitude=6981ms analog=5681ms reply=15ms req=2896 rep=2883 timeouts=12 errors=0 rc_sent=2615 rc_replaced=223
+[   8.703] state=STREAMING override=ON last_ctrl_seq=433 rx_rejected=0 msp_errors=12 roll=0.4 pitch=-0.1 vbat=15.54V
+[   8.703]   fc=alive armed=0 flags=0x00000000 age status=126ms attitude=7581ms analog=6281ms reply=6ms req=2926 rep=2913 timeouts=12 errors=0 rc_sent=2642 rc_replaced=226
+[   9.218] state=STREAMING override=ON last_ctrl_seq=456 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[   9.218]   fc=alive armed=0 flags=0x00000000 age status=199ms attitude=162ms analog=6681ms reply=21ms req=2945 rep=2932 timeouts=12 errors=0 rc_sent=2659 rc_replaced=229
+[   9.718] state=STREAMING override=ON last_ctrl_seq=483 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[   9.718]   fc=alive armed=0 flags=0x00000000 age status=150ms attitude=762ms analog=7281ms reply=10ms req=2975 rep=2962 timeouts=12 errors=0 rc_sent=2687 rc_replaced=231
+[  10.226] state=STREAMING override=ON last_ctrl_seq=507 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  10.226]   fc=alive armed=0 flags=0x00000000 age status=100ms attitude=1362ms analog=61ms reply=1ms req=3005 rep=2992 timeouts=12 errors=0 rc_sent=2714 rc_replaced=234
+[  10.738] state=STREAMING override=ON last_ctrl_seq=533 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  10.738]   fc=alive armed=0 flags=0x00000000 age status=175ms attitude=1762ms analog=461ms reply=15ms req=3024 rep=3011 timeouts=12 errors=0 rc_sent=2732 rc_replaced=236
+[  10.852] playing the sim-to-real sequence (26 steps), sends logged to results/run3_sends_2026-12-02_152045.csv
+[  11.225] state=STREAMING override=ON last_ctrl_seq=559 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  11.225]   fc=alive armed=0 flags=0x00000000 age status=126ms attitude=2362ms analog=1061ms reply=6ms req=3054 rep=3041 timeouts=12 errors=0 rc_sent=2760 rc_replaced=238
+[  11.749] state=STREAMING override=ON last_ctrl_seq=585 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  11.749]   fc=alive armed=0 flags=0x00000000 age status=199ms attitude=2762ms analog=1461ms reply=20ms req=3073 rep=3060 timeouts=12 errors=0 rc_sent=2777 rc_replaced=241
+[  12.266] state=STREAMING override=ON last_ctrl_seq=610 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  12.266]   fc=alive armed=0 flags=0x00000000 age status=150ms attitude=3362ms analog=2061ms reply=10ms req=3103 rep=3090 timeouts=12 errors=0 rc_sent=2805 rc_replaced=243
+[  12.778] state=STREAMING override=ON last_ctrl_seq=635 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  12.778]   fc=alive armed=0 flags=0x00000000 age status=226ms attitude=3762ms analog=2461ms reply=14ms req=3123 rep=3110 timeouts=12 errors=0 rc_sent=2824 rc_replaced=244
+[  13.278] state=STREAMING override=ON last_ctrl_seq=661 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  13.278]   fc=alive armed=0 flags=0x00000000 age status=165ms attitude=4362ms analog=3061ms reply=5ms req=3153 rep=3140 timeouts=12 errors=0 rc_sent=2852 rc_replaced=246
+[  13.786] state=STREAMING override=ON last_ctrl_seq=686 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  13.786]   fc=alive armed=0 flags=0x00000000 age status=240ms attitude=161ms analog=3461ms reply=20ms req=3172 rep=3159 timeouts=12 errors=0 rc_sent=2868 rc_replaced=250
+[  14.313] state=STREAMING override=ON last_ctrl_seq=713 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  14.313]   fc=alive armed=0 flags=0x00000000 age status=192ms attitude=761ms analog=4061ms reply=11ms req=3202 rep=3189 timeouts=12 errors=0 rc_sent=2896 rc_replaced=252
+[  14.833] state=STREAMING override=ON last_ctrl_seq=737 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  14.833]   fc=alive armed=0 flags=0x00000000 age status=141ms attitude=1361ms analog=4661ms reply=1ms req=3232 rep=3219 timeouts=12 errors=0 rc_sent=2924 rc_replaced=254
+[  15.338] state=STREAMING override=ON last_ctrl_seq=762 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  15.338]   fc=alive armed=0 flags=0x00000000 age status=216ms attitude=1761ms analog=5061ms reply=16ms req=3251 rep=3238 timeouts=12 errors=0 rc_sent=2942 rc_replaced=256
+[  15.838] state=STREAMING override=ON last_ctrl_seq=787 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  15.838]   fc=alive armed=0 flags=0x00000000 age status=166ms attitude=2361ms analog=5661ms reply=6ms req=3281 rep=3268 timeouts=12 errors=0 rc_sent=2970 rc_replaced=258
+[  16.346] state=STREAMING override=ON last_ctrl_seq=815 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  16.346]   fc=alive armed=0 flags=0x00000000 age status=242ms attitude=2761ms analog=6061ms reply=0ms req=3301 rep=3288 timeouts=12 errors=0 rc_sent=2989 rc_replaced=260
+[  16.858] state=STREAMING override=ON last_ctrl_seq=837 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  16.858]   fc=alive armed=0 flags=0x00000000 age status=316ms attitude=3161ms analog=6461ms reply=15ms req=3320 rep=3307 timeouts=12 errors=0 rc_sent=3006 rc_replaced=262
+[  17.349] state=STREAMING override=ON last_ctrl_seq=865 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  17.349]   fc=alive armed=0 flags=0x00000000 age status=267ms attitude=3761ms analog=7061ms reply=5ms req=3350 rep=3337 timeouts=12 errors=0 rc_sent=3035 rc_replaced=263
+[  17.868] state=STREAMING override=ON last_ctrl_seq=891 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  17.868]   fc=alive armed=0 flags=0x00000000 age status=207ms attitude=4361ms analog=7661ms reply=6ms req=3380 rep=3367 timeouts=12 errors=0 rc_sent=3063 rc_replaced=265
+[  18.378] state=STREAMING override=ON last_ctrl_seq=914 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  18.378]   fc=alive armed=0 flags=0x00000000 age status=271ms attitude=4761ms analog=8061ms reply=9ms req=3400 rep=3387 timeouts=12 errors=0 rc_sent=3082 rc_replaced=266
+[  18.865] state=STREAMING override=ON last_ctrl_seq=941 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  18.866]   fc=alive armed=0 flags=0x00000000 age status=220ms attitude=5361ms analog=182ms reply=20ms req=3429 rep=3416 timeouts=12 errors=0 rc_sent=3107 rc_replaced=271
+[  19.396] state=STREAMING override=ON last_ctrl_seq=967 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  19.396]   fc=alive armed=0 flags=0x00000000 age status=295ms attitude=5761ms analog=582ms reply=14ms req=3449 rep=3436 timeouts=12 errors=0 rc_sent=3126 rc_replaced=272
+[  19.883] state=STREAMING override=ON last_ctrl_seq=990 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  19.883]   fc=alive armed=0 flags=0x00000000 age status=246ms attitude=6361ms analog=1182ms reply=5ms req=3479 rep=3466 timeouts=12 errors=0 rc_sent=3154 rc_replaced=274
+[  20.395] state=STREAMING override=ON last_ctrl_seq=1017 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  20.395]   fc=alive armed=0 flags=0x00000000 age status=322ms attitude=6761ms analog=1582ms reply=19ms req=3498 rep=3485 timeouts=12 errors=0 rc_sent=3171 rc_replaced=277
+[  20.912] state=STREAMING override=ON last_ctrl_seq=1043 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  20.912]   fc=alive armed=0 flags=0x00000000 age status=271ms attitude=7361ms analog=2182ms reply=10ms req=3528 rep=3515 timeouts=12 errors=0 rc_sent=3200 rc_replaced=278
+[  21.418] state=STREAMING override=ON last_ctrl_seq=1067 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  21.418]   fc=alive armed=0 flags=0x00000000 age status=10ms attitude=7761ms analog=2582ms reply=10ms req=3548 rep=3535 timeouts=12 errors=0 rc_sent=3218 rc_replaced=280
+[  21.918] state=STREAMING override=ON last_ctrl_seq=1093 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  21.918]   fc=alive armed=0 flags=0x00000000 age status=286ms attitude=8361ms analog=3182ms reply=4ms req=3578 rep=3565 timeouts=12 errors=0 rc_sent=3247 rc_replaced=281
+[  22.420] state=STREAMING override=ON last_ctrl_seq=1117 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  22.420]   fc=alive armed=0 flags=0x00000000 age status=236ms attitude=8961ms analog=3782ms reply=15ms req=3607 rep=3594 timeouts=12 errors=0 rc_sent=3274 rc_replaced=284
+[  22.938] state=STREAMING override=ON last_ctrl_seq=1143 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  22.938]   fc=alive armed=0 flags=0x00000000 age status=311ms attitude=9361ms analog=4182ms reply=9ms req=3627 rep=3614 timeouts=12 errors=0 rc_sent=3292 rc_replaced=286
+[  23.421] state=STREAMING override=ON last_ctrl_seq=1167 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  23.421]   fc=alive armed=0 flags=0x00000000 age status=262ms attitude=9961ms analog=4782ms reply=20ms req=3656 rep=3643 timeouts=12 errors=0 rc_sent=3320 rc_replaced=288
+[  23.945] state=STREAMING override=ON last_ctrl_seq=1195 rx_rejected=0 msp_errors=12 roll=0.0 pitch=0.0 vbat=15.54V
+[  23.945]   fc=alive armed=0 flags=0x00000000 age status=12ms attitude=? analog=5182ms reply=12ms req=3676 rep=3663 timeouts=12 errors=0 rc_sent=3337 rc_replaced=291
+[  24.458] state=STREAMING override=ON last_ctrl_seq=1219 rx_rejected=0 msp_errors=12 roll=0.0 pitch=0.0 vbat=15.54V
+[  24.458]   fc=alive armed=0 flags=0x00000000 age status=287ms attitude=? analog=5782ms reply=5ms req=3706 rep=3693 timeouts=12 errors=0 rc_sent=3366 rc_replaced=292
+[  24.957] state=STREAMING override=ON last_ctrl_seq=1245 rx_rejected=0 msp_errors=12 roll=0.0 pitch=0.0 vbat=15.54V
+[  24.957]   fc=alive armed=0 flags=0x00000000 age status=36ms attitude=? analog=6182ms reply=19ms req=3725 rep=3712 timeouts=12 errors=0 rc_sent=3383 rc_replaced=295
+[  25.467] state=STREAMING override=ON last_ctrl_seq=1271 rx_rejected=0 msp_errors=12 roll=0.0 pitch=0.0 vbat=15.54V
+[  25.467]   fc=alive armed=0 flags=0x00000000 age status=312ms attitude=? analog=6782ms reply=10ms req=3755 rep=3742 timeouts=12 errors=0 rc_sent=3411 rc_replaced=297
+[  25.978] state=STREAMING override=ON last_ctrl_seq=1295 rx_rejected=0 msp_errors=12 roll=0.0 pitch=0.0 vbat=15.54V
+[  25.978]   fc=alive armed=0 flags=0x00000000 age status=63ms attitude=? analog=7182ms reply=14ms req=3775 rep=3762 timeouts=12 errors=0 rc_sent=3430 rc_replaced=298
+[  26.478] state=STREAMING override=ON last_ctrl_seq=1321 rx_rejected=0 msp_errors=12 roll=0.0 pitch=0.0 vbat=15.54V
+[  26.478]   fc=alive armed=0 flags=0x00000000 age status=4ms attitude=? analog=7782ms reply=4ms req=3805 rep=3792 timeouts=12 errors=0 rc_sent=3458 rc_replaced=300
+[  26.985] state=STREAMING override=ON last_ctrl_seq=1347 rx_rejected=0 msp_errors=12 roll=0.0 pitch=0.0 vbat=15.54V
+[  26.986]   fc=alive armed=0 flags=0x00000000 age status=79ms attitude=? analog=8182ms reply=1ms req=3825 rep=3812 timeouts=12 errors=0 rc_sent=3476 rc_replaced=302
+[  27.506] state=STREAMING override=ON last_ctrl_seq=1373 rx_rejected=0 msp_errors=12 roll=0.0 pitch=0.0 vbat=15.54V
+[  27.506]   fc=alive armed=0 flags=0x00000080 age status=30ms attitude=? analog=8782ms reply=12ms req=3854 rep=3841 timeouts=12 errors=0 rc_sent=3503 rc_replaced=305
+[  28.018] state=STREAMING override=ON last_ctrl_seq=1397 rx_rejected=0 msp_errors=12 roll=0.0 pitch=0.0 vbat=15.54V
+[  28.018]   fc=alive armed=0 flags=0x00000080 age status=104ms attitude=? analog=9182ms reply=5ms req=3874 rep=3861 timeouts=12 errors=0 rc_sent=3522 rc_replaced=306
+[  28.513] state=STREAMING override=ON last_ctrl_seq=1423 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  28.513]   fc=alive armed=0 flags=0x00000080 age status=55ms attitude=341ms analog=9782ms reply=16ms req=3903 rep=3890 timeouts=12 errors=0 rc_sent=3548 rc_replaced=310
+[  29.018] state=STREAMING override=ON last_ctrl_seq=1447 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=0.00V
+[  29.018]   fc=alive armed=0 flags=0x00000080 age status=129ms attitude=741ms analog=? reply=9ms req=3923 rep=3910 timeouts=12 errors=0 rc_sent=3566 rc_replaced=312
+[  29.518] state=STREAMING override=ON last_ctrl_seq=1473 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  29.518]   fc=alive armed=0 flags=0x00000080 age status=80ms attitude=1341ms analog=41ms reply=1ms req=3953 rep=3940 timeouts=12 errors=0 rc_sent=3593 rc_replaced=315
+[  30.021] state=STREAMING override=ON last_ctrl_seq=1497 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  30.021]   fc=alive armed=0 flags=0x00000080 age status=30ms attitude=1941ms analog=641ms reply=12ms req=3982 rep=3969 timeouts=12 errors=0 rc_sent=3620 rc_replaced=318
+[  30.538] state=STREAMING override=ON last_ctrl_seq=1523 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  30.538]   fc=alive armed=0 flags=0x00000080 age status=104ms attitude=2341ms analog=1041ms reply=6ms req=4002 rep=3989 timeouts=12 errors=0 rc_sent=3639 rc_replaced=319
+[  31.029] state=STREAMING override=ON last_ctrl_seq=1548 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  31.029]   fc=alive armed=0 flags=0x00000080 age status=55ms attitude=2941ms analog=1641ms reply=17ms req=4031 rep=4018 timeouts=12 errors=0 rc_sent=3665 rc_replaced=323
+[  31.556] state=STREAMING override=ON last_ctrl_seq=1575 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  31.556]   fc=alive armed=0 flags=0x00000080 age status=130ms attitude=3341ms analog=2041ms reply=10ms req=4051 rep=4038 timeouts=12 errors=0 rc_sent=3684 rc_replaced=324
+[  32.058] state=STREAMING override=ON last_ctrl_seq=1598 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  32.058]   fc=alive armed=0 flags=0x00000080 age status=80ms attitude=41ms analog=2641ms reply=1ms req=4081 rep=4068 timeouts=12 errors=0 rc_sent=3711 rc_replaced=327
+[  32.558] state=STREAMING override=ON last_ctrl_seq=1625 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  32.558]   fc=alive armed=0 flags=0x00000080 age status=155ms attitude=441ms analog=3041ms reply=15ms req=4100 rep=4087 timeouts=12 errors=0 rc_sent=3729 rc_replaced=329
+[  32.858] sequence done, sticks neutral; sends in results/run3_sends_2026-12-02_152045.csv
+[  33.065] state=STREAMING override=ON last_ctrl_seq=1651 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  33.065]   fc=alive armed=0 flags=0x00000080 age status=104ms attitude=1041ms analog=3641ms reply=5ms req=4130 rep=4117 timeouts=12 errors=0 rc_sent=3757 rc_replaced=331
+[  33.578] state=STREAMING override=ON last_ctrl_seq=1675 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  33.578]   fc=alive armed=0 flags=0x00000080 age status=179ms attitude=1441ms analog=4041ms reply=18ms req=4149 rep=4136 timeouts=12 errors=0 rc_sent=3774 rc_replaced=334
+[  34.078] state=STREAMING override=ON last_ctrl_seq=1701 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  34.078]   fc=alive armed=0 flags=0x00000080 age status=129ms attitude=2041ms analog=4641ms reply=9ms req=4179 rep=4166 timeouts=12 errors=0 rc_sent=3802 rc_replaced=336
+[  34.587] state=STREAMING override=ON last_ctrl_seq=1727 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  34.587]   fc=alive armed=0 flags=0x00000080 age status=204ms attitude=2441ms analog=5041ms reply=4ms req=4199 rep=4186 timeouts=12 errors=0 rc_sent=3821 rc_replaced=337
+[  35.106] state=STREAMING override=ON last_ctrl_seq=1753 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  35.106]   fc=alive armed=0 flags=0x00000080 age status=155ms attitude=3041ms analog=440ms reply=15ms req=4228 rep=4215 timeouts=12 errors=0 rc_sent=3846 rc_replaced=342
+[  35.618] state=STREAMING override=ON last_ctrl_seq=1777 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  35.618]   fc=alive armed=0 flags=0x00000080 age status=230ms attitude=3441ms analog=840ms reply=9ms req=4248 rep=4235 timeouts=12 errors=0 rc_sent=3865 rc_replaced=343
+[  36.118] state=STREAMING override=ON last_ctrl_seq=1803 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  36.118]   fc=alive armed=0 flags=0x00000080 age status=170ms attitude=4041ms analog=1440ms reply=9ms req=4278 rep=4265 timeouts=12 errors=0 rc_sent=3893 rc_replaced=345
+[  36.619] state=STREAMING override=ON last_ctrl_seq=1827 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  36.619]   fc=alive armed=0 flags=0x00000080 age status=109ms attitude=4641ms analog=2040ms reply=10ms req=4308 rep=4295 timeouts=12 errors=0 rc_sent=3921 rc_replaced=347
+[  37.155] state=STREAMING override=ON last_ctrl_seq=1855 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  37.155]   fc=alive armed=0 flags=0x00000080 age status=183ms attitude=5041ms analog=2440ms reply=2ms req=4328 rep=4315 timeouts=12 errors=0 rc_sent=3940 rc_replaced=348
+[  37.668] state=STREAMING override=ON last_ctrl_seq=1881 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  37.668]   fc=alive armed=0 flags=0x00000080 age status=133ms attitude=5641ms analog=3040ms reply=13ms req=4357 rep=4344 timeouts=12 errors=0 rc_sent=3967 rc_replaced=351
+[  38.178] state=STREAMING override=ON last_ctrl_seq=1905 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  38.178]   fc=alive armed=0 flags=0x00000080 age status=208ms attitude=6041ms analog=3440ms reply=7ms req=4377 rep=4364 timeouts=12 errors=0 rc_sent=3986 rc_replaced=352
+[  38.678] state=STREAMING override=ON last_ctrl_seq=1930 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  38.678]   fc=alive armed=0 flags=0x00000080 age status=158ms attitude=261ms analog=4040ms reply=18ms req=4406 rep=4393 timeouts=12 errors=0 rc_sent=4011 rc_replaced=357
+[  39.193] state=STREAMING override=ON last_ctrl_seq=1957 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  39.193]   fc=alive armed=0 flags=0x00000080 age status=233ms attitude=661ms analog=4440ms reply=12ms req=4426 rep=4413 timeouts=12 errors=0 rc_sent=4030 rc_replaced=358
+[  39.707] state=STREAMING override=ON last_ctrl_seq=1983 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  39.707]   fc=alive armed=0 flags=0x00000080 age status=183ms attitude=1261ms analog=5040ms reply=3ms req=4456 rep=4443 timeouts=12 errors=0 rc_sent=4058 rc_replaced=360
+[  40.221] state=STREAMING override=ON last_ctrl_seq=2006 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  40.221]   fc=alive armed=0 flags=0x00000080 age status=134ms attitude=1861ms analog=420ms reply=14ms req=4485 rep=4472 timeouts=12 errors=0 rc_sent=4084 rc_replaced=364
+[  40.747] state=STREAMING override=ON last_ctrl_seq=2035 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  40.747]   fc=alive armed=0 flags=0x00000080 age status=208ms attitude=2261ms analog=820ms reply=7ms req=4505 rep=4492 timeouts=12 errors=0 rc_sent=4103 rc_replaced=365
+[  41.258] state=STREAMING override=ON last_ctrl_seq=2059 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  41.258]   fc=alive armed=0 flags=0x00000080 age status=158ms attitude=2861ms analog=1420ms reply=18ms req=4534 rep=4521 timeouts=12 errors=0 rc_sent=4129 rc_replaced=369
+[  41.758] state=STREAMING override=ON last_ctrl_seq=2083 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  41.758]   fc=alive armed=0 flags=0x00000080 age status=234ms attitude=3261ms analog=1820ms reply=12ms req=4554 rep=4541 timeouts=12 errors=0 rc_sent=4148 rc_replaced=370
+[  42.267] state=STREAMING override=ON last_ctrl_seq=2111 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  42.267]   fc=alive armed=0 flags=0x00000080 age status=184ms attitude=3861ms analog=2420ms reply=3ms req=4584 rep=4571 timeouts=12 errors=0 rc_sent=4176 rc_replaced=372
+[  42.787] state=STREAMING override=ON last_ctrl_seq=2137 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  42.787]   fc=alive armed=0 flags=0x00000080 age status=259ms attitude=220ms analog=2820ms reply=17ms req=4603 rep=4590 timeouts=12 errors=0 rc_sent=4192 rc_replaced=376
+[  43.298] state=STREAMING override=ON last_ctrl_seq=2161 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  43.298]   fc=alive armed=0 flags=0x00000080 age status=208ms attitude=820ms analog=3420ms reply=6ms req=4633 rep=4620 timeouts=12 errors=0 rc_sent=4220 rc_replaced=378
+[  43.798] state=STREAMING override=ON last_ctrl_seq=2187 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  43.798]   fc=alive armed=0 flags=0x00000080 age status=271ms attitude=1220ms analog=3820ms reply=10ms req=4653 rep=4640 timeouts=12 errors=0 rc_sent=4239 rc_replaced=379
+[  44.309] state=STREAMING override=ON last_ctrl_seq=2213 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  44.309]   fc=alive armed=0 flags=0x00000080 age status=222ms attitude=1820ms analog=4420ms reply=1ms req=4683 rep=4670 timeouts=12 errors=0 rc_sent=4267 rc_replaced=381
+[  44.430] playing the sim-to-real sequence (26 steps), sends logged to results/run3_sends_2026-12-02_152119.csv
+[  44.825] state=STREAMING override=ON last_ctrl_seq=2237 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  44.825]   fc=alive armed=0 flags=0x00000080 age status=171ms attitude=2420ms analog=5020ms reply=11ms req=4712 rep=4699 timeouts=12 errors=0 rc_sent=4294 rc_replaced=384
+[  45.338] state=STREAMING override=ON last_ctrl_seq=2263 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  45.338]   fc=alive armed=0 flags=0x00000080 age status=246ms attitude=2820ms analog=5420ms reply=5ms req=4732 rep=4719 timeouts=12 errors=0 rc_sent=4313 rc_replaced=385
+[  45.831] state=STREAMING override=ON last_ctrl_seq=2289 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  45.831]   fc=alive armed=0 flags=0x00000080 age status=196ms attitude=3420ms analog=6020ms reply=16ms req=4761 rep=4748 timeouts=12 errors=0 rc_sent=4340 rc_replaced=388
+[  46.349] state=STREAMING override=ON last_ctrl_seq=2315 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  46.349]   fc=alive armed=0 flags=0x00000080 age status=271ms attitude=3820ms analog=6420ms reply=10ms req=4781 rep=4768 timeouts=12 errors=0 rc_sent=4359 rc_replaced=389
+[  46.873] state=STREAMING override=ON last_ctrl_seq=2341 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  46.873]   fc=alive armed=0 flags=0x00000080 age status=222ms attitude=4420ms analog=7020ms reply=1ms req=4811 rep=4798 timeouts=12 errors=0 rc_sent=4387 rc_replaced=391
+[  47.371] state=STREAMING override=ON last_ctrl_seq=2365 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  47.371]   fc=alive armed=0 flags=0x00000080 age status=296ms attitude=4820ms analog=7420ms reply=14ms req=4830 rep=4817 timeouts=12 errors=0 rc_sent=4405 rc_replaced=393
+[  47.878] state=STREAMING override=ON last_ctrl_seq=2391 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  47.878]   fc=alive armed=0 flags=0x00000080 age status=246ms attitude=5420ms analog=8020ms reply=5ms req=4860 rep=4847 timeouts=12 errors=0 rc_sent=4432 rc_replaced=396
+[  48.389] state=STREAMING override=ON last_ctrl_seq=2417 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  48.389]   fc=alive armed=0 flags=0x00000080 age status=322ms attitude=5820ms analog=8420ms reply=19ms req=4879 rep=4866 timeouts=12 errors=0 rc_sent=4449 rc_replaced=399
+[  48.906] state=STREAMING override=ON last_ctrl_seq=2443 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.53V
+[  48.907]   fc=alive armed=0 flags=0x00000080 age status=271ms attitude=6420ms analog=9020ms reply=9ms req=4909 rep=4896 timeouts=12 errors=0 rc_sent=4478 rc_replaced=400
+[  49.418] state=STREAMING override=ON last_ctrl_seq=2467 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  49.418]   fc=alive armed=0 flags=0x00000080 age status=20ms attitude=6820ms analog=9420ms reply=2ms req=4929 rep=4916 timeouts=12 errors=0 rc_sent=4495 rc_replaced=403
+[  49.918] state=STREAMING override=ON last_ctrl_seq=2493 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  49.918]   fc=alive armed=0 flags=0x00000080 age status=295ms attitude=7420ms analog=581ms reply=14ms req=4958 rep=4945 timeouts=12 errors=0 rc_sent=4523 rc_replaced=405
+[  50.419] state=STREAMING override=ON last_ctrl_seq=2517 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  50.419]   fc=alive armed=0 flags=0x00000080 age status=247ms attitude=8020ms analog=1181ms reply=5ms req=4988 rep=4975 timeouts=12 errors=0 rc_sent=4551 rc_replaced=407
+[  50.947] state=STREAMING override=ON last_ctrl_seq=2545 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  50.947]   fc=alive armed=0 flags=0x00000080 age status=322ms attitude=8420ms analog=1581ms reply=19ms req=5007 rep=4994 timeouts=12 errors=0 rc_sent=4568 rc_replaced=410
+[  51.458] state=STREAMING override=ON last_ctrl_seq=2569 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  51.458]   fc=alive armed=0 flags=0x00000080 age status=271ms attitude=9020ms analog=2181ms reply=10ms req=5037 rep=5024 timeouts=12 errors=0 rc_sent=4597 rc_replaced=411
+[  51.958] state=STREAMING override=ON last_ctrl_seq=2595 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  51.958]   fc=alive armed=0 flags=0x00000080 age status=22ms attitude=9420ms analog=2581ms reply=4ms req=5057 rep=5044 timeouts=12 errors=0 rc_sent=4615 rc_replaced=413
+[  52.473] state=STREAMING override=ON last_ctrl_seq=2621 rx_rejected=0 msp_errors=12 roll=0.0 pitch=0.0 vbat=15.54V
+[  52.473]   fc=alive armed=0 flags=0x00000080 age status=298ms attitude=? analog=3181ms reply=16ms req=5086 rep=5073 timeouts=12 errors=0 rc_sent=4643 rc_replaced=415
+[  52.986] state=STREAMING override=ON last_ctrl_seq=2647 rx_rejected=0 msp_errors=12 roll=0.0 pitch=0.0 vbat=15.54V
+[  52.986]   fc=alive armed=0 flags=0x00000080 age status=47ms attitude=? analog=3581ms reply=9ms req=5106 rep=5093 timeouts=12 errors=0 rc_sent=4660 rc_replaced=418
+[  53.498] state=STREAMING override=ON last_ctrl_seq=2670 rx_rejected=0 msp_errors=12 roll=0.0 pitch=0.0 vbat=15.54V
+[  53.498]   fc=alive armed=0 flags=0x00000080 age status=322ms attitude=? analog=4181ms reply=20ms req=5135 rep=5122 timeouts=12 errors=0 rc_sent=4687 rc_replaced=421
+[  53.998] state=STREAMING override=ON last_ctrl_seq=2695 rx_rejected=0 msp_errors=12 roll=0.0 pitch=0.0 vbat=15.54V
+[  53.998]   fc=alive armed=0 flags=0x00000080 age status=71ms attitude=? analog=4581ms reply=13ms req=5155 rep=5142 timeouts=12 errors=0 rc_sent=4706 rc_replaced=422
+[  54.509] state=STREAMING override=ON last_ctrl_seq=2723 rx_rejected=0 msp_errors=12 roll=0.0 pitch=0.0 vbat=15.54V
+[  54.509]   fc=alive armed=0 flags=0x00000080 age status=22ms attitude=? analog=5181ms reply=4ms req=5185 rep=5172 timeouts=12 errors=0 rc_sent=4734 rc_replaced=424
+[  55.019] state=STREAMING override=ON last_ctrl_seq=2747 rx_rejected=0 msp_errors=12 roll=0.0 pitch=0.0 vbat=15.54V
+[  55.019]   fc=alive armed=0 flags=0x00000080 age status=296ms attitude=? analog=5781ms reply=15ms req=5214 rep=5201 timeouts=12 errors=0 rc_sent=4762 rc_replaced=426
+[  55.525] state=STREAMING override=ON last_ctrl_seq=2773 rx_rejected=0 msp_errors=12 roll=0.0 pitch=0.0 vbat=15.54V
+[  55.525]   fc=alive armed=0 flags=0x00000080 age status=46ms attitude=? analog=6181ms reply=8ms req=5234 rep=5221 timeouts=12 errors=0 rc_sent=4780 rc_replaced=428
+[  56.038] state=STREAMING override=ON last_ctrl_seq=2799 rx_rejected=0 msp_errors=12 roll=0.0 pitch=0.0 vbat=15.54V
+[  56.038]   fc=alive armed=0 flags=0x00000080 age status=320ms attitude=? analog=6781ms reply=18ms req=5263 rep=5250 timeouts=12 errors=0 rc_sent=4806 rc_replaced=432
+[  56.557] state=STREAMING override=ON last_ctrl_seq=2825 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.54V
+[  56.557]   fc=alive armed=0 flags=0x00000080 age status=70ms attitude=256ms analog=7181ms reply=13ms req=5284 rep=5271 timeouts=12 errors=0 rc_sent=4825 rc_replaced=433
+[  57.069] state=STREAMING override=ON last_ctrl_seq=2851 rx_rejected=0 msp_errors=12 roll=0.3 pitch=-0.1 vbat=15.52V
+[  57.069]   fc=alive armed=0 flags=0x00000080 age status=20ms attitude=856ms analog=7781ms reply=2ms req=5314 rep=5301 timeouts=12 errors=0 rc_sent=4852 rc_replaced=436
+[  57.333] killed: sockets closed without BYE
