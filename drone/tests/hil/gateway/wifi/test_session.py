@@ -36,7 +36,6 @@ from bench import (
     crash_markers,
     msp,
     open_esp,
-    pulse_reset,
     setpoint_to_rc,
     skip_or_fail,
 )
@@ -492,7 +491,7 @@ def test_esp_reset_mid_session_needs_a_new_hello_and_arm(fake_fc, armed):
     armed.stream(0.5, mode=1, roll=500)
     fake_fc.clear()  # from here: only what the ESP sends after the pulse
     t_reset = time.monotonic()
-    pulse_reset(fake_fc.port)
+    fake_fc.pulse_reset()
     # The old ground keeps going through the reboot, as a ground that missed it
     end = t_reset + 1.0
     while time.monotonic() < end:
@@ -500,12 +499,13 @@ def test_esp_reset_mid_session_needs_a_new_hello_and_arm(fake_fc, armed):
         time.sleep(TICK_S)
 
     fresh = Ground(psk())  # waits for the reboot and the SoftAP re-join
-    assert (
-        fresh.tcp is not None
-    ), f"no HELLO_ACK within {OPEN_DEADLINE_S} s of the reset"
-    back = time.monotonic() - t_reset
-    print(f"ESP reset -> new HELLO_ACK in {back:.1f} s")
     try:
+        fake_fc.check()  # a dead fake FC, not the gateway, explains a missing ACK (#282)
+        assert (
+            fresh.tcp is not None
+        ), f"no HELLO_ACK within {OPEN_DEADLINE_S} s of the reset"
+        back = time.monotonic() - t_reset
+        print(f"ESP reset -> new HELLO_ACK in {back:.1f} s")
         # The reboot really happened: the boot release went to the FC, no
         # crash on the UART, and the old session was not merely replaced
         raw, frames, _ = fake_fc.snapshot()
