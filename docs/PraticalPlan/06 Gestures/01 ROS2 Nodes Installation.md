@@ -3,7 +3,7 @@ title: ROS 2 Nodes Installation (Docker, run and test each node)
 type: guide
 status: draft
 date: 2026-10-16
-updated: 2026-11-27
+updated: 2026-12-09
 project: SEA autonomous drone
 tags:
   - gestures
@@ -111,6 +111,7 @@ From `drone/ground/`:
 | `make sim` / `make sim-down` | the chain against PX4 SITL + Gazebo instead of the pretend `fake_flight_state`: fly the simulated drone with the webcam ([[PX4 SITL Setup]] §7.3) |
 | `make sim-smoke` | the headless simulation test with scripted gestures ([[PX4 SITL Setup]] §7.4) |
 | `make sim-hold` | the SITL position-hold test, REQ-NAV-001, 3 runs ([[PX4 SITL Setup]] §7.5) |
+| `make sim-record` | `make sim` flown live from the webcam, recorded and judged: each move, the speed limits, hand loss → hover, no arming ([[PX4 SITL Setup]] §7.6) |
 | `make real` | the real mode, the drone: checks `env/real.env`, the PSK file and that the ESP answers, then starts the chain and `flight_interface` unconfigured and prints the operator steps ([[05 Flight Interface Node]] §7). Never configures, activates or ARMs |
 | `make real-dry` | the same without the drone (`flight_interface` on the loopback backend): to rehearse the operator steps |
 | `make real-down` | asks first (it cuts the drone's link), then stops the real mode |
@@ -275,7 +276,7 @@ From `drone/ground/`:
 | `make pkg-test` / `make e2e-test` | ROS 2 Jazzy | `colcon test` only / `drone/tests/ros` only |
 | `make test-sitl` | `git`, `gcc`, network on the first run | Betaflight SITL and `drone/tests/sitl`. The first run clones and builds Betaflight into `build/betaflight` (a few minutes); `BF_DIR=<checkout>` uses another one |
 | `make smoke` | Docker | the smoke test (§7.3) |
-| `make sim-smoke` / `make sim-hold` | Docker, several GB for the PX4 image | the chain / the position hold against PX4 SITL, not in CI ([[PX4 SITL Setup]] §7.4, §7.5) |
+| `make sim-smoke` / `make sim-hold` / `make sim-record` | Docker, several GB for the PX4 image; `sim-record` also the webcam | the chain / the position hold / a live webcam run against PX4 SITL, not in CI ([[PX4 SITL Setup]] §7.4–§7.6) |
 
 The test targets run every suite even if one fails and end with one summary row per suite (per package for `colcon`): `PASS`, `FAIL`, `SKIP` (a tool is missing, e.g. no Jazzy; it does not fail the run) or `TIMEOUT` (each suite is stopped after 20 min, `SUITE_TIMEOUT`). Full output in `logs/test/<suite>.log`. The suites are in `tools/run_tests.sh`. The C++ suite runs `ctest` only: its 80 % coverage gate runs in CI.
 

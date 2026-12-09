@@ -214,7 +214,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pytest pytest-cov
-      - run: python3 -m pytest test -q --cov=sim_smoke.smoke_checks --cov=sim_smoke.hold_checks --cov=sim_smoke.sequence_checks --cov-fail-under=90
+      - run: python3 -m pytest test -q --cov=sim_smoke.smoke_checks --cov=sim_smoke.hold_checks --cov=sim_smoke.sequence_checks --cov=sim_smoke.record_checks --cov-fail-under=90
 
   # The HIL tests that need no bench, on every PR: the Wi-Fi window script
   # against a fake nmcli, and the smoke test's parsers. The hardware tests

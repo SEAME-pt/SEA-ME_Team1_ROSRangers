@@ -588,6 +588,10 @@ class VelocityTests(Base):
         self.assertAlmostEqual(self.vel()[1], CEILING_LINEAR_MPS)
         self.run_for(1.0, "YAW_RIGHT")
         self.assertAlmostEqual(self.vel()[3], -math.radians(CEILING_YAW_DPS))
+        self.run_for(1.0, "CLIMB_UP")
+        self.assertAlmostEqual(self.vel()[2], CEILING_LINEAR_MPS)
+        self.run_for(1.0, "DESCEND_ONLY")
+        self.assertAlmostEqual(self.vel()[2], -CEILING_LINEAR_MPS)
 
     def test_bad_parameters_give_zero_limits(self):
         m = MissionLogic(max_lateral_mps=float("nan"), max_vertical_mps=-1.0)

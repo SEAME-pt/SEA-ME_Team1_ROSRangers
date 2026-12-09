@@ -303,6 +303,19 @@ class MissionNodeTests(MissionProbe):
         self.wait(lambda: abs(self.vel()[3] - YAW_20) < 1e-9, intent="YAW_LEFT")
         self.assertAlmostEqual(self.vel()[3], 0.349, places=3)
 
+    # REQ-CTL-001: the node's default vertical limit, 0.2 m/s, both ways
+    def test_climb_and_descend_stop_at_0_2_m_per_s(self):
+        self.flight["mask"] = 15
+        self.engage()
+        start = len(self.velocities)
+        self.wait(lambda: self.vel()[2] >= 0.2 - 1e-9, intent="CLIMB_UP")
+        self.feed(0.5, "CLIMB_UP")
+        self.wait(lambda: self.vel()[2] <= -0.2 + 1e-9, intent="DESCEND_ONLY")
+        self.feed(0.5, "DESCEND_ONLY")
+        vertical = [v[2] for _, v, _ in self.velocities[start:]]
+        self.assertAlmostEqual(max(vertical), 0.2)
+        self.assertAlmostEqual(min(vertical), -0.2)
+
     # REQ-SAF-018
     def test_mask_11_never_commands_z(self):
         self.engage()
@@ -490,12 +503,23 @@ class ParameterTests(RosTestCase):
     def test_speeds_above_the_ceiling_are_clamped_with_a_warning(self):
         logger = mock.Mock()
         with mock.patch.object(MissionNode, "get_logger", return_value=logger):
-            node = self.make(max_lateral_mps=2.0, max_yaw_rate_dps=90.0)
+            node = self.make(
+                max_lateral_mps=2.0, max_vertical_mps=1.5, max_yaw_rate_dps=90.0
+            )
         self.assertEqual(node._logic.max_lateral, 0.5)
+        self.assertEqual(node._logic.max_vertical, 0.5)
         self.assertAlmostEqual(node._logic.max_yaw, math.radians(45.0))
         warnings = " ".join(c.args[0] for c in logger.warning.call_args_list)
         self.assertIn("max_lateral_mps", warnings)
+        self.assertIn("max_vertical_mps", warnings)
         self.assertIn("max_yaw_rate_dps", warnings)
+
+    # REQ-CTL-001: with no parameter set, the node flies the requirement's limits
+    def test_default_speeds_are_req_ctl_001(self):
+        node = self.make()
+        self.assertAlmostEqual(node._logic.max_lateral, 0.3)
+        self.assertAlmostEqual(node._logic.max_vertical, 0.2)
+        self.assertAlmostEqual(node._logic.max_yaw, math.radians(20.0))
 
     def test_integers_are_accepted_for_decimal_parameters(self):
         node = self.make(intent_lost_sec=3, max_lateral_mps=0, publish_rate_hz=10)
