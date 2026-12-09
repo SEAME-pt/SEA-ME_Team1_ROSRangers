@@ -226,17 +226,17 @@ make sim-record RECORD_SEC=300   # longer; Ctrl+C stops it early, nothing is los
 make sim-record GUI=0            # without the Gazebo window
 ```
 
-The terminal shows the live table, as in `make sim`. `sim_record` sends nothing: once PX4 is healthy (§7.2) it records the chain while you fly, then judges the run. Fly as in §7.3: engage, then forward, backward, left, right, descend, and drop the hand while moving for 7 s or more at least once (a shorter loss is not judged for the hover). The checks are in `sim_smoke/record_checks.py` (unit-tested in `sim-smoke-python`):
+The terminal shows the live table, as in `make sim`. `sim_record` sends nothing: once PX4 is healthy (§7.2) it records the chain while you fly, then judges the run. Fly as in §7.3: engage, then forward, backward, left, right, descend, each held 3 s or more, and drop the hand while moving for 7 s or more at least once, in the air (with no loss that long the hover check fails). The checks are in `sim_smoke/record_checks.py` (unit-tested in `sim-smoke-python`):
 
 | Check | Pass when |
 |---|---|
-| Each move | forward, backward, left, right and descend were each shown with a hand and moved `mission_node`'s target the right way |
+| Each move | forward, backward, left, right and descend were each shown with a hand, moved `mission_node`'s target the right way, and moved the drone itself: over the longest time the gesture was shown, PX4's position moved ≥ 0.3 m along that axis, the other axes ≤ 0.25 m, the heading ≤ 10° (as `make sim-smoke`) |
 | REQ-CTL-001 | every target within 0.3 m/s lateral, 0.2 m/s vertical, 20 °/s yaw |
-| REQ-SAF-017 | each hand loss while moving gives a zero target within 0.25 s that stays zero until a move is commanded again; after a loss of 6.5 s or more, from 2.5 s after it for 4 s, the measured horizontal and vertical speed ≤ 0.1 m/s (no drift check) |
+| Hand loss | each "no hand" from `intent_node` while moving gives a zero target within 0.25 s that stays zero until a move is commanded again; after a loss of 6.5 s or more, from 2.5 s after it for 4 s, the measured horizontal and vertical speed ≤ 0.1 m/s (no drift check) and the height ≥ 0.5 m. `intent_node` says "no hand" about 0.3 s after the hand leaves the view, and keeps publishing: REQ-SAF-017 itself (a lost `/gesture/intent`) is `make sim-smoke`'s (§7.4) |
 | No arming | PX4 never goes from disarmed to armed during the recording (`sim_start.sh` armed it before) |
 | Rosbag | `ros2 bag record` still ran when the recording ended, and `bag/` holds `metadata.yaml` and a non-empty `.mcap` |
 
-When it stops it prints `summary.md`; the exit code is the result. To attach a run to an issue: paste `summary.md` and attach the zipped run folder (§7.7).
+When it stops it prints `summary.md`. The exit code is the result when the recording runs to its end; after Ctrl+C `make` exits 130 whatever the result, so read the summary. A run with no summary fails. To attach a run to an issue: paste `summary.md` and attach the zipped run folder (§7.7).
 
 ### 7.7 Output
 

@@ -17,6 +17,8 @@
 #   sim-hold   the SITL hold test, REQ-NAV-001 (the same + sim_hold), not a mode
 #   sim-sequence  sim-to-real run 1, #244 (px4, flight_interface_sim and
 #         sim_sequence only: no controller, no mission), not a mode
+#   sim-record  the live webcam run, #202 (sim's services + sim_record,
+#         which records and judges it), not a mode
 # `base` has no profile: compose refuses a build context from a service it
 # does not see. It only runs `true`.
 #

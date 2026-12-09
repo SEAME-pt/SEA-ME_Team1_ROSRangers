@@ -10,6 +10,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 import types
 
 import pytest
@@ -208,16 +209,22 @@ def test_record_parse_json_keeps_only_objects(scenarios):
     assert parse_json(None) == {}
 
 
-def test_record_stops_when_asked(scenarios):
+def test_record_stops_when_asked(scenarios, capsys):
     node = types.SimpleNamespace(status=lambda: "mission ENGAGED")
     stop = threading.Event()
     stop.set()
-    scenarios.record.record(node, duration=60.0, stop=stop)  # returns at once
+    started = time.monotonic()
+    scenarios.record.record(node, duration=60.0, stop=stop)
+    assert time.monotonic() - started < 1.0  # not the 60 s
+    assert "stopped after 0 s" in capsys.readouterr().out
 
 
-def test_record_stops_after_the_duration(scenarios):
+def test_record_says_when_the_duration_is_up(scenarios, capsys):
     node = types.SimpleNamespace(status=lambda: "mission IDLE")
     scenarios.record.record(node, duration=0.05, stop=threading.Event())
+    out = capsys.readouterr().out
+    assert "0 of 0 s: mission IDLE" in out
+    assert "0 s recorded" in out
 
 
 class _Proc:

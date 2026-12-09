@@ -598,8 +598,13 @@ sim-hold: no-flight-interface env-sim px4-image-present
 # summary.md is printed here once everything has stopped. Only a summary
 # written by this run: an older one is never shown. Ctrl+C stops the recording
 # early: compose stops sim_record (SIGTERM, forwarded by docker/entrypoint.sh),
-# which still closes the bag and writes summary.md.
+# which still closes the bag and writes summary.md. On Ctrl+C make itself
+# exits 130 (GNU make re-raises SIGINT) whatever the result: read the
+# summary. No summary from this run (the chain stopped before PX4 was ready,
+# say) fails, even when compose exited 0: nothing was judged.
+# The results follow GROUND_LOG_DIR as compose mounts it, as SEQ_LOG_DIR.
 # Everything is stopped afterwards, pass or fail.
+REC_LOG_DIR = $(if $(GROUND_LOG_DIR),$(GROUND_LOG_DIR),./logs)/sim-record
 sim-record: no-flight-interface env-sim px4-image-present
 	@# RECORD_SEC=0 or a non-number would record nothing
 	@[[ "$(RECORD_SEC)" =~ ^[1-9][0-9]*$$ ]] || { echo "make sim-record: RECORD_SEC must be 1 or more, got '$(RECORD_SEC)'"; exit 1; }
@@ -612,14 +617,15 @@ sim-record: no-flight-interface env-sim px4-image-present
 		--force-recreate --exit-code-from sim_record $(SIM_RECORD); \
 	code=$$?; \
 	$(STOP_COMPOSE) down; \
-	summary=$$(find logs/sim-record -name summary.md -newermt "@$$start" 2>/dev/null | sort | tail -n 1); \
+	summary=$$(find $(REC_LOG_DIR) -name summary.md -newermt "@$$start" 2>/dev/null | sort | tail -n 1); \
 	if [[ -n $$summary ]]; then \
 		echo; cat "$$summary"; \
 	else \
-		echo "make sim-record: no summary.md from this run (see logs/sim-record/latest.log)"; \
+		echo "make sim-record: no summary.md from this run, nothing judged (see $(REC_LOG_DIR)/latest.log)"; \
+		[[ $$code != 0 ]] || code=1; \
 	fi; \
-	echo "rosbag and summary: logs/sim-record/<start time>/, recorder log:" \
-		"logs/sim-record/latest.log, PX4: logs/px4-sitl/px4.log"; \
+	echo "rosbag and summary: $(REC_LOG_DIR)/<start time>/, recorder log:" \
+		"$(REC_LOG_DIR)/latest.log, PX4: logs/px4-sitl/px4.log"; \
 	exit $$code
 
 # logs/: everything but its .gitignore, which keeps the folder out of git.

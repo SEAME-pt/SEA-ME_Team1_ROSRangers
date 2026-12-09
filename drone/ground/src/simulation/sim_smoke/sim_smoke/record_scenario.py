@@ -56,6 +56,8 @@ class Recorder(Node):
         self.intents = []  # (receive time, intent, reason)
         self.targets = []  # (header.stamp, (vx, vy, vz, wz))
         self.velocities = []  # (receive time, (v_north, v_east, v_down))
+        self.positions = []  # (receive time, (north, east, down, heading))
+        self.mask = None  # /flight/state's mask, the latest one
         self.arming = []  # (receive time, arming_state)
         self.mission = {}
 
@@ -69,6 +71,7 @@ class Recorder(Node):
             TwistStamped, "/mission/velocity_target", self._on_target, 10
         )
         self.create_subscription(String, "/mission/state", self._on_mission, 10)
+        self.create_subscription(String, "/flight/state", self._on_flight, 10)
         self.create_subscription(
             VehicleLocalPosition,
             "/fmu/out/vehicle_local_position_v1",
@@ -100,21 +103,30 @@ class Recorder(Node):
         with self.lock:
             self.mission = parse_json(msg.data)
 
-    def _on_position(self, msg):
+    def _on_flight(self, msg):
+        mask = parse_json(msg.data).get("mask")
         with self.lock:
-            self.velocities.append((self.now(), (msg.vx, msg.vy, msg.vz)))
+            self.mask = mask
+
+    def _on_position(self, msg):
+        t = self.now()
+        with self.lock:
+            self.velocities.append((t, (msg.vx, msg.vy, msg.vz)))
+            self.positions.append((t, (msg.x, msg.y, msg.z, msg.heading)))
 
     def _on_status(self, msg):
         with self.lock:
             self.arming.append((self.now(), msg.arming_state))
 
     def snapshot(self):
-        """Copies of every list, taken under the lock."""
+        """Copies of every list and the mask, taken under the lock."""
         with self.lock:
             return (
                 list(self.intents),
                 list(self.targets),
                 list(self.velocities),
+                list(self.positions),
+                self.mask,
                 list(self.arming),
             )
 
@@ -216,16 +228,20 @@ def run(argv=None):
     )
     say(f"recording to {args.out} for {args.duration:.0f} s (Ctrl+C stops it early)")
     say("fly it: open hands to engage, then forward, backward, left, right,")
-    say("descend, and drop the hand while moving (hover) for 7 s or more")
+    say("descend, each held 3 s or more, and drop the hand while moving")
+    say("(hover) for 7 s or more, in the air")
     try:
         record(node, args.duration, stop)
     finally:
+        # The end and the samples before the bag stops: stopping it can take
+        # up to BAG_STOP_TIMEOUT_SEC, and on Ctrl+C the chain stops meanwhile.
+        end = node.now()
+        samples = node.snapshot()
         running_at_stop = bag.poll() is None
         stop_process(bag)
 
-    end = node.now()
-    intents, targets, velocities, arming = node.snapshot()
-    checks = rc.all_checks(intents, targets, velocities, arming, end)
+    intents, targets, velocities, positions, mask, arming = samples
+    checks = rc.all_checks(intents, targets, velocities, positions, mask, arming, end)
     checks.append(rc.bag_check(running_at_stop, bag_files(bag_dir)))
     text = sc.summary(checks, title=f"make sim-record {stamp} (#202)")
     with open(os.path.join(args.out, "summary.md"), "w") as f:
