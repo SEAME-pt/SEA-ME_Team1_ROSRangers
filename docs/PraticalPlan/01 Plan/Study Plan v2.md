@@ -2,7 +2,7 @@
 title: Study Plan v2 — Sprint 0 and Module 1
 type: plan
 date: 2026-10-15
-updated: 2026-11-30
+updated: 2026-12-09
 status: active
 version: 2.1
 project: SEA autonomous drone
@@ -149,7 +149,7 @@ tags: [plan]
 - **E:** gestures drive the flight interface **in simulation** (hover, move, descend). *Changed 2026-11-26: no land request; it was removed in GitHub #81 (2026-10-27), and `mission_node` never asks for a landing ([[04 Mission Node]] §5).*
 
 > [!info] Status 2026-11-24 (from the GitHub issues)
-> - **Open:** gestures drive `flight_interface` in PX4 SITL (#202); the Sprint 3 demo, position hold in SITL and the cage plus the first sim-to-real measurement (#203). The cage part is blocked until the MTF-02P is fitted (the drone has not arrived) and waits for #201. *Changed 2026-11-26: the Sprint 3 demo (#203) is gestures in PX4 SITL only; position hold in SITL is #199, the cage hold and its measurement are #240, sim-to-real is #244. Done 2026-11-27: hover, move and descend from the webcam through `px4_offboard_bridge`, all criteria passed (`dev` at `7b3877a`).*
+> - **Open:** gestures drive `flight_interface` in PX4 SITL (#202); the Sprint 3 demo, position hold in SITL and the cage plus the first sim-to-real measurement (#203). The cage part is blocked until the MTF-02P is fitted (the drone has not arrived) and waits for #201. *Changed 2026-11-26: see the entry below. Done 2026-11-27: hover, move and descend from the webcam through `px4_offboard_bridge`, all criteria passed (`dev` at `7b3877a`).*
 > - The gaps found by the 2026-11-24 docs review (a sensor REQ, Module 2 owners and REQs, Module 1 close-out issues, the second track label, the motor pole and 5V checks) go to **Sprint 4 planning** (Sprint 4 starts 2026-11-30, the last sprint before the Christmas break and the end of Module 1).
 > - **2026-11-26:** the Sprint 3 demo (#203) shows gestures flying PX4 SITL (hover, move, descend). Position hold in SITL stays in #199. The cage part moved to #240 and waits for the flight cage (#239): no props-on flights until it is set up. The sim-to-real report is #244, props off.
 
