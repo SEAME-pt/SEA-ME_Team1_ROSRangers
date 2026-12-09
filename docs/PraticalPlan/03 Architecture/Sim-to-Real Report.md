@@ -3,7 +3,7 @@ title: Sim-to-Real Report (Module 1)
 type: report
 status: accepted
 date: 2026-11-30
-updated: 2026-12-07
+updated: 2026-12-09
 project: SEA autonomous drone
 aliases:
   - Sim-to-Real
@@ -29,7 +29,7 @@ One fixed script for every run: `drone/tools/sim2real/sequence.py`.
 | Each of roll, pitch, yaw rate | +300, level, −300, level, +1000, level, −1000, level: each move held 1 s, each level 0.5 s |
 | End | level 2 s |
 
-22 s in all, at 50 Hz (the `SETPOINT` rate). Values are SETPOINT mode 1 stick units (−1000…1000, [[Protocol Spec v0]] §3). Throttle is not commanded: mask 11 ([[ADR-010 MSP Override|ADR-010]] stage 2) leaves it with the pilot for now, until the [[ADR-010 MSP Override|ADR-010]] throttle stage is decided (#236). The channel values the ESP sends for each step come from the same `setpoint_to_rc()` as the gateway's Python twin (ADR-007): +300 → 1650 µs, −1000 → 1000 µs.
+22 s in all, at 50 Hz (the `SETPOINT` rate). Values are SETPOINT mode 1 stick units (−1000…1000, [[Protocol Spec v0]] §3). Throttle is not commanded: mask 11 ([[ADR-010 MSP Override|ADR-010]] stage 2) leaves it with the pilot for now, until the [[ADR-010 MSP Override|ADR-010]] throttle stage (proposed mask 12, update 2026-12-09) passes #134 and #200. The channel values the ESP sends for each step come from the same `setpoint_to_rc()` as the gateway's Python twin (ADR-007): +300 → 1650 µs, −1000 → 1000 µs.
 
 ### 1.1 Stick units ↔ degrees on the drone
 
