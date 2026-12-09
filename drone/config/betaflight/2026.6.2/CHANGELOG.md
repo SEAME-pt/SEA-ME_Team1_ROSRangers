@@ -148,7 +148,7 @@ Link while streaming, same session (`link_logs/a252_2026-12-04.log`, `link_logs/
 
 | Setting | Before | After | Why |
 |---|---|---|---|
-| `alt_hold_deadband` | 20 (default) | **40** | With `ap_hover_throttle = 1300` the ALTHOLD rest band goes from 1240–1440 µs to 1180–1580 µs, so the stick centre (1500) holds the height instead of climbing at about 0.32 m/s. Approved by BrunoBMFT on #236 (2026-12-03); ADR-010 update 2026-12-09. To check in the first cage flight (#239) |
+| `alt_hold_deadband` | 20 (default) | **40** | With `ap_hover_throttle = 1300` the ALTHOLD rest band, in throttle-command units after the throttle curve (`thr_hover = 30`, `thr_expo = 80`), goes from 1240–1440 to 1180–1580: about 1345–1710 µs → 1245–1805 µs of stick. The stick centre (1500 µs → command ≈ 1297) holds the height with both values; the earlier "about 0.32 m/s" left the curve out. Outside the band the rate rises linearly to 3 m/s (`alt_hold_climb_rate = 30` is in dm/s, `alt_hold_multirotor.c` L77). Calculated from the 2026.6.2 source, not measured. Approved by BrunoBMFT on #236 (2026-12-03); ADR-010 update 2026-12-09. To check in the first cage flight (#239) |
 
 Set on the FC on 2026-12-09 at 14:21, props off, battery in: `fc_cli.py --write run "set alt_hold_deadband = 40" --save`, then `fc_cli.py dump`. The before-file `diff_all_2026-12-09_142152_before.txt` is identical to `diff_all_2026-12-04_115330.txt`, and the new `diff_all_2026-12-09_142221.txt` differs from it only by `set alt_hold_deadband = 40`. CLI read: `cli_read_2026-12-09_142216.txt`.
 

@@ -26,25 +26,27 @@ tags:
 | UART2 | Serial RX (ELRS, CRSF) | [[ESP_to_FC]] §2 |
 | UART3 | IRC Tramp VTX | [[ESP_to_FC]] §2 |
 | UART4 | MSP 115200 for the ESP (set 2026-10-13, `diff_all_2026-10-13_v3`, PR #9). The ESP is soldered to UART4 since 2026-10-19 | [[ADR-011 FC UART Allocation\|ADR-011]] |
-| UART1 | unassigned today; reserved for the MTF-02P (2026-11-24) | [[ADR-011 FC UART Allocation\|ADR-011]] |
+| UART1 | MTF-02P, MSP 115200 (`serial UART1 1 115200 57600 0 115200`, set 2026-11-25) | [[ADR-011 FC UART Allocation\|ADR-011]] |
 | UART6 | unassigned (only on the digital-VTX connector) | [[ADR-011 FC UART Allocation\|ADR-011]] |
 | Baro | DPS310, detected (`status` 2026-10-13/14) | [[2.5Drone]] |
 | Airmode | **On** (read 2026-11-06 over MSP, `MSP_FEATURE_CONFIG` mask `0x10440408`: RX_SERIAL, TELEMETRY, OSD, AIRMODE, ANTI_GRAVITY). `FEATURE_AIRMODE` is a Betaflight default and `diff_all_2026-10-30.txt` has no `feature -AIRMODE`; no AIRMODE switch is needed. Turning it off would be a config change (team approval, `diff all`, CHANGELOG). Safety Rules #18: disarm before handling | GitHub #161, PR #162 |
 
-### 1.1 Modes (CLI `aux`, `diff_all_2026-10-30.txt` on 2026.6.2)
+### 1.1 Modes (CLI `aux`, `diff_all_2026-12-09_142221.txt`, current configuration)
 
-Re-entered by hand after the 2026.6.2 flash; changes from the 4.5.1 baseline are in `drone/config/betaflight/2026.6.2/CHANGELOG.md` (2026-10-28). The CLI prints each mode's permanent ID.
+Re-entered by hand after the 2026.6.2 flash; changes from the 4.5.1 baseline are in `drone/config/betaflight/2026.6.2/CHANGELOG.md` (2026-10-28). POS HOLD was added on 2026-11-25 and MSP OVERRIDE on 2026-12-02 (same CHANGELOG). The CLI prints each mode's permanent ID: `aux 0 0 0 1700 2100 0 0`, `aux 1 1 1 1300 2100 0 0`, `aux 2 3 2 1700 2100 0 0`, `aux 3 11 2 1700 2100 0 0`, `aux 4 50 3 900 1300 0 0`.
 
 | Mode | Channel | Range (µs) | Radio switch |
 |---|---|---|---|
 | ARM | AUX1 (CH5) | 1700–2100 | **SA** (mapped 2026-10-21, [[Radio Link Tests]]) |
 | ANGLE | AUX2 (CH6) | 1300–2100 | **SB** up or middle (SB down = acro, never used) |
 | ALTHOLD | AUX3 (CH7) | 1700–2100 | **SC** forward |
+| POS HOLD | AUX3 (CH7) | 1700–2100 | **SC** forward, together with ALTHOLD |
+| MSP OVERRIDE | AUX4 (CH8) | 900–1300 | **SD**, 2 positions: LED off = ground control may run, LED on = pilot, radio only ([[ADR-010 MSP Override\|ADR-010]] update 2026-12-09, #236) |
 
 HORIZON, BEEPER and USER1 (4.5.1) were not re-entered.
 
-> [!warning] MSP OVERRIDE is not configured on the drone
-> `diff_all_2026-10-30.txt` (the latest saved configuration) has no `msp_override_*` line and no MSP OVERRIDE mode ([[ADR-010 MSP Override|ADR-010]]). On 4.5.1, unmapped channels at about 1500 µs showed HORIZON and USER1 as active in `MSP_STATUS`; those modes are not set on 2026.6.2.
+> [!note] MSP OVERRIDE is configured (2026-12-02)
+> `aux 4 50 3 900 1300 0 0` and `msp_override_channels_mask = 8` (yaw only) are in `diff_all_2026-12-09_142221.txt`. `msp_override_failsafe` is not in the diff, so it stays at its default (OFF). The override is bench-only, props off, until the checks in [[ADR-010 MSP Override|ADR-010]] and [[Safety Rules]] pass (#104).
 
 ### 1.2 Motors (CLI read 2026-10-23)
 
@@ -77,21 +79,23 @@ Configuration and every change since: `drone/config/betaflight/2026.6.2/CHANGELO
 
 ## 4. CLI for the ESP link (after approval)
 
-The UART4 MSP line is **already applied** (2026-10-13 on 4.5.1; on 2026.6.2 the CLI prints it as `serial UART4 1 115200 57600 0 115200`, `diff_all_2026-10-30.txt`). The MSP Override lines are **not applied**: MSP Override stays bench-only, props off, until #123 and #104 pass ([[Safety Rules]] #14).
+All lines below are **applied** (current configuration: `diff_all_2026-12-09_142221.txt`). The UART4 MSP line dates from 2026-10-13 on 4.5.1; on 2026.6.2 the CLI prints it as `serial UART4 1 115200 57600 0 115200`. The MSP Override mode and mask were set on 2026-12-02 and `serial_update_rate_hz = 500` on 2026-12-04 (`drone/config/betaflight/2026.6.2/CHANGELOG.md`). MSP Override stays bench-only, props off, until the checks in [[ADR-010 MSP Override|ADR-010]] pass ([[Safety Rules]] #14).
 
 ```text
 # 2026.6.2 CLI. A 4.5.1 diff cannot be pasted here (ADR-014).
-# UART4 = MSP for the ESP, function MSP (1), 115200 (already applied)
+# UART4 = MSP for the ESP, function MSP (1), 115200
 serial UART4 1 115200 57600 0 115200
-# MSP Override, stage 1 = yaw only (raw AETR bit 3). The setting exists on
-# 2026.6.2 (SITL, drone/tests/sitl/override.cli, #105). Check
-# msp_override_failsafe with `get msp_override` on the drone before saving.
+# MSP OVERRIDE (permanent ID 50) on AUX4 (CH8 = SD) 900-1300 = LED off
+aux 4 50 3 900 1300 0 0
+# MSP Override, stage 1 = yaw only (raw AETR bit 3)
 set msp_override_channels_mask = 8
-set msp_override_failsafe = OFF
+# msp_override_failsafe stays at its default (OFF): not in the diff
+# MSP answered on every SERIAL task pass at 500 Hz (ADR-009, #252)
+set serial_update_rate_hz = 500
 save
 ```
 
-UART2 (ELRS) and UART3 (Tramp) are **left untouched** (REQ-SAF-008 (was SAF-08)). Set the modes in the **Modes tab**: ARM, ANGLE, **MSP OVERRIDE** (on its own 2-position switch), and ALTHOLD if built. Masks: 8 = yaw, 11 = roll+pitch+yaw, 15 = all four ([[ADR-010 MSP Override|ADR-010]]).
+UART2 (ELRS) and UART3 (Tramp) are **left untouched** (REQ-SAF-008 (was SAF-08)). Modes (§1.1): ARM, ANGLE, ALTHOLD, POS HOLD and **MSP OVERRIDE** on its own 2-position switch (SD). Masks: 8 = yaw, 11 = roll+pitch+yaw, 15 = all four; 12 = throttle+yaw is proposed for the throttle stage, props-off bench only ([[ADR-010 MSP Override|ADR-010]] update 2026-12-09).
 
 ## 5. Failsafe defaults (verified in 4.5.1 source)
 
@@ -132,6 +136,6 @@ Start with **DROP** in the cage (low altitude). These values are Betaflight's ow
 | **Betaflight** | The open-source FC firmware on the drone: 2026.6.2 installed since 2026-10-28, 4.5.1 before (ADR-014). |
 | **diff all** | Betaflight CLI command that prints every setting changed from default. Baselines are in `drone/config/betaflight/`. |
 | **Kill switch** | SA on the RadioMaster, which is also the ARM switch: releasing it disarms and stops the motors ([[Radio Link Tests]] RL-12). |
-| **Mask** | `msp_override_channels_mask`: which stick channels the ground controls (8 = yaw, 11 = roll+pitch+yaw, 15 = all four). |
+| **Mask** | `msp_override_channels_mask`: which stick channels the ground controls (8 = yaw, 11 = roll+pitch+yaw, 15 = all four; 12 = throttle+yaw, proposed for the throttle stage, props-off bench only, [[ADR-010 MSP Override\|ADR-010]] update 2026-12-09). The drone is set to 8. |
 | **MSP Override** | Betaflight feature that lets MSP supply the values of selected RC channels, while ELRS stays the primary receiver (ADR-010). |
 | **Takeover switch** | The MSP Override switch on the radio: turning it off ends ground control, and from then on the drone takes commands only from the radio (ADR-010). It is **SD**, a 2-position switch on CH8 (AUX4): **LED on = pilot**, radio only; LED off = ground control may run (ADR-010 update 2026-12-09, #236). The radio warns at power-on unless SD is in the pilot position. |

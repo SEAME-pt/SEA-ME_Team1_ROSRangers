@@ -26,6 +26,7 @@ tags:
 | Radio ELRS module | ELRS 4.1.0, CE_LBT, target "RadioMaster Pocket Internal 2.4GHz TX", team binding phrase | [[ADR-023 ELRS Firmware Version and Regulatory Domain\|ADR-023]] |
 | Receiver | BETAFPV ELRS Nano RX, ELRS 4.1.0, CE_LBT, same binding phrase | [[ADR-023 ELRS Firmware Version and Regulatory Domain\|ADR-023]] |
 | Radio mixes | CH5 (AUX1) = switch **SA** | radio, 2026-10-21 |
+| Takeover switch (added 2026-12-09) | CH8 (AUX4) = switch **SD**, type 2POS in SYS → HARDWARE (was Toggle), start-up switch warning for SD at the pilot position (LED on); FC MSP OVERRIDE on AUX4 900–1300 ([[ADR-010 MSP Override\|ADR-010]] update 2026-12-09) | radio and CLI read, 2026-12-02 and 2026-12-09 |
 | FC | Betaflight 4.5.1, UART2 Serial RX, `serialrx_provider = CRSF` | CLI read, 2026-10-21 |
 | FC modes | as in [[Betaflight Setup]] §1.1 (ARM on AUX1 1700–2100) | CLI read, 2026-10-21 |
 
