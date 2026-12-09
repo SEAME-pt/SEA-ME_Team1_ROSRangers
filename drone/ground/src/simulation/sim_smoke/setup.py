@@ -14,7 +14,7 @@ setup(
     zip_safe=True,
     maintainer="Bruno",
     maintainer_email="bmmc136@gmail.com",
-    description="SIMULATION ONLY: make sim-smoke's and make sim-hold's scenarios and checks",
+    description="SIMULATION ONLY: make sim-smoke's, sim-hold's, sim-sequence's and sim-record's scenarios and checks",
     license="MIT",
     tests_require=["pytest"],
     entry_points={
@@ -22,6 +22,7 @@ setup(
             "sim_smoke_scenario = sim_smoke.smoke_scenario:main",
             "sim_hold_scenario = sim_smoke.hold_scenario:main",
             "sim_sequence_scenario = sim_smoke.sequence_scenario:main",
+            "sim_record_scenario = sim_smoke.record_scenario:main",
         ],
     },
 )

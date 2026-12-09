@@ -3,7 +3,7 @@ title: Final Connections and Missing Parts
 type: architecture
 status: draft
 date: 2026-10-16
-updated: 2026-11-27
+updated: 2026-12-09
 project: SEA autonomous drone
 tags:
   - gestures
@@ -23,7 +23,7 @@ What the gesture chain still needs before a gesture moves the real drone (§2), 
 | :---: | :--- | :--- | :---: |
 | 2.1 | controller | velocity target → attitude setpoints | ==🟢built, simulation only== (#199); on the drone Betaflight holds position |
 | 2.2 | PX4 backend for `flight_interface` | the simulator through the real node | ==🟢built== (#199) |
-| 2.3 | gestures driving `flight_interface` in the simulator | the whole chain end to end | ==🟡runs== (`make sim`); ==🟠webcam tests== (#202) |
+| 2.3 | gestures driving `flight_interface` in the simulator | the whole chain end to end | ==🟢built== (#202): `make sim`, checked by `make sim-record` |
 | 2.4 | `override_active` from the ESP | the gate in `mission_node` and `flight_interface` | ==🟢built== (#176) |
 | 2.5 | `gesture_node` leftovers | ADR and the MediaPipe Tasks API | ==🟠to do== |
 | 3.1 | `camera_node` | camera frames as a ROS topic | ==🟣idea, optional== |
@@ -58,7 +58,7 @@ Built (#199). The `px4` backend sends the attitude setpoints to PX4 SITL (or PX4
 
 ### 2.3 Gestures driving `flight_interface` in the simulator
 
-The whole chain, webcam → gesture → intent → mission → controller → `flight_interface` → PX4, with the gesture speed limits, hand loss → hover, and no gesture ever arming, each checked by a test. The chain runs (`make sim`, #199), and `make sim-smoke` checks it with scripted gestures; the webcam tests are #202.
+Built (#202). The whole chain, webcam → gesture → intent → mission → controller → `flight_interface` → PX4, flies the simulated drone (`make sim`). `make sim-smoke` checks it with scripted gestures, and `make sim-record` checks a live webcam run: each move, the gesture speed limits, hand loss → hover, and no gesture ever arming ([[PX4 SITL Setup]] §7.6).
 
 ### 2.4 `override_active` from the ESP
 

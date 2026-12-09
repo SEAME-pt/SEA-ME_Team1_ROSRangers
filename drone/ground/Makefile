@@ -81,12 +81,18 @@
 #                   to flight_interface at 50 Hz, logs what PX4 gets and how the
 #                   drone answers. sends.csv, px4_in.csv, response.csv and
 #                   summary.md in logs/sim-sequence/<start time>/
+#   make sim-record make sim's chain flown live from the webcam (#202), with
+#                   Gazebo's window, recorded for RECORD_SEC seconds (default
+#                   180; Ctrl+C stops it early), then judged: each move
+#                   shown, the speed limits, a hand loss (zero, hover), no
+#                   arming, the rosbag written. Rosbag + summary.md in
+#                   logs/sim-record/<start time>/
 #   make sim-down   stop the simulation
 #   make px4-image  rebuild the PX4 image (after a change to its Dockerfile)
 #   The mask (axes the ground owns) is config/sim.yaml's (15; ADR-025 F24):
 #   edit it there. sim-smoke flies right and up only, so it needs 11 or 15.
-#   Options: GUI=0 (no Gazebo window, make sim only; sim-smoke is always
-#   headless). Logs: logs/px4/ (sim start-up), logs/px4-sitl/ (PX4, agent),
+#   Options: GUI=0 (no Gazebo window, make sim and sim-record only;
+#   sim-smoke is always headless). Logs: logs/px4/ (sim start-up), logs/px4-sitl/ (PX4, agent),
 #   logs/flight_interface_sim/, logs/<node>/ as above.
 #
 # Every test target ends with a summary (one row per suite, per package for
@@ -131,7 +137,7 @@ PX4_IMAGE    := seame-px4-sim:jazzy-1.17
 # Stopping needs no env file: stand-in values, which only satisfy compose's
 # check (a stop starts nothing, so no domain is used).
 STOP_PROFILES := --profile demo --profile sim --profile sim-smoke --profile sim-hold \
-	--profile sim-sequence
+	--profile sim-sequence --profile sim-record
 STOP_COMPOSE  := GROUND_MODE=demo GROUND_DOMAIN_ID=0 GROUND_DISCOVERY_RANGE=LOCALHOST \
 	$(COMPOSE) $(STOP_PROFILES)
 DEMO_COMPOSE  := $(COMPOSE) --env-file env/demo.env
@@ -140,6 +146,8 @@ SIM          := px4 flight_interface_sim controller gesture intent mission echo
 SIM_SMOKE    := px4 flight_interface_sim controller mission sim_smoke
 SIM_HOLD     := px4 flight_interface_sim controller mission sim_hold
 SIM_SEQUENCE := px4 flight_interface_sim sim_sequence
+SIM_RECORD   := px4 flight_interface_sim controller gesture intent mission echo sim_record
+RECORD_SEC   ?= 180
 RUNS         ?= 3
 GUI          ?= 1
 # Host group of the GPU render node, so the px4 and gesture containers (not
@@ -305,7 +313,7 @@ smoke:
 # flight_interface_sim), and every rule that would stop the chain it flies with.
 # Only running containers count; there is no override. A docker ps that fails
 # also refuses: no check, no start.
-# flight_interface_sim (make sim, sim-smoke, sim-hold) is not counted on
+# flight_interface_sim (make sim, sim-smoke, sim-hold, sim-record) is not counted on
 # purpose: every mode rule stops the running stack first ($(STOP_COMPOSE)
 # down), so a sim flight_interface is replaced, never doubled, and stopping
 # it stops only the simulation. Counting it would also refuse make sim-down,
@@ -582,6 +590,44 @@ sim-hold: no-flight-interface env-sim px4-image-present
 		"(output: $(TESTLOG)/sim-hold-<n>.log, results: logs/sim-hold/)"; \
 	[[ $$failed == 0 ]]
 
+# The live gesture run of #202, recorded: make sim's chain (the webcam, echo's
+# live table in the terminal). sim_record waits for px4 to be healthy
+# (sim_start.sh armed it: never a gesture), records RECORD_SEC seconds, judges
+# the run, and its exit code is the result. It is not attached (the table
+# redraws the screen): its lines go to logs/sim-record/latest.log, and its
+# summary.md is printed here once everything has stopped. Only a summary
+# written by this run: an older one is never shown. Ctrl+C stops the recording
+# early: compose stops sim_record (SIGTERM, forwarded by docker/entrypoint.sh),
+# which still closes the bag and writes summary.md. On Ctrl+C make itself
+# exits 130 (GNU make re-raises SIGINT) whatever the result: read the
+# summary. No summary from this run (the chain stopped before PX4 was ready,
+# say) fails, even when compose exited 0: nothing was judged.
+# The results follow GROUND_LOG_DIR as compose mounts it, as SEQ_LOG_DIR.
+# Everything is stopped afterwards, pass or fail.
+REC_LOG_DIR = $(if $(GROUND_LOG_DIR),$(GROUND_LOG_DIR),./logs)/sim-record
+sim-record: no-flight-interface env-sim px4-image-present
+	@# RECORD_SEC=0 or a non-number would record nothing
+	@[[ "$(RECORD_SEC)" =~ ^[1-9][0-9]*$$ ]] || { echo "make sim-record: RECORD_SEC must be 1 or more, got '$(RECORD_SEC)'"; exit 1; }
+	-xhost +local: >/dev/null
+	@mkdir -p logs
+	@$(call stop_ros_daemon,sim)
+	$(STOP_COMPOSE) down
+	@start=$$(date +%s); \
+	$(SIM_ENV) RECORD_SEC=$(RECORD_SEC) $(SIM_COMPOSE) --profile sim-record up --build \
+		--force-recreate --exit-code-from sim_record $(SIM_RECORD); \
+	code=$$?; \
+	$(STOP_COMPOSE) down; \
+	summary=$$(find $(REC_LOG_DIR) -name summary.md -newermt "@$$start" 2>/dev/null | sort | tail -n 1); \
+	if [[ -n $$summary ]]; then \
+		echo; cat "$$summary"; \
+	else \
+		echo "make sim-record: no summary.md from this run, nothing judged (see $(REC_LOG_DIR)/latest.log)"; \
+		[[ $$code != 0 ]] || code=1; \
+	fi; \
+	echo "rosbag and summary: $(REC_LOG_DIR)/<start time>/, recorder log:" \
+		"$(REC_LOG_DIR)/latest.log, PX4: logs/px4-sitl/px4.log"; \
+	exit $$code
+
 # logs/: everything but its .gitignore, which keeps the folder out of git.
 # Docker: only this project's objects, never a host-wide prune. Containers
 # with their anonymous volumes (the smoke test's `docker run` ones are named
@@ -605,6 +651,6 @@ re: fclean all
 
 .PHONY: all venv ws no-ros test test-deps test-sitl pkg-test e2e-test unit smoke up down \
 	clean fclean re \
-	px4-image px4-image-present sim sim-down sim-smoke sim-hold sim-sequence \
+	px4-image px4-image-present sim sim-down sim-smoke sim-hold sim-sequence sim-record \
 	no-flight-interface psk-file env-demo env-sim env-real \
 	real real-dry real-check real-steps real-down

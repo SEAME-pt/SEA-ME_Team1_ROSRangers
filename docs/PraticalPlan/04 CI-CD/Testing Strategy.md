@@ -3,7 +3,7 @@ title: Testing Strategy
 type: test-plan
 status: draft
 date: 2026-10-21
-updated: 2026-11-30
+updated: 2026-12-09
 project: SEA autonomous drone
 aliases:
   - Communication Test Plan
@@ -34,6 +34,8 @@ tags:
 | 2 Impaired link | loss, delay, duplication, reordering, corruption between a simulated sender and receiver | GitHub runner | [[PC_to_ESP]] §9.1 |
 | 3 Simulation (ground chain) | gesture → intent → mission → controller → `flight_interface` (backend `px4`) → PX4, scripted gestures | team laptop, `make sim-smoke` ([[PX4 SITL Setup]] §7.4); not in CI | drone moves the commanded way; REQ-CTL-001 speeds; zero within 0.25 s of killing `intent_node` (REQ-SAF-017); no axis outside the mask (REQ-SAF-018); 20 Hz target (REQ-SW-001) |
 | 3 Simulation | controller + flight interface: position hold (REQ-NAV-001) | team laptop, `make sim-hold` ([[PX4 SITL Setup]] §7.5), 3 runs, Gazebo ground truth; not in CI | within 0.25 m / ±0.15 m of the start point for 60 s. Later: square path, link-loss injection |
+| 3 Simulation | sim-to-real run 1: a fixed attitude sequence to `flight_interface`, no controller | team laptop, `make sim-sequence`; not in CI | what PX4 gets and how the drone answers, for the sim-to-real report |
+| 3 Simulation (live gestures) | the ground chain flown live from the webcam, recorded | team laptop, `make sim-record` ([[PX4 SITL Setup]] §7.6); not in CI | each move moves the target and the drone; REQ-CTL-001 speeds; no hand → zero within 0.25 s, then a hover in the air; no arming; the rosbag written |
 | 4 HIL | real spare ESP, no FC (FC checks through Betaflight SITL or the flight unit, #61), no battery; Wi-Fi by time-slicing the Pi's radio (ADR-020, 2026-10-26) | Pi runner ([[HIL Runner]]) | passthrough, failsafe timing, latency |
 | 4 Bench (manual) | ESP alone, then with the FC on temporary wires | lab | [[ESP Bench Test Plan]] Stages 1–2 |
 | 4 Bench (manual) | props off, battery on | lab | [[ESP_to_FC]] §11 Phases 1–6 |
