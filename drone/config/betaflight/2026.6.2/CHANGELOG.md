@@ -119,7 +119,7 @@ The features were off since the new FC (2026-11-25): `rangefinder_hardware` and 
 
 Read-only capture: `cli_read_2026-12-03_175806.txt`.
 
-## 2026-12-04 · `diff_all_2026-12-04_101445.txt` = `diff_all_2026-12-04_115330.txt` (current, set 2026-12-04 11:53; the two files are identical)
+## 2026-12-04 · `diff_all_2026-12-04_101445.txt` = `diff_all_2026-12-04_115330.txt` (set 2026-12-04 11:53; the two files are identical)
 
 | Setting | Before | After | Why |
 |---|---|---|---|
@@ -143,3 +143,13 @@ Load while the ESP streams (Bruno's condition, 2026-12-04, battery in, props off
 Two load baselines, compare only like with like (ADR-009, agreed by BrunoBMFT on #252, 2026-12-04): **51 % / 0 late** with USB only (no battery, receiver off; 2026-11-25, 2026-11-27) and **63 % / 0 late** with the battery in, receiver on and the ESP streaming (2026-12-04). The step from 51 % to about 64 % comes from the battery: with it in, the receiver runs (RX 250 Hz instead of 0) and PID takes 52 µs instead of 39 µs, at 100 Hz as well. 500 Hz itself adds about 2 points and no `late` on GYRO, FILTER or PID. While streaming at 100 Hz the SERIAL task got only 53 passes a second.
 
 Link while streaming, same session (`link_logs/a252_2026-12-04.log`, `link_logs/a252_100hz_2026-12-04.log`; `ground_link.py` output, FC_HEALTH every 0.5 s). Each log has one ~1.1 s FC dropout (`FC_LINK_LOST` → `FC_LINK_RESTORED`, `vbat` restarting from 0.65 V): the FC rebooting when `fc_cli.py dump` leaves the CLI after the `tasks` capture (`diff all` written at 10:14:45 and 10:22:07, the link lost about 1 s later), as planned. The figures below are with the FC up; during the dropout status reaches 1088 ms (500 Hz) and 1119 ms (100 Hz). At 500 Hz status age at most 109 ms, attitude at most 52 ms, 87 requests a second, RC 50 a second with none replaced, and `override` ON / OFF following SD (#236, mask 8); at 100 Hz status up to 322 ms, attitude up to 3.4 s, RC 45 a second with 189 replaced in 40 s, `override` OFF (SD not flipped in that run). The FC was set back to 100 and saved at 10:15: `diff_all_2026-12-04_102207.txt` is the same as `diff_all_2026-12-03_175812.txt`. Before-files: `diff_all_2026-12-04_100925_before.txt`, `diff_all_2026-12-04_101542_before.txt`.
+
+## 2026-12-09 · `diff_all_2026-12-09_142221.txt` (current)
+
+| Setting | Before | After | Why |
+|---|---|---|---|
+| `alt_hold_deadband` | 20 (default) | **40** | With `ap_hover_throttle = 1300` the ALTHOLD rest band goes from 1240–1440 µs to 1180–1580 µs, so the stick centre (1500) holds the height instead of climbing at about 0.32 m/s. Approved by BrunoBMFT on #236 (2026-12-03); ADR-010 update 2026-12-09. To check in the first cage flight (#239) |
+
+Set on the FC on 2026-12-09 at 14:21, props off, battery in: `fc_cli.py --write run "set alt_hold_deadband = 40" --save`, then `fc_cli.py dump`. The before-file `diff_all_2026-12-09_142152_before.txt` is identical to `diff_all_2026-12-04_115330.txt`, and the new `diff_all_2026-12-09_142221.txt` differs from it only by `set alt_hold_deadband = 40`. CLI read: `cli_read_2026-12-09_142216.txt`.
+
+Radio (RadioMaster Pocket, model MODEL06), same day, props off (#236, the safety pilot's condition): SD's type in SYS → HARDWARE changed from Toggle to **2POS**, and the start-up switch warning for SD turned on (model setup → Preflight Checks → S-Warning: D, stored at the pilot position, LED on). Powering the radio on with SD at ground control (LED off) shows "Switch warning SD↓" until SD goes to LED on; with LED on there is no warning. SA's type was left unchanged. `MSP_RC` over USB afterwards: LED on = AUX4 2000 µs (MSP Override off), LED off = AUX4 1000 µs (on), AUX1 (SA) 1000 µs, the same as before the change.

@@ -3,7 +3,7 @@ title: ADR-010 — MSP Override for Setpoints
 type: adr
 status: accepted-with-conditions
 date: 2026-10-12
-updated: 2026-12-04
+updated: 2026-12-09
 project: SEA autonomous drone
 aliases:
   - D10
@@ -66,6 +66,18 @@ The radio has two separate safety switches. The conditions above are unchanged.
   - that takeover still works when the ESP misbehaves.
 - SD stays out of the override mask (condition 1).
 
+### Update 2026-12-09: SD is a 2-position switch (LED on = pilot), the throttle stage and the ALTHOLD deadband (team 2026-12-02, safety pilot BrunoBMFT on #236, 2026-12-03)
+
+This replaces "held / released" of the 2026-11-24 update. Conditions 1–6 are unchanged.
+
+- **SD positions:** SD stays where it is put, like SA. **LED on = pilot**: MSP Override off, radio only (REQ-SAF-002). **LED off = ground control may run.** Pre-flight order: SD to the pilot position (LED on), then arm with SA ([[Safety Rules]] #7).
+- **Set up on 2026-12-02, props off:** SD on CH8 (AUX4), MSP OVERRIDE (mode 50) on AUX4 at 900–1300 µs (`aux 4 50 3 900 1300 0 0`), `msp_override_channels_mask = 8` (yaw only, stage 1). In `diff_all_2026-12-03_175812.txt` (`drone/config/betaflight/2026.6.2/CHANGELOG.md`). `MSP_RC` over USB on 2026-12-09: LED on = AUX4 2000 µs (override off), LED off = 1000 µs (override on). On 2026-12-04 `override_active` followed SD on and off (§3).
+- **Start-up warning (the safety pilot's condition, tested props off on 2026-12-09):** the EdgeTX switch warning for SD is on (model setup → Preflight Checks → S-Warning: D). Powering the radio on with SD at ground control (LED off) shows "Switch warning SD↓" until SD goes to the pilot position; with SD at the pilot position there is no warning. For this, SD's type in SYS → HARDWARE was changed from Toggle to 2POS (a Toggle switch never shows in the warning list); SA was left unchanged. The warning can be skipped with any key, so "SD in the pilot position" is also on the pre-arm checklist ([[Safety Rules]] #7).
+- **If SD is left at ground control:** override only acts while the ESP sends RC, which starts after the operator's `a` and `STREAMING` (condition 3). With the ground quiet, Betaflight uses the radio's values (ADR-004). On 2026-12-04 the radio's yaw was back on the FC 1.56 s after a kill of the ground app, with SD still at ground control ([[E-stop Fault Runbook]] D2).
+- **Throttle stage (direction agreed, not approved for flight):** the pilot arms, the ground climbs to 1 m through the throttle channel in ALTHOLD (Betaflight 2026.6.2 has no auto take-off), and ALTHOLD + POSHOLD hold. Mask **12** (throttle + yaw). The ground does not command throttle in flight until both conditions of 2026-11-06 hold: #134 (ALTHOLD within ±30 cm in the cage) and #200 (the MTF-02P height error measured). Bench tests props off only. What bounds the climb if the height reading is wrong must be shown before this stage; today's limits are `throttle_limit_percent = 60`, the pilot (SD to LED on, or SA), the cage and the 1 m marker ([[Safety Rules]] #19).
+- **Pilot briefing:** "the throttle stick is ignored" holds only once throttle is in the mask. With today's mask 8 the pilot keeps the throttle.
+- **`alt_hold_deadband` 20 → 40 (set 2026-12-09, `diff_all_2026-12-09_142221.txt`):** with `ap_hover_throttle = 1300` the ALTHOLD rest band goes from 1240–1440 µs to 1180–1580 µs, so the stick centre (1500) holds the height instead of climbing at about 0.32 m/s (checked against `alt_hold_multirotor.c` by BrunoBMFT). To check in the first cage flight (#239).
+
 ### Update 2026-11-06: throttle-only stage proposed, on hold
 
 On 2026-10-30 the team proposed a first stage before 8 → 11 → 15: **mask 4 (throttle only) with ALTHOLD on**. With ALTHOLD, the throttle channel becomes a vertical-speed command (centre holds the height), so the ground could do "take off, hold a height, land" while the pilot keeps roll, pitch and yaw.
@@ -106,5 +118,7 @@ Conditions 1–6 above are unchanged, and [[Safety Rules]] #14 stays bench-only.
 | **REQ-SAF-001 to 008** | Safety requirements (old IDs SAF-01 to SAF-08) defined in ESP_to_FC §8 and registered in [[Requirements]]: independent ELRS path, pilot takeover, no arming from code. |
 | **OD-xx / FC-xx / TF-xx** | Open-decision IDs in PC_to_ESP, ESP_to_FC and ThoneFlow. The Decision Register shows which ADR resolves each one. |
 | **Kill switch** | SA on the RadioMaster, which is also the ARM switch: releasing it disarms and stops the motors ([[Radio Link Tests]] RL-12). |
-| **Takeover switch** | The MSP Override switch on the radio: turning it off ends ground control, and from then on the drone takes commands only from the radio (ADR-010). It is **SD**, held: released = radio only (team, confirmed by the safety pilot 2026-11-24, ADR-010); its AUX channel is not mapped yet (#236). |
+| **Takeover switch** | The MSP Override switch on the radio: turning it off ends ground control, and from then on the drone takes commands only from the radio (ADR-010). It is **SD**, a 2-position switch on CH8 (AUX4): **LED on = pilot**, radio only; LED off = ground control may run (ADR-010 update 2026-12-09, #236). The radio warns at power-on unless SD is in the pilot position. |
 | **Mask** | `msp_override_channels_mask`: which stick channels the ground controls (8 = yaw, 11 = roll+pitch+yaw, 15 = all four). |
+| **Switch warning** | EdgeTX start-up check: at power-on the radio shows a warning and waits while a listed switch is not in its stored position. Set in model setup → Preflight Checks → S-Warning. A switch whose type is Toggle in SYS → HARDWARE never shows in the list. |
+| **ALTHOLD rest band** | Betaflight 2026.6.2 Altitude Hold: throttle inside `ap_hover_throttle` ± `alt_hold_deadband` holds the height, above it climbs, below it descends. With 1300 ± 40 it is 1180–1580 µs. |

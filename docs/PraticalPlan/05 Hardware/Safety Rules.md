@@ -3,7 +3,7 @@ title: Safety Rules
 type: safety
 status: active
 date: 2026-10-20
-updated: 2026-11-27
+updated: 2026-12-09
 project: SEA autonomous drone
 tags:
   - safety
@@ -24,7 +24,7 @@ tags:
 4. **Safety pilot** with the RadioMaster at the cage, line of sight, with the kill switch (SA) and the takeover switch under a finger (§3). The radio always wins over code.
 5. **Gestures never arm or disarm.** The gesture operator is in the coding room and may not see the drone ([[ADR-015 Gesture Input Source|ADR-015]]).
 6. Switch MSP Override on only when telemetry shows the ESP is `STREAMING` ([[ADR-010 MSP Override|ADR-010]]).
-7. Pre-arm checklist: battery charged and inspected, props tight and in the right direction, failsafe tested today, ESP solder joints and wires inspected ([[ADR-021 Removable ESP Connector|ADR-021]], soldered directly since 2026-10-26), zone clear, nobody in the cage.
+7. Pre-arm checklist: battery charged and inspected, props tight and in the right direction, failsafe tested today, ESP solder joints and wires inspected ([[ADR-021 Removable ESP Connector|ADR-021]], soldered directly since 2026-10-26), zone clear, nobody in the cage, **SD (takeover switch) in the pilot position, LED on**, before arming with SA (added 2026-12-09, the safety pilot's condition on #236; the radio also warns at power-on, [[ADR-010 MSP Override|ADR-010]] update 2026-12-09).
 8. LiPo: charge only at the lab station/bags, never unattended, land at 3.5 V/cell.
 9. ESP8266 GPIOs are 3.3 V. Feed 5 V only to the ESP **5V** pin. Never connect USB and the FC to the ESP at the same time ([[ADR-012 ESP UART Pins|ADR-012]]).
 10. HIL bench: **no LiPo** connected, ever.
@@ -73,7 +73,7 @@ tags:
 | Term | What it does | Where |
 |---|---|---|
 | **Kill switch** | SA on the RadioMaster, which is also the ARM switch. Releasing it disarms and stops the motors. | Tested on the bench 2026-10-22 ([[Radio Link Tests]] RL-12), REQ-SAF-022 |
-| **Takeover switch** | The MSP Override switch. Turning it off ends ground control: from then until it is turned on again, the drone takes commands only from the radio. **SD on the RadioMaster, held** (team, confirmed by the safety pilot 2026-11-24): released = MSP Override off, radio only; held = ground control may run. The throttle hand-over (stick ignored while held, stick becomes the reference on release) is **proposed, pending ADR-010 (#236)**; until then the throttle stays with the pilot. Its AUX channel is not mapped yet; test props-off before any override flight (#236). | [[ADR-010 MSP Override\|ADR-010]] (updates 2026-10-23 and 2026-11-24), GitHub #236, REQ-SAF-002 |
+| **Takeover switch** | The MSP Override switch. Turning it off ends ground control: from then until it is turned on again, the drone takes commands only from the radio. **SD on the RadioMaster, a 2-position switch on CH8 (AUX4): LED on = pilot**, MSP Override off, radio only; LED off = ground control may run (team 2026-12-02, safety pilot 2026-12-03). The radio warns at power-on unless SD is in the pilot position. With mask 8 the throttle stays with the pilot; the throttle stage waits for #134 and #200. | [[ADR-010 MSP Override\|ADR-010]] (updates 2026-10-23, 2026-11-24 and 2026-12-09), GitHub #236, REQ-SAF-002 |
 | **E-stop** | Emergency stop: when something fails, the drone is brought to a safe stop, in the air or on the ground. The faults it must cover are in [[Testing Strategy]] §2. | REQ-SAF-021, Module 1 demo |
 
 ## 4. Related pages
