@@ -34,6 +34,7 @@ The `px4` service (`Dockerfile`, final stage, started by `sim_start.sh`) does wh
 - the speeds stayed within REQ-CTL-001
 - dropping the hand while moving gave a zero target within 0.25 s and a hover. Keep the hand away 7 s or more at least once, or the hover is not judged
 - PX4 was never armed during the recording, because `sim_start.sh` arms it before.
+- the rosbag was written.
 
 Bag and `summary.md` go to `drone/ground/logs/sim-record/<start time>/`, and the exit code is the result. The recorder's own lines are in `logs/sim-record/latest.log`, and `make sim-record` prints `summary.md` once everything has stopped.
 

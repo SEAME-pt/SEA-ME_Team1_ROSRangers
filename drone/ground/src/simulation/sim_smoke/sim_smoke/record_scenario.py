@@ -14,7 +14,7 @@ flight_interface, px4 backend) while this records it:
 
 in $LOG_DIR/sim-record/<start time>/. Exit code 0 only if every check passed
 (each move shown, speeds within the limits, a hand loss with zero and hover,
-no arming during the recording).
+no arming during the recording, the rosbag written).
 
     sim_record_scenario [--out DIR] [--duration SEC]
 """
@@ -173,6 +173,18 @@ def stop_process(proc):
         proc.kill()
 
 
+def bag_files(folder):
+    """{name: size in bytes} of the files in `folder`; {} if it is missing."""
+    if not os.path.isdir(folder):
+        return {}
+    sizes = {}
+    for name in os.listdir(folder):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            sizes[name] = os.path.getsize(path)
+    return sizes
+
+
 def run(argv=None):
     """The whole recording; returns the exit code (main() exits with it)."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -182,6 +194,7 @@ def run(argv=None):
     parser.add_argument("--duration", type=float, default=DEFAULT_DURATION_SEC)
     args = parser.parse_args(argv)
     os.makedirs(args.out, exist_ok=True)
+    bag_dir = os.path.join(args.out, "bag")
 
     # Our own handlers: Ctrl+C or docker stop ends the recording, and the bag
     # and the summary are still written (rclpy's would shut down at once).
@@ -196,7 +209,7 @@ def run(argv=None):
     spinner.start()
 
     bag = subprocess.Popen(
-        ["ros2", "bag", "record", "-o", os.path.join(args.out, "bag"), *BAG_TOPICS],
+        ["ros2", "bag", "record", "-o", bag_dir, *BAG_TOPICS],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,  # the terminal's Ctrl+C reaches only us
@@ -207,11 +220,13 @@ def run(argv=None):
     try:
         record(node, args.duration, stop)
     finally:
+        running_at_stop = bag.poll() is None
         stop_process(bag)
 
     end = node.now()
     intents, targets, velocities, arming = node.snapshot()
     checks = rc.all_checks(intents, targets, velocities, arming, end)
+    checks.append(rc.bag_check(running_at_stop, bag_files(bag_dir)))
     text = sc.summary(checks, title=f"make sim-record {stamp} (#202)")
     with open(os.path.join(args.out, "summary.md"), "w") as f:
         f.write(text + "\n")

@@ -38,12 +38,16 @@ AXIS_NAMES = ("forward", "left", "up")
 HAND_REASON = "ok"  # intent_node's reason while a hand gives a mapped gesture
 # intent_node's reasons once the hand is gone ("03 Intent Node" §4)
 NO_HAND_REASONS = ("no_hand", "no_hand_long")
+# intent_node's intent for "do nothing": no hand, a hand not yet confirmed,
+# an unmapped gesture. mission_node's target stays zero for all of them.
+NEUTRAL = "NEUTRAL"
 # A target published up to one tick after the intent changed still belongs
 # to the old one: mission_node answers on its next 20 Hz tick.
 TICK_SEC = 1.0 / sc.RATE_HZ
 # The hover after a hand loss is judged as in make sim-smoke: from 2.5 s after
-# it (the controller has stopped the move by then), for 4 s. A hand back
-# sooner leaves that loss unjudged for the hover (its zero is still judged).
+# it (the controller has stopped the move by then), for 4 s. A move commanded
+# again sooner leaves that loss unjudged for the hover (its zero is still
+# judged).
 HOVER_FROM_SEC = 2.5
 HOVER_WINDOW_SEC = 4.0
 ARMING_STATE_ARMED = 2  # px4_msgs VehicleStatus.ARMING_STATE_ARMED
@@ -107,8 +111,10 @@ def gesture_checks(intents, targets, end):
 def hand_losses(intents, targets, end):
     """The moments intent_node says the hand is gone while the drone was told
     to move: (t, back) with t the first "no hand" intent and `back` the next
-    intent with a hand (or `end`). A loss while the target was already zero
-    (hovering) shows nothing and is left out."""
+    intent that commands something again, any intent but NEUTRAL (or `end`).
+    A hand that comes back shows "unconfirmed" first, still NEUTRAL: the
+    target stays zero, so the loss goes on. A loss while the target was
+    already zero (hovering) shows nothing and is left out."""
     losses = []
     runs = segments(intents, end)
     for i, (start, _stop, _intent, reason) in enumerate(runs):
@@ -121,7 +127,7 @@ def hand_losses(intents, targets, end):
             continue
         back = end
         for later in runs[i + 1 :]:
-            if later[3] not in NO_HAND_REASONS:
+            if later[2] != NEUTRAL:
                 back = later[0]
                 break
         losses.append((start, back))
@@ -214,6 +220,23 @@ def no_arming_check(arming):
     else:
         state = "never armed"
     return Check(name, True, f"{state}, no arming during it, {len(arming)} samples")
+
+
+# ---------- #202's evidence: the rosbag ----------
+def bag_check(running_at_stop, files):
+    """running_at_stop: ros2 bag record was still running when the recording
+    ended (it did not die on the way). files: {name: size in bytes} of the
+    bag folder after it stopped. Passes with metadata.yaml and a non-empty
+    .mcap file."""
+    name = "rosbag written (#202 evidence)"
+    if not running_at_stop:
+        return Check(name, False, "ros2 bag record had stopped before the end")
+    if "metadata.yaml" not in files:
+        return Check(name, False, "no metadata.yaml in bag/")
+    mcap = sum(size for f, size in files.items() if f.endswith(".mcap"))
+    if mcap <= 0:
+        return Check(name, False, "no data: the .mcap file is missing or empty")
+    return Check(name, True, f"{mcap / 1e6:.1f} MB of MCAP")
 
 
 def all_checks(intents, targets, velocities, arming, end):

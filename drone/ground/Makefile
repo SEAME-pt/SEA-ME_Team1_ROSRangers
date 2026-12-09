@@ -85,7 +85,8 @@
 #                   Gazebo's window, recorded for RECORD_SEC seconds (default
 #                   180; Ctrl+C stops it early), then judged: each move
 #                   shown, the speed limits, a hand loss (zero, hover), no
-#                   arming. Rosbag + summary.md in logs/sim-record/<start time>/
+#                   arming, the rosbag written. Rosbag + summary.md in
+#                   logs/sim-record/<start time>/
 #   make sim-down   stop the simulation
 #   make px4-image  rebuild the PX4 image (after a change to its Dockerfile)
 #   The mask (axes the ground owns) is config/sim.yaml's (15; ADR-025 F24):

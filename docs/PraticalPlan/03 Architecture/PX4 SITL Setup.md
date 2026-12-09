@@ -232,8 +232,9 @@ The terminal shows the live table, as in `make sim`. `sim_record` sends nothing:
 |---|---|
 | Each move | forward, backward, left, right and descend were each shown with a hand and moved `mission_node`'s target the right way |
 | REQ-CTL-001 | every target within 0.3 m/s lateral, 0.2 m/s vertical, 20 °/s yaw |
-| REQ-SAF-017 | each hand loss while moving gives a zero target within 0.25 s that stays zero; after a loss of 6.5 s or more, from 2.5 s after it for 4 s, the measured horizontal and vertical speed ≤ 0.1 m/s (no drift check) |
+| REQ-SAF-017 | each hand loss while moving gives a zero target within 0.25 s that stays zero until a move is commanded again; after a loss of 6.5 s or more, from 2.5 s after it for 4 s, the measured horizontal and vertical speed ≤ 0.1 m/s (no drift check) |
 | No arming | PX4 never goes from disarmed to armed during the recording (`sim_start.sh` armed it before) |
+| Rosbag | `ros2 bag record` still ran when the recording ended, and `bag/` holds `metadata.yaml` and a non-empty `.mcap` |
 
 When it stops it prints `summary.md`; the exit code is the result. To attach a run to an issue: paste `summary.md` and attach the zipped run folder (§7.7).
 

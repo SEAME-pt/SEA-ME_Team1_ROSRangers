@@ -7,6 +7,7 @@ from sim_smoke.record_checks import (
     HOVER_WINDOW_SEC,
     REQUIRED_MOVES,
     all_checks,
+    bag_check,
     gesture_check,
     gesture_checks,
     hand_losses,
@@ -153,6 +154,38 @@ def test_hand_back_ends_the_loss():
     assert hand_losses(intents, targets, end) == [(1.0, 2.0)]
 
 
+def test_hand_back_unconfirmed_keeps_the_loss_going():
+    # the hand is back but not confirmed yet: still NEUTRAL, the target stays
+    # zero, so the loss lasts until a move is commanded again
+    intents, targets, end = flight(
+        [
+            (1.0, "MOVE_RIGHT", "ok", RIGHT),
+            (1.0, "NEUTRAL", "no_hand", ZERO),
+            (0.5, "NEUTRAL", "unconfirmed", ZERO),
+            (1.0, "MOVE_LEFT", "ok", (0.0, 0.3, 0.0, 0.0)),
+        ]
+    )
+    assert hand_losses(intents, targets, end) == [(1.0, 2.5)]
+
+
+def test_hand_back_before_the_zero_tick_still_passes():
+    # PR #291 review: the hand shows again 30 ms after "no hand", before
+    # mission_node's zero at +40 ms. The drone did the right thing.
+    intents = [
+        (9.0, "MOVE_FORWARD", "ok"),
+        (10.0, "NEUTRAL", "no_hand"),
+        (10.03, "NEUTRAL", "unconfirmed"),
+    ]
+    forward = (0.3, 0.0, 0.0, 0.0)
+    targets = [(9.0 + i * 0.05, forward) for i in range(20)]
+    targets += [(10.04 + i * 0.05, ZERO) for i in range(20)]
+    losses = hand_losses(intents, targets, 12.0)
+    assert losses == [(10.0, 12.0)]
+    check = loss_zero_check(losses, targets)
+    assert check.ok, check
+    assert "slowest zero 40 ms" in check.detail
+
+
 def test_no_hand_while_hovering_is_not_a_loss():
     intents, targets, end = flight(
         [(1.0, "ENGAGE", "ok", ZERO), (1.0, "NEUTRAL", "no_hand", ZERO)]
@@ -281,6 +314,33 @@ def test_arming_during_the_recording_fails():
 
 def test_no_vehicle_status_fails():
     assert not no_arming_check([]).ok
+
+
+# ---------- the rosbag ----------
+def test_bag_written_passes():
+    files = {"metadata.yaml": 10256, "bag_0.mcap": 2_422_814}
+    check = bag_check(True, files)
+    assert check.ok
+    assert check.detail == "2.4 MB of MCAP"
+
+
+def test_bag_recorder_died_fails():
+    files = {"metadata.yaml": 10256, "bag_0.mcap": 2_422_814}
+    check = bag_check(False, files)
+    assert not check.ok
+    assert "stopped before the end" in check.detail
+
+
+def test_bag_without_metadata_fails():
+    check = bag_check(True, {"bag_0.mcap": 100})
+    assert not check.ok
+    assert "metadata.yaml" in check.detail
+
+
+def test_bag_with_no_data_fails():
+    assert not bag_check(True, {"metadata.yaml": 10, "bag_0.mcap": 0}).ok
+    assert not bag_check(True, {"metadata.yaml": 10}).ok
+    assert not bag_check(True, {}).ok
 
 
 # ---------- the whole run ----------

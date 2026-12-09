@@ -257,6 +257,15 @@ def test_record_bag_killed_when_it_hangs(scenarios):
     assert proc.killed
 
 
+def test_record_bag_files_lists_sizes(scenarios, tmp_path):
+    (tmp_path / "metadata.yaml").write_text("x" * 5)
+    (tmp_path / "bag_0.mcap").write_bytes(b"")
+    (tmp_path / "sub").mkdir()  # folders are not files
+    files = scenarios.record.bag_files(str(tmp_path))
+    assert files == {"metadata.yaml": 5, "bag_0.mcap": 0}
+    assert scenarios.record.bag_files(str(tmp_path / "missing")) == {}
+
+
 def test_record_bag_already_stopped_is_left_alone(scenarios):
     proc = _Proc(done=True)
     scenarios.record.stop_process(proc)
