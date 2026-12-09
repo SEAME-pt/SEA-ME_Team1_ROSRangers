@@ -156,7 +156,7 @@ Values proposed 2026-10-20 ([[ADR-016 Flow Sensor Path|ADR-016]] update). The te
 
 | ID | Requirement | Source | Verification | Level | Status |
 |---|---|---|---|---|---|
-| REQ-SEN-001 | The MTF-02P gives the height and the flow that Betaflight's ALTHOLD and Position Hold rely on: with the drone level and still, the rangefinder reads within **±5 cm** of the true height from **0.5 m to 1.5 m**; over the cage floor at 0.3–0.7 m the flow quality stays at or above **30** (`poshold_opticalflow_quality_min`) and its scale (\|flow sum\| × height ÷ distance) is the same at both heights within **±20 %**. Bench on 2026-12-09: height within 2 cm from 0.5 to 1.5 m (6 cm low at 0.2 m), flow quality 91–122, scale 172–222 (#200). | [[MTF-02P Bench Results]] · [[ADR-016 Flow Sensor Path\|ADR-016]] | test | bench props off (#200); the cage floor before #240 | draft |
+| REQ-SEN-001 | The MTF-02P gives the height and the flow that Betaflight's ALTHOLD and Position Hold rely on: with the drone level and still, the rangefinder reads within **±5 cm** of the true height from **0.5 m to 1.5 m**; over the cage floor at 0.3–0.7 m the flow quality stays at or above **30** (`poshold_opticalflow_quality_min`) and its scale (\|flow sum\| × height ÷ distance) is the same at both heights within **±20 %**. Bench on 2026-12-09: height within 2 cm from 0.5 to 1.5 m (6 cm low at 0.2 m), flow quality 91–122, scale 172–222 (#200). These are on the lab floor; the cage floor is to be repeated before #240. | [[MTF-02P Bench Results]] · [[ADR-016 Flow Sensor Path\|ADR-016]] | test | bench props off (#200); the cage floor before #240 | draft |
 
 The IDs in [[Dev_Strategy]] §15 (`REQ-NAV-001` and similar) are illustrative examples, not entries.
 

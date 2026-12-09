@@ -17,14 +17,14 @@ tags:
 
 ## 1. Set-up
 
-- **Drone:** the 2.5" drone, Betaflight 2026.6.2 with `diff_all_2026-12-09_142221.txt` (`drone/config/betaflight/2026.6.2/`). The MTF-02P is on UART1 with `feature RANGEFINDER`, `feature OPTICALFLOW`, `opticalflow_rotation = 270` and `opticalflow_flip_x = ON` (#108, [[ADR-016 Flow Sensor Path|ADR-016]] update 2026-12-03).
+- **Drone:** the 2.5" drone, Betaflight 2026.6.2 with `diff_all_2026-12-09_142221.txt` (`drone/config/betaflight/2026.6.2/`, committed with #292 / #236; it differs from `diff_all_2026-12-04_115330.txt` only by `alt_hold_deadband = 40`, which does not touch these sensors). The MTF-02P is on UART1 with `feature RANGEFINDER`, `feature OPTICALFLOW`, `opticalflow_rotation = 270` and `opticalflow_flip_x = ON` (#108, [[ADR-016 Flow Sensor Path|ADR-016]] update 2026-12-03).
 - **Conditions:** 2026-12-09, props off, FC disarmed (SA off), battery and USB-C in ([[Safety Rules]] #16), indoors, lab floor. Two people: one holds the drone, one runs the laptop.
-- **Height and baro:** read over the FC's USB with MSP at 5 Hz or slower. `MSP_SONAR_ALTITUDE` (58) is the MTF-02P rangefinder, and `MSP_ALTITUDE` (109) is the FC's altitude estimate, labelled "baro" below.
+- **Height and baro:** read over the FC's USB with MSP: the baro log at 5 Hz, the height log at about 17 Hz. `MSP_SONAR_ALTITUDE` (58) is the MTF-02P rangefinder, and `MSP_ALTITUDE` (109) is the FC's altitude estimate, labelled "baro" below.
 - **Flow:** raw MTF-02P frames through `serialpassthrough UART1 115200`, about 48 Hz. MSPv2 `0x1F02` is the flow and `0x1F01` the distance. These are the sensor's own values, before Betaflight's rotation, flip and gyro compensation. In the raw frame, the drone moving forward shows as negative x.
-- **Logs:** in `mtf02p_bench/` next to this note. Tables and plots come from `drone/tools/mtf02p/analyze.py`, tested by `drone/tests/tools/test_mtf02p.py`:
+- **Logs:** in `mtf02p_bench/` next to this note. Tables and plots come from `drone/tools/mtf02p/mtf02p_analyze.py`, tested by `drone/tests/tools/test_mtf02p.py`:
 
 ```bash
-python3 drone/tools/mtf02p/analyze.py \
+python3 drone/tools/mtf02p/mtf02p_analyze.py \
   --height "docs/PraticalPlan/05 Hardware/mtf02p_bench/height_2026-12-09_162523.csv" \
   --baro "docs/PraticalPlan/05 Hardware/mtf02p_bench/baro_rest_2026-12-09_161632.csv" \
   --flow "docs/PraticalPlan/05 Hardware/mtf02p_bench/flow_2026-12-09_163639.csv" \

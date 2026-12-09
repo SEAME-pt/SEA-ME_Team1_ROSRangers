@@ -1,4 +1,4 @@
-"""Unit tests of drone/tools/mtf02p/analyze.py (#200): the MTF-02P bench tables.
+"""Unit tests of drone/tools/mtf02p/mtf02p_analyze.py (#200): the MTF-02P bench tables.
 No drone, no FC."""
 
 import pathlib
@@ -11,7 +11,7 @@ sys.path.insert(
     str(pathlib.Path(__file__).resolve().parents[3] / "drone" / "tools" / "mtf02p"),
 )
 
-import analyze  # noqa: E402
+import mtf02p_analyze as analyze  # noqa: E402
 
 
 def _height_row(real, t, rangefinder, altitude):

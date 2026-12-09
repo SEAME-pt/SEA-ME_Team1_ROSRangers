@@ -11,7 +11,7 @@ In the flow log, `msg` is `of` (optical flow: a, b = flow x, y) or `rf`
 (rangefinder: a = distance in mm). `step` names a pass along the line, for
 example `30cm_pass1`; rows outside a pass have an empty step.
 
-  python3 drone/tools/mtf02p/analyze.py --height h.csv --baro b.csv --flow f.csv --plots out/
+  python3 drone/tools/mtf02p/mtf02p_analyze.py --height h.csv --baro b.csv --flow f.csv --plots out/
 """
 
 import argparse
