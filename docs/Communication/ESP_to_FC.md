@@ -413,7 +413,7 @@ The ground computer produces high-level control commands (see companion page for
 ### Phase 4 — Pilot takeover
 
 - [x] With override active and test values being sent, switch override **off** from the transmitter. Confirm via MSP_RC that the FC values return to receiver values, and that the ESP8266's continued sending has no effect. (SD on the drone, #236 on 2026-12-04, #257; CI `test_takeover_returns_every_channel_to_the_pilot`.)
-- [x] Repeat with the ESP8266 flooding or sending conflicting values (REQ-SAF-005). (Accepted, not tested. Conflicting values: the CI test above. Flooding: accepted by the team on 2026-12-10, #104: the gateway's RC timer is fixed at 20 ms, `kRcPeriodMs`, and after a stall restarts from the current time instead of sending missed frames.)
+- [x] Repeat with the ESP8266 flooding or sending conflicting values (REQ-SAF-005). (Conflicting values: the CI test above. Flooding: accepted, not tested, by the team on 2026-12-10, #104: the gateway's RC timer is fixed at 20 ms, `kRcPeriodMs`, and after a stall restarts from the current time instead of sending missed frames.)
 - [x] Confirm ARM and the override-off switch **cannot** be driven from MSP (REQ-SAF-003, REQ-SAF-004). (CI `test_arm_and_override_switch_cannot_be_set_over_msp`, Betaflight SITL.)
 - [x] Confirm that arming cannot be achieved via the ESP8266 path. (HIL "ESP never arms"; no arming in any bench session, #104, #245.)
 
