@@ -3,7 +3,7 @@ title: Requirements
 type: plan
 status: active
 date: 2026-10-21
-updated: 2026-12-09
+updated: 2026-12-10
 project: SEA autonomous drone
 tags:
   - plan
@@ -77,9 +77,9 @@ Levels, from cheapest to most expensive: **unit** (C++ / Python, golden vectors)
 |---|---|---|---|---|---|
 | REQ-SAF-001 | Independent receiver path: ELRS receiver to FC stays independent of the ESP8266; the pilot never needs the ESP8266 link. | [[ESP_to_FC]] §8 | inspection | bench: wiring + `diff all` | accepted |
 | REQ-SAF-002 | Pilot retains takeover: switching MSP override off with an ELRS switch (the takeover switch, [[ADR-010 MSP Override\|ADR-010]] updates 2026-10-23 and 2026-12-09: SD on AUX4, LED on = pilot) takes over at any time. | [[ESP_to_FC]] §8 | test + demo | bench props off (`MSP_RC` readback, passed 2026-12-09), then cage | accepted |
-| REQ-SAF-003 | Independent ARM: ARM is a receiver-originated channel; the ESP8266/MSP path cannot arm the FC (to be confirmed by test). | [[ESP_to_FC]] §8 | test | bench props off | accepted |
+| REQ-SAF-003 | Independent ARM: ARM is a receiver-originated channel; the ESP8266/MSP path cannot arm the FC (to be confirmed by test). | [[ESP_to_FC]] §8 | test | bench props off. **2026-12-10 (#104):** confirmed by CI `test_arm_and_override_switch_cannot_be_set_over_msp` (Betaflight 2026.6.2 SITL: an ESP sending ARM high does not arm the FC); no arming through the ESP in any bench session | accepted |
 | REQ-SAF-004 | Takeover channel not overridable: ARM and override-switch channels are not among those overridable via MSP (enforcement TBD). | [[ESP_to_FC]] §8 | inspection + test | `diff all` + bench props off | draft |
-| REQ-SAF-005 | Takeover works when the ESP8266 misbehaves (still sending, crashed or flooding the UART); to be demonstrated. | [[ESP_to_FC]] §8 | test | bench props off: fault injection F1–F9 ([[ESP_to_FC]] §11), in #104 before Phase 4 (moved from #236, 2026-12-09) | accepted |
+| REQ-SAF-005 | Takeover works when the ESP8266 misbehaves (still sending, crashed or flooding the UART); to be demonstrated. | [[ESP_to_FC]] §8 | test | bench props off: fault injection F1–F9 ([[ESP_to_FC]] §11), in #104 before Phase 4 (moved from #236, 2026-12-09). **2026-12-10 (#104, team decision by BrunoBMFT):** still sending: CI `test_takeover_returns_every_channel_to_the_pilot` (Betaflight SITL); crashed: accepted as "MSP frames stop", after which the FC gives the masked channels back to the radio (D1, D2, D3, ESP-S2-08); flooding: accepted, the gateway's RC timer is fixed at 20 ms and does not send missed frames in a burst ([[ESP_to_FC]] §9). Mask 8 only | accepted |
 | REQ-SAF-006 | Takeover works across link events (ESP8266 reboot, UART disconnect, receiver loss); behaviour must be known. | [[ESP_to_FC]] §8 | test | bench props off | accepted |
 | REQ-SAF-007 | Pilot awareness: pilot or safety observer can tell whether override is active (mechanism TBD). | [[ESP_to_FC]] §8 | inspection + demo | OSD / LED config, then cage | draft |
 | REQ-SAF-008 | Unchanged ELRS configuration: the ESP8266 link requires no disabled or weakened receiver failsafe or arming safeguard. | [[ESP_to_FC]] §8 | inspection | `diff all` compared with the baseline | accepted |
