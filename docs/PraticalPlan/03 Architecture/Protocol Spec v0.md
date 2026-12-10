@@ -2,9 +2,9 @@
 title: Protocol Spec v0 (Ground ↔ ESP)
 type: interface-spec
 status: accepted
-version: 1.6.3
+version: 1.6.4
 date: 2026-10-12
-updated: 2026-11-25
+updated: 2026-12-07
 project: SEA autonomous drone
 aliases:
   - Communication Message Specification
@@ -227,6 +227,8 @@ Source: [`drone/lib/protocol/include/sd/frame.hpp` L46–54](https://github.com/
 
 Clamps apply on the ground **and** on the ESP, the last point under team control (FC-08).
 
+**Yaw sign (wire convention, agreed on #244, 2026-12-07):** a positive SETPOINT `yaw_rate` is stick right (above 1500 µs), so the drone turns **clockwise seen from above**, Betaflight's own convention. The ESP passes the value straight through. This settles the SETPOINT convention only, not the ROS signs: `/control/attitude_setpoint` uses REP-103 (+ = turn left) for now and may change in a later issue; if it does, only the flip in `flight_interface` moves. When the ESP backend gets a mapping from ROS to SETPOINT (today it sends mode 0, [[ADR-025 flight_interface Ground Node|ADR-025]] F6), it must flip the sign the same way the PX4 backend does (REP-103 + = turn left → SETPOINT yaw −; ThiagoTEP), and come with a unit test that pins the sign, like `test_flu_to_frd_keeps_roll_and_flips_pitch_and_yaw_rate` for the PX4 backend (Dot99; BrunoBMFT as safety pilot).
+
 In the C++ library, `setpoint_to_rc` (#99) does only the clamp and map step. Choosing neutral for `mode 0`, a stale setpoint or an unmasked throttle is the link state machine's job (#102).
 
 ## 6. Test vectors
@@ -395,6 +397,7 @@ Only `rx_rejected` wraps. The u16 counters of `FC_HEALTH` (§3) keep saturating 
 | 2026-11-19 | 1.6.1 | No wire change. §7.5 states when a `rx_rejected` wrap can be missed and why a replayed `STATE` can't fake one; the ground restarts the total after a `STATE` gap longer than 3 s, so a missed wrap needs 65,536 rejects within 3 s (#149, PR #223, BrunoBMFT's and ThiagoTEP's reviews). |
 | 2026-11-20 | 1.6.2 | No wire change. Glossary: `LINK_FAILSAFE` is left through `RESUME_REQUEST`, a confirmed new session or a `BYE`, as in [[ESP Link State Machine]] §1 and §1.1 (it said "only `RESUME_REQUEST`"). Code excerpts from `frame.hpp` and `3_header.json` added in §1, §3 and §6 (#214). |
 | 2026-11-25 | 1.6.3 | No wire change. The late bound of 200 ms (§4 rule 3a) is **confirmed**, no longer provisional (#219, safety pilot BrunoBMFT). ESP-S1-09 re-run with the real `t_send_us`, 3 cage runs: in normal traffic nothing was refused (worst lateness 78 ms); one ~400 ms Wi-Fi stall delivered only frames 215–456 ms late, which were refused and caused one link failsafe at every bound from 100 to 250 ms. The criterion is stated as: "No extra failsafe from refusing frames younger than the bound. A stall that only delivers frames older than the bound counts as a link loss, and the failsafe it causes is expected." `kLateBoundMs` unchanged. |
+| 2026-12-07 | 1.6.4 | No wire change. Yaw sign of `SETPOINT.yaw_rate` written down (§5): + = stick right = clockwise seen from above; a future ROS → SETPOINT mapping in the ESP backend flips the REP-103 sign and pins it with a unit test. Agreed on #244 (ThiagoTEP, Dot99, BrunoBMFT). |
 
 ## 9. Glossary
 

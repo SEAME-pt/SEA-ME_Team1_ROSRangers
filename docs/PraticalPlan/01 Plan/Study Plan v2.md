@@ -2,7 +2,7 @@
 title: Study Plan v2 — Sprint 0 and Module 1
 type: plan
 date: 2026-10-15
-updated: 2026-11-30
+updated: 2026-12-09
 status: active
 version: 2.1
 project: SEA autonomous drone
@@ -140,16 +140,16 @@ tags: [plan]
 
 > [!info] Status 2026-11-24 (from the GitHub issues)
 > - **Open:** cascade controller in PX4 SITL (GitHub #199); real-time profile, due 2026-11-20 (#146); first override flight (#201), which waits for the ANGLE hover on 2026.6.2 (#134), the MSP budget spike (#123), the props-off override bench test (#104) and the FC USB connector repair (#189).
-> - **Re-scoped:** the flow velocity estimate on the bench (#200) was written for the ThoneFlow. With the MTF-02P, Betaflight estimates height and velocity itself ([[ADR-016 Flow Sensor Path|ADR-016]] update 2026-11-24), so #200 becomes a **bench check of the MTF-02P**: flow and height read over MSP against a floor tape. Position Hold depends on it, so #200 still blocks #203.
+> - **Re-scoped:** the flow velocity estimate on the bench (#200) was written for the ThoneFlow. With the MTF-02P, Betaflight estimates height and velocity itself ([[ADR-016 Flow Sensor Path|ADR-016]] update 2026-11-24), so #200 becomes a **bench check of the MTF-02P**: flow and height read over MSP against a floor tape. Position Hold depends on it, so #200 still blocks #203. *Changed 2026-11-26: the cage part of #203 moved to #240, so #200 blocks the cage hold (#240), not #203.*
 > - **Done in the same weeks:** architecture document (#98), `flight_interface` lifecycle node (#103), MSP Override in the Betaflight SITL tests (#105), HIL flash and failsafe-timing job (#106), Sprint 2 demo (#109), late-frame rejection (#204), ground restructure (#186).
 
 ## 8. Week 6 · 23–27 Nov · Position hold · *Sprint 3 demo Fri*
 
-- **All:** velocity setpoints from the ground controller hold position in the cage using the flow estimate. Throttle stays with the pilot (or ALTHOLD). Same commanded motion in PX4 SITL → **sim-to-real measurement**. *Changed 2026-11-24: the cage part is **blocked** until the MTF-02P is soldered and checked on the bench (the drone has not arrived). The SITL part goes ahead. Position hold in the cage is Betaflight Position Hold with the MTF-02P on UART1 (team, 2026-11-24), not ground velocity setpoints. The **sim-to-real measurement** compares the REQ-NAV-002 numbers (0.5 m radius, ±0.3 m height, 30 s): the ground controller in PX4 SITL (#199) against Betaflight Position Hold in the cage (#203).*
+- **All:** velocity setpoints from the ground controller hold position in the cage using the flow estimate. Throttle stays with the pilot (or ALTHOLD). Same commanded motion in PX4 SITL → **sim-to-real measurement**. *Changed 2026-11-24: the cage part is **blocked** until the MTF-02P is soldered and checked on the bench (the drone has not arrived). The SITL part goes ahead. Position hold in the cage is Betaflight Position Hold with the MTF-02P on UART1 (team, 2026-11-24), not ground velocity setpoints. The **sim-to-real measurement** compares the REQ-NAV-002 numbers (0.5 m radius, ±0.3 m height, 30 s): the ground controller in PX4 SITL (#199) against Betaflight Position Hold in the cage (#203).* *Changed 2026-11-26: the cage hold is now #240 and the sim-to-real report #244 (see the status below).*
 - **E:** gestures drive the flight interface **in simulation** (hover, move, descend). *Changed 2026-11-26: no land request; it was removed in GitHub #81 (2026-10-27), and `mission_node` never asks for a landing ([[04 Mission Node]] §5).*
 
 > [!info] Status 2026-11-24 (from the GitHub issues)
-> - **Open:** gestures drive `flight_interface` in PX4 SITL (#202); the Sprint 3 demo, position hold in SITL and the cage plus the first sim-to-real measurement (#203). The cage part is blocked until the MTF-02P is fitted (the drone has not arrived) and waits for #201.
+> - **Open:** gestures drive `flight_interface` in PX4 SITL (#202); the Sprint 3 demo, position hold in SITL and the cage plus the first sim-to-real measurement (#203). The cage part is blocked until the MTF-02P is fitted (the drone has not arrived) and waits for #201. *Changed 2026-11-26: see the entry below. Done 2026-11-27: hover, move and descend from the webcam through `px4_offboard_bridge`, all criteria passed (`dev` at `7b3877a`).*
 > - The gaps found by the 2026-11-24 docs review (a sensor REQ, Module 2 owners and REQs, Module 1 close-out issues, the second track label, the motor pole and 5V checks) go to **Sprint 4 planning** (Sprint 4 starts 2026-11-30, the last sprint before the Christmas break and the end of Module 1).
 > - **2026-11-26:** the Sprint 3 demo (#203) shows gestures flying PX4 SITL (hover, move, descend). Position hold in SITL stays in #199. The cage part moved to #240 and waits for the flight cage (#239): no props-on flights until it is set up. The sim-to-real report is #244, props off.
 
@@ -184,7 +184,7 @@ Tracks B, C and E rotate between people ([[Team Tracks]] §1), so each deliverab
 | Real-time profile (Betaflight `tasks` + ESP loop jitter, plotted from logs) | D | 2026-11-20 (week 5) | REQ-SW-005 |
 | Sim-to-real report: [[Sim-to-Real Report]] (#244; Betaflight SITL run automated 2026-11-30) | E | 2026-12-11 | REQ-SYS-002 |
 | E-stop under fault injection (sim, HIL, cage); one command per fault in the [[E-stop Fault Runbook]] (#258, 2026-11-30) | A + C | rehearsal 2026-12-04, live 2026-12-11 | REQ-SAF-021 |
-| Kill switch and pilot takeover | A | bench done 2026-10-22; cage before the first override flight | REQ-SAF-022, REQ-SAF-002 |
+| Kill switch and pilot takeover | A | kill switch bench 2026-10-22; takeover SD mapped 2026-12-02, `override_active` and `MSP_RC` checked props off 2026-12-04 / 2026-12-09; takeover with the ESP misbehaving in #104; cage before the first override flight | REQ-SAF-022, REQ-SAF-002 |
 
 Requirement IDs are listed in [[Requirements]]. See also [[Weekly Rituals]].
 
@@ -238,6 +238,6 @@ Requirement IDs are listed in [[Requirements]]. See also [[Weekly Rituals]].
 | **Track (A–E)** | The five ownership areas: A flight-safety, B embedded-link, C ground-ros2, D ci-test, E sim-gestures ([[Team Tracks]]). |
 | **E-stop** | Emergency stop: when something fails, the drone is brought to a safe stop, in the air or on the ground. The faults it must cover are in [[Testing Strategy]] §2. |
 | **Kill switch** | SA on the RadioMaster, which is also the ARM switch: releasing it disarms and stops the motors ([[Radio Link Tests]] RL-12). |
-| **Takeover switch** | The MSP Override switch on the radio: turning it off ends ground control, and from then on the drone takes commands only from the radio (ADR-010). It is **SD**, held: released = radio only (team, confirmed by the safety pilot 2026-11-24, ADR-010); its AUX channel is not mapped yet (#236). |
+| **Takeover switch** | The MSP Override switch on the radio: turning it off ends ground control, and from then on the drone takes commands only from the radio (ADR-010). It is **SD**, a 2-position switch on CH8 (AUX4): **LED on = pilot**, radio only; LED off = ground control may run (ADR-010 update 2026-12-09, #236). The radio warns at power-on unless SD is in the pilot position. |
 | **Cascade controller** | Two loops in a row: the ground's velocity loop sets the attitude, the flight controller's attitude loop sets the motors. |
 | **Ground truth** | Gazebo's own position of the model, not PX4's estimate of it; `make sim-hold` judges on it. |

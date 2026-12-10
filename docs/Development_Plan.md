@@ -184,7 +184,7 @@ In order. When time is short, cut from the bottom.
 | 18 Oct 2026 | Sprint 0 done: docs, decisions, repos, safety induction (done, GitHub #13) | – |
 | 30 Oct 2026 | Sprint 1 demo: failsafe video and the 4.5.1 hover; FC attitude in ROS 2 with measured latency; link-loss results (#30). The Betaflight upgrade is no longer a demo dependency ([[Study Plan v2]] §4, changed 2026-10-20) | – |
 | 13 Nov 2026 | Sprint 2 demo: failsafe under fault injection (bench); HIL job green | – |
-| 27 Nov 2026 | Sprint 3 demo: position hold in the cage + PX4 SITL | – |
+| 27 Nov 2026 | Sprint 3 demo: position hold in the cage + PX4 SITL. *Changed 2026-11-26: gestures fly the drone in PX4 SITL (hover, move, descend); the cage part moved to GitHub #240. Done 2026-11-27 (#203).* | – |
 | 11 Dec 2026 | Module 1 delivery | `v0.1.0` |
 | 26 Feb 2027 | Module 2 delivery: trained gesture model, detector | `v0.2.0` |
 | 30 Apr 2027 | Module 3 delivery: multi-agent scenario, signed OTA | `v0.3.0` |

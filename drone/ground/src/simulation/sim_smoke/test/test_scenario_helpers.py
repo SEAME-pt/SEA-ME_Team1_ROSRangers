@@ -1,12 +1,16 @@
-"""Unit tests of the scenario helpers (smoke_scenario.py, hold_scenario.py)
+"""Unit tests of the scenario helpers (smoke_scenario.py, hold_scenario.py,
+record_scenario.py)
 with every ROS, PX4 and Gazebo import stubbed: they run on any machine, as
 in CI's sim-smoke-python job. The scenarios themselves need PX4 SITL
-(make sim-smoke, make sim-hold)."""
+(make sim-smoke, make sim-hold, make sim-record)."""
 
 import importlib
 import math
+import signal
+import subprocess
 import sys
 import threading
+import time
 import types
 
 import pytest
@@ -18,6 +22,7 @@ STUBBED = (
     "rclpy.qos",
     "rclpy.parameter",
     "rclpy.parameter_client",
+    "rclpy.signals",
     "ament_index_python",
     "ament_index_python.packages",
     "px4_msgs",
@@ -30,6 +35,13 @@ STUBBED = (
     "gz.msgs10",
     "gz.msgs10.pose_v_pb2",
     "gz.transport13",
+)
+
+
+SCENARIOS = (
+    "sim_smoke.smoke_scenario",
+    "sim_smoke.hold_scenario",
+    "sim_smoke.record_scenario",
 )
 
 
@@ -55,12 +67,15 @@ def scenarios(monkeypatch):
     except ImportError:
         monkeypatch.setitem(sys.modules, "yaml", _Anything("yaml"))
         has_yaml = False
-    for name in ("sim_smoke.smoke_scenario", "sim_smoke.hold_scenario"):
+    for name in SCENARIOS:
         monkeypatch.delitem(sys.modules, name, raising=False)
     smoke = importlib.import_module("sim_smoke.smoke_scenario")
     hold = importlib.import_module("sim_smoke.hold_scenario")
-    yield types.SimpleNamespace(smoke=smoke, hold=hold, has_yaml=has_yaml)
-    for name in ("sim_smoke.smoke_scenario", "sim_smoke.hold_scenario"):
+    record = importlib.import_module("sim_smoke.record_scenario")
+    yield types.SimpleNamespace(
+        smoke=smoke, hold=hold, record=record, has_yaml=has_yaml
+    )
+    for name in SCENARIOS:
         sys.modules.pop(name, None)
 
 
@@ -180,3 +195,85 @@ def test_neutral_phase_refuses_without_a_controller(scenarios):
         checks, notes = scenarios.hold.neutral_phase(node)
         assert [c.ok for c in checks] == [False] and notes == []
         assert node.sets == []
+
+
+# ---------- record_scenario (make sim-record, #202) ----------
+def test_record_parse_json_keeps_only_objects(scenarios):
+    parse_json = scenarios.record.parse_json
+    assert parse_json('{"intent":"MOVE_LEFT","reason":"ok"}') == {
+        "intent": "MOVE_LEFT",
+        "reason": "ok",
+    }
+    assert parse_json("[1, 2]") == {}
+    assert parse_json("{") == {}
+    assert parse_json(None) == {}
+
+
+def test_record_stops_when_asked(scenarios, capsys):
+    node = types.SimpleNamespace(status=lambda: "mission ENGAGED")
+    stop = threading.Event()
+    stop.set()
+    started = time.monotonic()
+    scenarios.record.record(node, duration=60.0, stop=stop)
+    assert time.monotonic() - started < 1.0  # not the 60 s
+    assert "stopped after 0 s" in capsys.readouterr().out
+
+
+def test_record_says_when_the_duration_is_up(scenarios, capsys):
+    node = types.SimpleNamespace(status=lambda: "mission IDLE")
+    scenarios.record.record(node, duration=0.05, stop=threading.Event())
+    out = capsys.readouterr().out
+    assert "0 of 0 s: mission IDLE" in out
+    assert "0 s recorded" in out
+
+
+class _Proc:
+    def __init__(self, exits_on_sigint=True, done=False):
+        self.signals = []
+        self.killed = False
+        self._exits = exits_on_sigint
+        self._done = done
+
+    def poll(self):
+        if self._done:
+            return 0
+        return None
+
+    def send_signal(self, sig):
+        self.signals.append(sig)
+
+    def wait(self, timeout):
+        if not self._exits:
+            raise subprocess.TimeoutExpired("ros2 bag", timeout)
+        return 0
+
+    def kill(self):
+        self.killed = True
+
+
+def test_record_bag_stopped_with_sigint(scenarios):
+    proc = _Proc()
+    scenarios.record.stop_process(proc)
+    assert proc.signals == [signal.SIGINT]
+    assert not proc.killed
+
+
+def test_record_bag_killed_when_it_hangs(scenarios):
+    proc = _Proc(exits_on_sigint=False)
+    scenarios.record.stop_process(proc)
+    assert proc.killed
+
+
+def test_record_bag_files_lists_sizes(scenarios, tmp_path):
+    (tmp_path / "metadata.yaml").write_text("x" * 5)
+    (tmp_path / "bag_0.mcap").write_bytes(b"")
+    (tmp_path / "sub").mkdir()  # folders are not files
+    files = scenarios.record.bag_files(str(tmp_path))
+    assert files == {"metadata.yaml": 5, "bag_0.mcap": 0}
+    assert scenarios.record.bag_files(str(tmp_path / "missing")) == {}
+
+
+def test_record_bag_already_stopped_is_left_alone(scenarios):
+    proc = _Proc(done=True)
+    scenarios.record.stop_process(proc)
+    assert proc.signals == []

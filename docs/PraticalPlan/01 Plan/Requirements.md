@@ -3,7 +3,7 @@ title: Requirements
 type: plan
 status: active
 date: 2026-10-21
-updated: 2026-11-24
+updated: 2026-12-10
 project: SEA autonomous drone
 tags:
   - plan
@@ -76,10 +76,10 @@ Levels, from cheapest to most expensive: **unit** (C++ / Python, golden vectors)
 | ID | Requirement | Source | Verification | Level | Status |
 |---|---|---|---|---|---|
 | REQ-SAF-001 | Independent receiver path: ELRS receiver to FC stays independent of the ESP8266; the pilot never needs the ESP8266 link. | [[ESP_to_FC]] §8 | inspection | bench: wiring + `diff all` | accepted |
-| REQ-SAF-002 | Pilot retains takeover: switching MSP override off with an ELRS switch (the takeover switch, [[ADR-010 MSP Override\|ADR-010]] update 2026-10-23) takes over at any time. | [[ESP_to_FC]] §8 | test + demo | bench props off (`MSP_RC` readback), then cage | accepted |
-| REQ-SAF-003 | Independent ARM: ARM is a receiver-originated channel; the ESP8266/MSP path cannot arm the FC (to be confirmed by test). | [[ESP_to_FC]] §8 | test | bench props off | accepted |
+| REQ-SAF-002 | Pilot retains takeover: switching MSP override off with an ELRS switch (the takeover switch, [[ADR-010 MSP Override\|ADR-010]] updates 2026-10-23 and 2026-12-09: SD on AUX4, LED on = pilot) takes over at any time. | [[ESP_to_FC]] §8 | test + demo | bench props off (`MSP_RC` readback, passed 2026-12-09), then cage | accepted |
+| REQ-SAF-003 | Independent ARM: ARM is a receiver-originated channel; the ESP8266/MSP path cannot arm the FC (to be confirmed by test). | [[ESP_to_FC]] §8 | test | bench props off. **2026-12-10 (#104):** confirmed by CI `test_arm_and_override_switch_cannot_be_set_over_msp` (Betaflight 2026.6.2 SITL: an ESP sending ARM high does not arm the FC); no arming through the ESP in any bench session | accepted |
 | REQ-SAF-004 | Takeover channel not overridable: ARM and override-switch channels are not among those overridable via MSP (enforcement TBD). | [[ESP_to_FC]] §8 | inspection + test | `diff all` + bench props off | draft |
-| REQ-SAF-005 | Takeover works when the ESP8266 misbehaves (still sending, crashed or flooding the UART); to be demonstrated. | [[ESP_to_FC]] §8 | test | bench props off: fault injection F1–F9 ([[ESP_to_FC]] §11) | accepted |
+| REQ-SAF-005 | Takeover works when the ESP8266 misbehaves (still sending, crashed or flooding the UART); to be demonstrated. | [[ESP_to_FC]] §8 | test | bench props off: fault injection F1–F9 ([[ESP_to_FC]] §11), in #104 before Phase 4 (moved from #236, 2026-12-09). **2026-12-10 (#104, team decision by BrunoBMFT):** still sending: CI `test_takeover_returns_every_channel_to_the_pilot` (Betaflight SITL); crashed: accepted as "MSP frames stop", after which the FC gives the masked channels back to the radio (D1, D2, D3, ESP-S2-08); flooding: accepted, the gateway's RC timer is fixed at 20 ms and does not send missed frames in a burst ([[ESP_to_FC]] §9). Mask 8 only | accepted |
 | REQ-SAF-006 | Takeover works across link events (ESP8266 reboot, UART disconnect, receiver loss); behaviour must be known. | [[ESP_to_FC]] §8 | test | bench props off | accepted |
 | REQ-SAF-007 | Pilot awareness: pilot or safety observer can tell whether override is active (mechanism TBD). | [[ESP_to_FC]] §8 | inspection + demo | OSD / LED config, then cage | draft |
 | REQ-SAF-008 | Unchanged ELRS configuration: the ESP8266 link requires no disabled or weakened receiver failsafe or arming safeguard. | [[ESP_to_FC]] §8 | inspection | `diff all` compared with the baseline | accepted |
@@ -144,7 +144,7 @@ Values proposed 2026-10-20 ([[ADR-016 Flow Sensor Path|ADR-016]] update). The te
 | ID | Requirement | Source | Verification | Level | Status |
 |---|---|---|---|---|---|
 | REQ-SYS-001 | An architecture document gives the layer diagram, the ROS 2 node graph, the message contracts and the timing budget (Module 1 deliverable). | [[Study Plan v2]] §5, §11.1 | inspection | review | draft |
-| REQ-SYS-002 | A sim-to-real report compares the same commanded motion in PX4 SITL and in the cage and states the measured differences (Module 1 deliverable). | [[Study Plan v2]] §8, §11.1 | analysis | SITL + cage | draft |
+| REQ-SYS-002 | A sim-to-real report compares the same commanded motion in PX4 SITL and in the cage and states the measured differences (Module 1 deliverable). 2026-12-07: the SITL and props-off bench parts are done in the [[Sim-to-Real Report]] (#244); the cage part is pending #240. | [[Study Plan v2]] §8, §11.1 | analysis | SITL + cage | draft |
 
 ### Hardware (`REQ-HW`)
 
@@ -152,7 +152,13 @@ Values proposed 2026-10-20 ([[ADR-016 Flow Sensor Path|ADR-016]] update). The te
 |---|---|---|---|---|---|
 | REQ-HW-001 | The flight battery is a 4S pack of at most **850 mAh**, the maximum for this drone (team, 2026-10-23). | [[Hardware Inventory]] · [[Battery Log]] | inspection | every session (Battery Log) | accepted |
 
-Category `REQ-SEN` has no requirement yet. The IDs in [[Dev_Strategy]] §15 (`REQ-NAV-001` and similar) are illustrative examples, not entries.
+### Sensors (`REQ-SEN`)
+
+| ID | Requirement | Source | Verification | Level | Status |
+|---|---|---|---|---|---|
+| REQ-SEN-001 | The MTF-02P gives the height and the flow that Betaflight's ALTHOLD and Position Hold rely on: with the drone level and still, the rangefinder reads within **±5 cm** of the true height from **0.5 m to 1.5 m**; over the cage floor at 0.3–0.7 m the flow quality stays at or above **30** (`poshold_opticalflow_quality_min`) and its scale (\|flow sum\| × height ÷ distance) is the same at both heights within **±20 %**. Bench on 2026-12-09: height within 2 cm from 0.5 to 1.5 m (6 cm low at 0.2 m), flow quality 91–122, scale 172–222 (#200). These are on the lab floor; the cage floor is to be repeated before #240. | [[MTF-02P Bench Results]] · [[ADR-016 Flow Sensor Path\|ADR-016]] | test | bench props off (#200); the cage floor before #240 | draft |
+
+The IDs in [[Dev_Strategy]] §15 (`REQ-NAV-001` and similar) are illustrative examples, not entries.
 
 ## 3. Legacy ID mapping
 
@@ -219,5 +225,7 @@ Old IDs came from [[PC_to_ESP]], [[ESP_to_FC]] and [[04 Mission Node]], and from
 | **FC** | Flight Controller: on this project the OddityRC F7 AIO (STM32F722, Betaflight target `ODDITYRCF7AIO`) of the 2.5" drone. It stabilises the aircraft and takes MSP from the ESP on UART4. |
 | **E-stop** | Emergency stop: when something fails, the drone is brought to a safe stop, in the air or on the ground. The faults it must cover are in [[Testing Strategy]] §2. |
 | **Kill switch** | SA on the RadioMaster, which is also the ARM switch: releasing it disarms and stops the motors ([[Radio Link Tests]] RL-12). |
-| **Takeover switch** | The MSP Override switch on the radio: turning it off ends ground control, and from then on the drone takes commands only from the radio (ADR-010). It is **SD**, held: released = radio only (team, confirmed by the safety pilot 2026-11-24, ADR-010); its AUX channel is not mapped yet (#236). |
+| **Takeover switch** | The MSP Override switch on the radio: turning it off ends ground control, and from then on the drone takes commands only from the radio (ADR-010). It is **SD**, a 2-position switch on CH8 (AUX4): **LED on = pilot**, radio only; LED off = ground control may run (ADR-010 update 2026-12-09, #236). The radio warns at power-on unless SD is in the pilot position. |
 | **Ground truth** | Gazebo's own position of the model, not PX4's estimate of it; `make sim-hold` judges on it. |
+| **MTF-02P** | MicoAir module with a ToF rangefinder and an optical-flow sensor in one, on FC UART1 ([[ADR-016 Flow Sensor Path\|ADR-016]], [[MTF-02P Bench Results]]). |
+| **Flow quality** | The optical-flow sensor's confidence in each value, from 0 to 255. Betaflight ignores flow below `poshold_opticalflow_quality_min` (30). |

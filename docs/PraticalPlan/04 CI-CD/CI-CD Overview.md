@@ -3,7 +3,7 @@ title: CI/CD Overview
 type: ci-cd
 status: draft
 date: 2026-10-21
-updated: 2026-12-04
+updated: 2026-12-09
 project: SEA autonomous drone
 owner: Track D
 tags:
@@ -41,7 +41,7 @@ flowchart LR
 |---|---|
 | 1 Unit | GitHub-hosted: GoogleTest, pytest |
 | 2 Integration | GitHub-hosted: golden vectors C++ ⇄ Python, Betaflight SITL |
-| 3 Simulation | Team laptops: PX4 SITL + Gazebo (manual, later nightly): `make sim-smoke`, `make sim-hold` ([[PX4 SITL Setup]] §7.4, §7.5) |
+| 3 Simulation | Team laptops: PX4 SITL + Gazebo (manual, later nightly): `make sim-smoke`, `make sim-hold`, `make sim-record`, `make sim-sequence` ([[PX4 SITL Setup]] §7.4–§7.6) |
 | 4 Hardware / bench | **HIL runner** (automated) + manual props-off bench |
 | 5 Flight | Cage, with a flight-test report in Obsidian |
 
