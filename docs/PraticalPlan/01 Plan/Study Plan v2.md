@@ -168,9 +168,9 @@ tags: [plan]
 ## 11. Exit criteria for Module 1 (from the program README)
 
 - [ ] Streams velocity/attitude setpoints through the flight interface and **holds position** in PX4 SITL and in the cage (REQ-NAV-001: 0.25 m for 60 s in SITL; REQ-NAV-002: 0.5 m radius for 30 s in the cage; REQ-CTL-001 limits the gesture speeds). *SITL part done 2026-11-24 (#199): `make sim-hold`, 3 of 3 ([[PX4 SITL Setup]] §7.5). The cage part (REQ-NAV-002) is open.*
-- [ ] Link loss → the drone levels with neutral sticks (it can drift; no position hold) and the pilot takes over with the radio ([[ADR-004 ESP Failsafe|ADR-004]], 2026-10-20 and 2026-10-23; REQ-SAF-009, REQ-SAF-013, REQ-SAF-014, REQ-SAF-017). Betaflight's own RX failsafe (DROP on radio loss) is a separate failsafe.
-- [ ] Green CI: build, unit tests, static analysis, coverage > 80 % (90 % on the ROS 2 nodes), HIL job (REQ-SW-003, REQ-SW-004).
-- [ ] Real-time profile plotted (REQ-SW-005). Sim-to-real report (REQ-SYS-002). E-stop under fault injection (REQ-SAF-002, REQ-SAF-005, REQ-SAF-021).
+- [ ] Link loss → the drone levels with neutral sticks (it can drift; no position hold) and the pilot takes over with the radio ([[ADR-004 ESP Failsafe|ADR-004]], 2026-10-20 and 2026-10-23; REQ-SAF-009, REQ-SAF-013, REQ-SAF-014, REQ-SAF-017). Betaflight's own RX failsafe (DROP on radio loss) is a separate failsafe. *Shown props off on 2026-12-10, not in flight: HIL H1 in CI, drone D1–D3 (link failsafe 253–274 ms, then the radio's yaw back with SD still at ground control) and D8 ([[E-stop Fault Runbook]] §6, #245, #257). In flight it waits for the cage (#239).*
+- [x] Green CI: build, unit tests, static analysis, coverage > 80 % (90 % on the ROS 2 nodes), HIL job (REQ-SW-003, REQ-SW-004). *Met 2026-12-10: the 12 required `ci` jobs green on the release PR #287, `hil` green on `dev` at 67e5007 (#28, #106, #246).*
+- [x] Real-time profile plotted (REQ-SW-005). Sim-to-real report (REQ-SYS-002). E-stop under fault injection (REQ-SAF-002, REQ-SAF-005, REQ-SAF-021). *Met 2026-12-10: real-time profile #146; [[Sim-to-Real Report]] accepted 2026-12-07 (#244); E-stop results in the [[E-stop Fault Runbook]] §6, SITL, HIL and drone props off (#245, #259).*
 
 ### 11.1 Module 1 deliverables
 
