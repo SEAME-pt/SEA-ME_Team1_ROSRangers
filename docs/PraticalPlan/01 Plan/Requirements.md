@@ -152,7 +152,13 @@ Values proposed 2026-10-20 ([[ADR-016 Flow Sensor Path|ADR-016]] update). The te
 |---|---|---|---|---|---|
 | REQ-HW-001 | The flight battery is a 4S pack of at most **850 mAh**, the maximum for this drone (team, 2026-10-23). | [[Hardware Inventory]] · [[Battery Log]] | inspection | every session (Battery Log) | accepted |
 
-Category `REQ-SEN` has no requirement yet. The IDs in [[Dev_Strategy]] §15 (`REQ-NAV-001` and similar) are illustrative examples, not entries.
+### Sensors (`REQ-SEN`)
+
+| ID | Requirement | Source | Verification | Level | Status |
+|---|---|---|---|---|---|
+| REQ-SEN-001 | The MTF-02P gives the height and the flow that Betaflight's ALTHOLD and Position Hold rely on: with the drone level and still, the rangefinder reads within **±5 cm** of the true height from **0.5 m to 1.5 m**; over the cage floor at 0.3–0.7 m the flow quality stays at or above **30** (`poshold_opticalflow_quality_min`) and its scale (\|flow sum\| × height ÷ distance) is the same at both heights within **±20 %**. Bench on 2026-12-09: height within 2 cm from 0.5 to 1.5 m (6 cm low at 0.2 m), flow quality 91–122, scale 172–222 (#200). These are on the lab floor; the cage floor is to be repeated before #240. | [[MTF-02P Bench Results]] · [[ADR-016 Flow Sensor Path\|ADR-016]] | test | bench props off (#200); the cage floor before #240 | draft |
+
+The IDs in [[Dev_Strategy]] §15 (`REQ-NAV-001` and similar) are illustrative examples, not entries.
 
 ## 3. Legacy ID mapping
 
@@ -221,3 +227,5 @@ Old IDs came from [[PC_to_ESP]], [[ESP_to_FC]] and [[04 Mission Node]], and from
 | **Kill switch** | SA on the RadioMaster, which is also the ARM switch: releasing it disarms and stops the motors ([[Radio Link Tests]] RL-12). |
 | **Takeover switch** | The MSP Override switch on the radio: turning it off ends ground control, and from then on the drone takes commands only from the radio (ADR-010). It is **SD**, a 2-position switch on CH8 (AUX4): **LED on = pilot**, radio only; LED off = ground control may run (ADR-010 update 2026-12-09, #236). The radio warns at power-on unless SD is in the pilot position. |
 | **Ground truth** | Gazebo's own position of the model, not PX4's estimate of it; `make sim-hold` judges on it. |
+| **MTF-02P** | MicoAir module with a ToF rangefinder and an optical-flow sensor in one, on FC UART1 ([[ADR-016 Flow Sensor Path\|ADR-016]], [[MTF-02P Bench Results]]). |
+| **Flow quality** | The optical-flow sensor's confidence in each value, from 0 to 255. Betaflight ignores flow below `poshold_opticalflow_quality_min` (30). |

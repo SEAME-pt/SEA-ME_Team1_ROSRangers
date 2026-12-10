@@ -3,7 +3,7 @@ title: Height Sensor Study
 type: hardware
 status: accepted
 date: 2026-11-06
-updated: 2026-11-24
+updated: 2026-12-09
 project: SEA autonomous drone
 tags:
   - hardware
@@ -184,7 +184,7 @@ The sensor improves stability; it does not replace the safety rules. The safety 
 
 ## 7. Related pages
 
-- [[ADR-016 Flow Sensor Path|ADR-016]] · [[ADR-010 MSP Override|ADR-010]] · [[ADR-014 Betaflight Version|ADR-014]] · [[ADR-011 FC UART Allocation|ADR-011]] · [[ThoneFlow]] · [[Safety Rules]] · [[Hardware Inventory]]
+- [[MTF-02P Bench Results]] (bench numbers, 2026-12-09) · [[ADR-016 Flow Sensor Path|ADR-016]] · [[ADR-010 MSP Override|ADR-010]] · [[ADR-014 Betaflight Version|ADR-014]] · [[ADR-011 FC UART Allocation|ADR-011]] · [[ThoneFlow]] · [[Safety Rules]] · [[Hardware Inventory]]
 
 ## 8. Glossary
 
