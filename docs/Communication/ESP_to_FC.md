@@ -3,7 +3,7 @@ title: ESP8266 ↔ Flight Controller Serial Interface (Proposed)
 type: interface-design
 status: draft
 date: 2026-10-12
-updated: 2026-11-26
+updated: 2026-12-10
 project: SEA autonomous drone
 tags:
   - architecture
@@ -314,7 +314,7 @@ The ground computer produces high-level control commands (see companion page for
 | F1 | **ESP8266 crash/hang** | Override values may remain held (§5.2) | Pilot can take over by switching override off (REQ-SAF-002, REQ-SAF-005); the held values must not prevent takeover; the system must not rely on the ESP8266 recovering | Unknown; test |
 | F2 | **UART disconnection** (wire fault, connector, solder joint) | Same as F1 for the FC; ESP8266 may not realise | Pilot takeover remains effective; ESP8266 detects missing FC responses (readback/poll) and reports to the ground | Unknown; test |
 | F3 | **Stale commands** (ground link lost, ESP8266 keeps replaying last values, or ground stops sending) | FC may keep acting on outdated values | ESP8266 shall not keep forwarding unrefreshed commands as if current (companion page §6/§7); behaviour on loss must be agreed with the FC-side behaviour here | Unknown; policy undecided |
-| F4 | **Receiver (ELRS) loss** while override active | Interaction between receiver failsafe and MSP override is unknown | Behaviour must be understood and acceptable; must not leave the aircraft acting unexpectedly on held override values | **Unknown; highest priority to test** |
+| F4 | **Receiver (ELRS) loss** while override active | Interaction between receiver failsafe and MSP override was unknown; with `msp_override_failsafe = OFF` the RX failsafe takes over (bench 2026-12-02, mask 8, #257) | Behaviour must be understood and acceptable; must not leave the aircraft acting unexpectedly on held override values | **Tested on the bench, props off (2026-12-02, #257):** with override on (mask 8) the FC still entered RX failsafe and disarmed (DROP) 1.35 s after RXLOSS, as with override off (`msp_override_failsafe = OFF`); [[E-stop Fault Runbook]] §6, D8 |
 | F5 | **ESP8266 reboot** | Boot-time bytes on UART; override may be left held; ESP8266 returns with no state | ESP8266 shall not resume control automatically; resumption requires the handshake defined on the companion page; FC behaviour during the reboot window must be known | Unknown; test |
 | F6 | **FC reboot / brown-out** | ESP8266 may keep sending into a restarted FC | ESP8266 detects loss of FC responses and does not assume prior override state persists; arming does not occur without the pilot's ARM | Unknown; test |
 | F7 | **Wrong/garbled data on UART** (noise, baud mismatch, boot garbage) | FC could parse malformed frames | FC rejects malformed frames (to be confirmed); ESP8266 validates before sending | Unknown; test |
@@ -393,7 +393,7 @@ The ground computer produces high-level control commands (see companion page for
 
 - [ ] Confirm the ELRS receiver path works normally on UART2 (e.g. stick inputs visible in Betaflight Configurator).
 - [ ] Confirm ARM works via the receiver switch only (bench-safe conditions).
-- [ ] Record baseline FC behaviour for receiver loss (failsafe) with no MSP override. This is the reference for F4.
+- [x] Record baseline FC behaviour for receiver loss (failsafe) with no MSP override. This is the reference for F4. (2026-12-02, #257: D8 cases 1 and 2, [[E-stop Fault Runbook]] §6.)
 
 ### Phase 2 — Passive link check
 
@@ -481,7 +481,7 @@ Evidence (logs, test records, photographs) is required for each.
 | FC-07 | ESP8266 firmware path: whether AT firmware can bridge MSP, or custom firmware is needed (shared with companion page OD-01) | Implementation |  | Accepted | Custom ESP8266 firmware. [[ADR-007 Portable Protocol Library and Custom ESP Firmware\|ADR-007]] |
 | FC-08 | Command-to-channel mapping (M1–M9) | Implementation |  | Partly resolved | Normalised commands → 1000–2000 µs, 8 channels in AETR order, AUX never driven, clamps on ground and ESP: [[Protocol Spec v0]] §5. |
 | FC-09 | Which channels are overridden; how ARM/takeover channels are protected | Bench testing |  | Accepted | Staged masks 8 → 11 → 15; ARM/modes/override switch never masked; all 8 channels in every frame. [[ADR-010 MSP Override\|ADR-010]] |
-| FC-10 | Interaction of receiver failsafe with MSP override | Bench testing |  | Partly resolved | Source-verified (4.5.1): with `msp_override_failsafe` = OFF (default), ELRS loss triggers the normal failsafe, and Stage 2 replaces the flight channels. **Bench test F4 still required.** |
+| FC-10 | Interaction of receiver failsafe with MSP override | Bench testing |  | Resolved for mask 8, props off (bench 2026-12-02, #257) | Source-verified (4.5.1): with `msp_override_failsafe` = OFF (default), ELRS loss triggers the normal failsafe, and Stage 2 replaces the flight channels. Bench test F4 done 2026-12-02 (#257, [[E-stop Fault Runbook]] §6 D8): override on (mask 8, props off), RX failsafe and disarm after 1.35 s, the same as override off. Masks 11 and 15 (the ESP's values on throttle, roll and pitch during stage 1) are not tested yet. |
 | FC-11 | Held-value behaviour: what mitigation, if any, is acceptable beyond pilot takeover | Bench testing |  | Accepted (mitigation) | Pilot takeover stays primary. Upgrade to 2026.6.2, whose 300 ms freshness guard falls back to ELRS values [[ADR-014 Betaflight Version\|ADR-014]]; ESP neutral streaming [[ADR-004 ESP Failsafe\|ADR-004]]. |
 | FC-12 | Telemetry set, rates and polling/forwarding scheme (§7) | Implementation |  | Open | — |
 | FC-13 | Update rate and timeout values for the ESP8266↔FC link | Implementation |  | Method + initial value | `MSP_SET_RAW_RC` at 50 Hz, link timeout 250 ms; confirm by measurement. [[ADR-009 ESP to FC Link\|ADR-009]] |
@@ -523,7 +523,7 @@ Evidence (logs, test records, photographs) is required for each.
 ### Remaining questions (highest priority first)
 
 1. Which physical pads are the FC's UART4 (or fallback), and is it truly available?
-2. How does the FC behave with held override values on ESP crash, UART loss, ESP reboot and, above all, **receiver loss with override active**?
+2. How does the FC behave with held override values on ESP crash, UART loss, ESP reboot and, above all, **receiver loss with override active**? (Receiver loss with override active: answered on the bench on 2026-12-02 for mask 8, props off, F4 and FC-10, #257.)
 3. Can ARM and the takeover switch be guaranteed to stay out of MSP's reach? Betaflight's documented override-mask mechanism is intended to do this (FC-09); bench verification is still required.
 4. Custom ESP8266 firmware is recommended (pending approval; see companion page OD-01), because AT firmware cannot run on-device validation and loss detection. Still to confirm: that the chosen firmware meets the timing needs of the MSP link.
 5. How are UART0/USB contention, power supply and logic-level compatibility handled?
