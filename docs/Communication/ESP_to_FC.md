@@ -401,19 +401,19 @@ The ground computer produces high-level control commands (see companion page for
 
 - [x] Connect ESP8266 ↔ FC per §10 and confirm the serial port is recognised and idle. (ESP-S2-07, 2026-11-06 and, on the new FC, 2026-12-10, #104.)
 - [ ] Observe ESP8266 boot-time output and confirm no unexpected effects at the FC.
-- [x] Confirm basic MSP request/response works on the chosen port **without** enabling override (e.g. read-only queries). (ESP-S2-07: `rep` = `req` or one behind, 0 errors, 2026-12-10, #104.)
+- [x] Confirm basic MSP request/response works on the chosen port **without** enabling override (e.g. read-only queries). (ESP-S2-07 on 2026-11-06: `rep` = `req` or one behind, 0 errors. On the new FC on 2026-12-10, #104: `rep` a constant 24 behind `req`, the replies lost in the F6 reboot just before, with no new loss; `errors` 0.)
 
 ### Phase 3 — MSP_RC readback
 
 - [x] With override **not** active, read back RC values via MSP_RC and compare against known receiver stick positions. Confirms the readback path itself. (Yaw trim off centre read as the radio's value with SD at pilot: D1, D2, D3, #104.)
 - [x] Enable override in the approved configuration, send known test values via the ESP8266, and read back via MSP_RC. Confirm the FC reports the values actually in effect. (Mask 8: yaw 1000, 1350, 1650 and 2000 on #257; 2000 and 1500 in D2.)
-- [x] Verify channels **not** overridden continue to reflect the receiver. (Roll, pitch and throttle from the radio while yaw was overridden: D3, #104.)
+- [x] Verify channels **not** overridden continue to reflect the receiver. (Mask 8, 2026-12-10, #104: while the FC's yaw read the ESP's 1500, roll read 1508, pitch 1505–1508 and throttle 989, the radio's values, not the ESP's neutral. D8 case 3, #257: with override on, throttle went to the receiver's failsafe value, 885.)
 - [x] Record latency and update behaviour observed. Do not assume figures. (Command → FC latency in [[Sim-to-Real Report]], #244.)
 
 ### Phase 4 — Pilot takeover
 
 - [x] With override active and test values being sent, switch override **off** from the transmitter. Confirm via MSP_RC that the FC values return to receiver values, and that the ESP8266's continued sending has no effect. (SD on the drone, #236 on 2026-12-04, #257; CI `test_takeover_returns_every_channel_to_the_pilot`.)
-- [x] Repeat with the ESP8266 flooding or sending conflicting values (REQ-SAF-005). (Conflicting values: the CI test above. Flooding: accepted by the team on 2026-12-10, #104: the gateway's RC timer is fixed at 20 ms, `kRcPeriodMs`, and after a stall restarts from the current time instead of sending missed frames.)
+- [x] Repeat with the ESP8266 flooding or sending conflicting values (REQ-SAF-005). (Accepted, not tested. Conflicting values: the CI test above. Flooding: accepted by the team on 2026-12-10, #104: the gateway's RC timer is fixed at 20 ms, `kRcPeriodMs`, and after a stall restarts from the current time instead of sending missed frames.)
 - [x] Confirm ARM and the override-off switch **cannot** be driven from MSP (REQ-SAF-003, REQ-SAF-004). (CI `test_arm_and_override_switch_cannot_be_set_over_msp`, Betaflight SITL.)
 - [x] Confirm that arming cannot be achieved via the ESP8266 path. (HIL "ESP never arms"; no arming in any bench session, #104, #245.)
 
@@ -428,7 +428,7 @@ For each of F1–F9 that can be safely reproduced on the bench:
 
 ### Phase 6 — Review
 
-- [x] Compare observed failure behaviour with the requirements in §8/§9. (#104, BrunoBMFT, 2026-12-10: acceptable for mask 8.)
+- [x] Compare observed failure behaviour with the requirements in §8/§9. (Decisions 1–3 accepted: BrunoBMFT, #104, 2026-12-10.)
 - [ ] If MSP override failure behaviour is not acceptable, **stop**: do not proceed toward autonomous use; revisit the design (§5.3).
 - [x] Record findings; update this page's status only on evidence. (§9, 2026-12-10, #104.)
 
