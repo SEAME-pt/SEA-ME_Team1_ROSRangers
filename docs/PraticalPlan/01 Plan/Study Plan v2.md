@@ -184,7 +184,7 @@ Tracks B, C and E rotate between people ([[Team Tracks]] §1), so each deliverab
 | Real-time profile (Betaflight `tasks` + ESP loop jitter, plotted from logs) | D | 2026-11-20 (week 5) | REQ-SW-005 |
 | Sim-to-real report: [[Sim-to-Real Report]] (#244; Betaflight SITL run automated 2026-11-30) | E | 2026-12-11 | REQ-SYS-002 |
 | E-stop under fault injection (sim, HIL, cage); one command per fault in the [[E-stop Fault Runbook]] (#258, 2026-11-30) | A + C | rehearsal 2026-12-04, live 2026-12-11 | REQ-SAF-021 |
-| Kill switch and pilot takeover | A | bench done 2026-10-22; cage before the first override flight | REQ-SAF-022, REQ-SAF-002 |
+| Kill switch and pilot takeover | A | kill switch bench 2026-10-22; takeover SD mapped 2026-12-02, `override_active` and `MSP_RC` checked props off 2026-12-04 / 2026-12-09; takeover with the ESP misbehaving in #104; cage before the first override flight | REQ-SAF-022, REQ-SAF-002 |
 
 Requirement IDs are listed in [[Requirements]]. See also [[Weekly Rituals]].
 
@@ -238,6 +238,6 @@ Requirement IDs are listed in [[Requirements]]. See also [[Weekly Rituals]].
 | **Track (A–E)** | The five ownership areas: A flight-safety, B embedded-link, C ground-ros2, D ci-test, E sim-gestures ([[Team Tracks]]). |
 | **E-stop** | Emergency stop: when something fails, the drone is brought to a safe stop, in the air or on the ground. The faults it must cover are in [[Testing Strategy]] §2. |
 | **Kill switch** | SA on the RadioMaster, which is also the ARM switch: releasing it disarms and stops the motors ([[Radio Link Tests]] RL-12). |
-| **Takeover switch** | The MSP Override switch on the radio: turning it off ends ground control, and from then on the drone takes commands only from the radio (ADR-010). It is **SD**, held: released = radio only (team, confirmed by the safety pilot 2026-11-24, ADR-010); its AUX channel is not mapped yet (#236). |
+| **Takeover switch** | The MSP Override switch on the radio: turning it off ends ground control, and from then on the drone takes commands only from the radio (ADR-010). It is **SD**, a 2-position switch on CH8 (AUX4): **LED on = pilot**, radio only; LED off = ground control may run (ADR-010 update 2026-12-09, #236). The radio warns at power-on unless SD is in the pilot position. |
 | **Cascade controller** | Two loops in a row: the ground's velocity loop sets the attitude, the flight controller's attitude loop sets the motors. |
 | **Ground truth** | Gazebo's own position of the model, not PX4's estimate of it; `make sim-hold` judges on it. |

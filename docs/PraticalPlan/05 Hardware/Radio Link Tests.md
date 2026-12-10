@@ -26,6 +26,7 @@ tags:
 | Radio ELRS module | ELRS 4.1.0, CE_LBT, target "RadioMaster Pocket Internal 2.4GHz TX", team binding phrase | [[ADR-023 ELRS Firmware Version and Regulatory Domain\|ADR-023]] |
 | Receiver | BETAFPV ELRS Nano RX, ELRS 4.1.0, CE_LBT, same binding phrase | [[ADR-023 ELRS Firmware Version and Regulatory Domain\|ADR-023]] |
 | Radio mixes | CH5 (AUX1) = switch **SA** | radio, 2026-10-21 |
+| Takeover switch (added 2026-12-09) | CH8 (AUX4) = switch **SD**, type 2POS in SYS → HARDWARE (was Toggle), start-up switch warning for SD at the pilot position (LED on); FC MSP OVERRIDE on AUX4 900–1300 ([[ADR-010 MSP Override\|ADR-010]] update 2026-12-09) | radio and CLI read, 2026-12-02 and 2026-12-09 |
 | FC | Betaflight 4.5.1, UART2 Serial RX, `serialrx_provider = CRSF` | CLI read, 2026-10-21 |
 | FC modes | as in [[Betaflight Setup]] §1.1 (ARM on AUX1 1700–2100) | CLI read, 2026-10-21 |
 
@@ -93,6 +94,6 @@ Battery B1 checked before the session ([[Battery Log]]). Props off. Battery and 
 | **ESC** | Electronic Speed Controller: drives one motor. The FC's 4-in-1 ESC also stores each motor's spin direction. |
 | **Props out** | Motor layout where the front propellers sweep outwards at the front (`yaw_motors_reversed = ON` in Betaflight). |
 | **Kill switch** | SA on the RadioMaster, which is also the ARM switch: releasing it disarms and stops the motors ([[Radio Link Tests]] RL-12). |
-| **Takeover switch** | The MSP Override switch on the radio: turning it off ends ground control, and from then on the drone takes commands only from the radio (ADR-010). It is **SD**, held: released = radio only (team, confirmed by the safety pilot 2026-11-24, ADR-010); its AUX channel is not mapped yet (#236). |
+| **Takeover switch** | The MSP Override switch on the radio: turning it off ends ground control, and from then on the drone takes commands only from the radio (ADR-010). It is **SD**, a 2-position switch on CH8 (AUX4): **LED on = pilot**, radio only; LED off = ground control may run (ADR-010 update 2026-12-09, #236). The radio warns at power-on unless SD is in the pilot position. |
 | **diff all** | Betaflight CLI command that prints every setting changed from default. Baselines are in `drone/config/betaflight/`. |
 | **Props off** | Propellers physically removed. Required for every bench test ([[Safety Rules]] #1). |
