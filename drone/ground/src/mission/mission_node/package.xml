@@ -4,7 +4,7 @@
   <name>mission_node</name>
   <version>0.1.0</version>
   <description>Turns operator intents from /gesture/intent into a safe, masked, ramped velocity target on /mission/velocity_target. Includes pretend input nodes for testing.</description>
-  <maintainer email="bmmc136@gmail.com">Bruno</maintainer>
+  <maintainer email="rosrangers@example.com">Team 1 ROS Rangers</maintainer>
   <license>MIT</license>
 
   <depend>rclpy</depend>
