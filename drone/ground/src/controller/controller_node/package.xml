@@ -4,7 +4,7 @@
   <name>controller_node</name>
   <version>0.1.0</version>
   <description>Cascade controller (#199): the velocity target from /mission/velocity_target and the measured velocity from /estimate/velocity in, an attitude setpoint on /control/attitude_setpoint out (ADR-025 C1, F1-F17).</description>
-  <maintainer email="bmmc136@gmail.com">Bruno</maintainer>
+  <maintainer email="rosrangers@example.com">Team 1 ROS Rangers</maintainer>
   <license>MIT</license>
 
   <depend>rclpy</depend>

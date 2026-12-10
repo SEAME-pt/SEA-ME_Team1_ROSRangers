@@ -4,7 +4,7 @@
   <name>ground_bringup</name>
   <version>0.1.0</version>
   <description>The ground's modes (demo, real, sim): which nodes each one starts and with which parameters. No code: launch files and parameter files only.</description>
-  <maintainer email="bmmc136@gmail.com">Bruno</maintainer>
+  <maintainer email="rosrangers@example.com">Team 1 ROS Rangers</maintainer>
   <license>MIT</license>
 
   <exec_depend>launch</exec_depend>
