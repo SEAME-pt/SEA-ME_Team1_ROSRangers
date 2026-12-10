@@ -287,9 +287,10 @@ def loss_check(last_intent, targets):
     )
 
 
-def hover_check(velocities):
+def hover_check(velocities, after="the kill"):
     """velocities: (v_north, v_east, v_down) PX4 measured, some time after the
-    loss. The drone hovers: horizontal AND vertical speed <= HOVER_MPS."""
+    loss. The drone hovers: horizontal AND vertical speed <= HOVER_MPS.
+    `after` names the loss in the detail (make sim-record: "the loss")."""
     name = "hovers after the loss (REQ-SAF-017)"
     if not velocities:
         return Check(name, False, "no PX4 velocity")
@@ -301,7 +302,7 @@ def hover_check(velocities):
     ok = horizontal <= HOVER_MPS and vertical <= HOVER_MPS
     detail = (
         f"max horizontal {horizontal:.2f} m/s, vertical {vertical:.2f} m/s "
-        f"(<= {HOVER_MPS}) from 2.5 s after the kill, {len(velocities)} samples"
+        f"(<= {HOVER_MPS}) from 2.5 s after {after}, {len(velocities)} samples"
     )
     return Check(name, ok, detail)
 

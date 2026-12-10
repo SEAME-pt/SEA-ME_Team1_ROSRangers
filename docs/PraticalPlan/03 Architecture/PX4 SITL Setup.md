@@ -3,7 +3,7 @@ title: PX4 SITL Setup
 type: how-to
 status: verified
 date: 2026-10-15
-updated: 2026-11-27
+updated: 2026-12-09
 project: SEA autonomous drone
 tags:
   - simulation
@@ -99,7 +99,7 @@ Then start the agent and `make px4_sitl gz_x500` as in §3, **without** `HEADLES
 - Clean up with `docker rm -f px4sim`.
 - Neutral is calmer here than on the drone. In the simulation, neutral (`active` false) is PX4's position hold of a frozen point ([[ADR-025 flight_interface Ground Node|ADR-025]] F19); on the drone it is mode 0 through the ESP, which hands the sticks back to the safety pilot, and the drone drifts until the pilot holds it. A link loss or an inactive controller therefore looks better in SITL than it will on the drone (2026-11-27, PR #253 review).
 
-## 7. The ground chain in the simulator (`make sim`, `make sim-smoke`, `make sim-hold`)
+## 7. The ground chain in the simulator (`make sim`, `make sim-smoke`, `make sim-hold`, `make sim-record`)
 
 The ground flies the simulated x500 the way it flies the drone: gestures → `intent_node` → `mission_node` → `controller_node` → `flight_interface` (backend `px4`) → PX4. Only the last hop differs from the real drone, where `flight_interface`'s `esp` backend talks to the ESP ([[ADR-019 Sim Backends|ADR-019]], [[ADR-025 flight_interface Ground Node|ADR-025]] §2.4).
 
@@ -129,6 +129,7 @@ The services, in `drone/ground/docker-compose.yml`:
 | `controller` | `controller_node` ([[07 Controller Node]]) |
 | `gesture`, `intent`, `mission`, `echo` | the usual ground services ([[01 ROS2 Nodes Installation\|01]] §4.2) |
 | `sim_smoke`, `sim_hold` | the scripted tests (§7.4, §7.5) |
+| `sim_record` | the recorder of the live webcam run (§7.6) |
 
 The sim is its own mode: profile `sim` and `drone/ground/env/sim.env` (its own ROS domain; copy it from `env.example/sim.env.example` and fill in the safety pilot's values first, [[01 ROS2 Nodes Installation|01]] §4.2). Its parameters are `ground_bringup/config/sim.yaml`: backend `px4`, mask 15 and the hover throttle 0.73 for both the controller and `flight_interface`. To try another mask, edit it there (both sections) and restart `make sim`. `fake_flight_state` (pretend `/flight/state`) never runs with the sim: `flight_interface_sim` publishes the real one from PX4, and `make` / `make up` stop a running sim first.
 
@@ -142,7 +143,7 @@ The sim is its own mode: profile `sim` and `drone/ground/env/sim.env` (its own R
 - Under masks 8 and 11 a **simulated pilot** flies the axes the ground does not own (height, and roll / pitch under 8), holding zero velocity on each, as the safety pilot's sticks do on the drone ([[ADR-025 flight_interface Ground Node|ADR-025]] F2). Without it, a fixed hover throttle there let the drone climb away.
 - It never arms, disarms or changes PX4's mode.
 
-**Images.** `px4`, `sim_smoke` and `sim_hold` use `rosrangers/px4-sim:jazzy`: the PX4 image of §2 (`seame-px4-sim:jazzy-1.17`) plus `intent_node` and the `sim_smoke` package (the final stage of `drone/ground/src/simulation/Dockerfile`). The Makefile builds the PX4 image the first time; that takes a long time and several GB. `make clean` / `fclean` keep it; `make px4-image` rebuilds it after a change to the `px4` stage. The first `make sim` also builds `flight_interface`'s `sim` stage (`px4_msgs` from source, a few minutes, then cached).
+**Images.** `px4`, `sim_smoke`, `sim_hold` and `sim_record` use `rosrangers/px4-sim:jazzy`: the PX4 image of §2 (`seame-px4-sim:jazzy-1.17`) plus `intent_node` and the `sim_smoke` package (the final stage of `drone/ground/src/simulation/Dockerfile`). The Makefile builds the PX4 image the first time; that takes a long time and several GB. `make clean` / `fclean` keep it; `make px4-image` rebuilds it after a change to the `px4` stage. The first `make sim` also builds `flight_interface`'s `sim` stage (`px4_msgs` from source, a few minutes, then cached).
 
 ### 7.2 What the start script does
 
@@ -215,13 +216,36 @@ make sim-hold RUNS=1   # one run (RUNS must be 1 or more)
 
 The first runs (2026-11-24, #199): 3 of 3, at most 0.19 m horizontally and 0.08 m vertically, with the controller's starting gains. With the neutral phase (2026-11-26): 3 of 3, 12/12 checks each; the hold at most 0.18 m off, the neutral hold at most 0.11 m and 0.06 m, the controller flying again 0.02 s after the resume. With the review fixes (2026-11-27: integrators only while applied, the neutral box from the pause point, watched without gaps): 3 of 3, 13/13 checks each; the hold at most 0.207 m horizontally and 0.050 m vertically, the neutral hold at most 0.068 m and 0.051 m, the controller flying again within 0.01 s.
 
-### 7.6 Output
+### 7.6 The live webcam run: `make sim-record` (#202)
+
+`make sim` flown live from the webcam, recorded, then judged. From `drone/ground/`:
+
+```sh
+make sim-record                  # records 180 s
+make sim-record RECORD_SEC=300   # longer; Ctrl+C stops it early, nothing is lost
+make sim-record GUI=0            # without the Gazebo window
+```
+
+The terminal shows the live table, as in `make sim`. `sim_record` sends nothing: once PX4 is healthy (§7.2) it records the chain while you fly, then judges the run. Fly as in §7.3: engage, then forward, backward, left, right, descend, each held 3 s or more, and drop the hand while moving for 7 s or more at least once, in the air (with no loss that long the hover check fails). The checks are in `sim_smoke/record_checks.py` (unit-tested in `sim-smoke-python`):
+
+| Check | Pass when |
+|---|---|
+| Each move | forward, backward, left, right and descend were each shown with a hand, moved `mission_node`'s target the right way, and moved the drone itself: over the longest time the gesture was shown, PX4's position moved ≥ 0.3 m along that axis, the other axes ≤ 0.25 m, the heading ≤ 10° (as `make sim-smoke`) |
+| REQ-CTL-001 | every target within 0.3 m/s lateral, 0.2 m/s vertical, 20 °/s yaw |
+| Hand loss | each "no hand" from `intent_node` while moving gives a zero target within 0.25 s that stays zero until a move is commanded again; after a loss of 6.5 s or more, from 2.5 s after it for 4 s, the measured horizontal and vertical speed ≤ 0.1 m/s (no drift check) and the height ≥ 0.5 m. `intent_node` says "no hand" about 0.3 s after the hand leaves the view, and keeps publishing: REQ-SAF-017 itself (a lost `/gesture/intent`) is `make sim-smoke`'s (§7.4) |
+| No arming | PX4 never goes from disarmed to armed during the recording (`sim_start.sh` armed it before) |
+| Rosbag | `ros2 bag record` still ran when the recording ended, and `bag/` holds `metadata.yaml` and a non-empty `.mcap` |
+
+When it stops it prints `summary.md`. The exit code is the result when the recording runs to its end; after Ctrl+C `make` exits 130 whatever the result, so read the summary. A run with no summary fails. To attach a run to an issue: paste `summary.md` and attach the zipped run folder (§7.7).
+
+### 7.7 Output
 
 Under `drone/ground/logs/`:
 
 | Path | What |
 |---|---|
-| `sim-smoke/<start time>/`, `sim-hold/<start time>/` | `summary.md` (the checks, PASS/FAIL, the measured values), `bag/` (rosbag, MCAP), `intent_node.log`; `sim-hold` also `truth.csv` (Gazebo's pose for the whole run) |
+| `sim-smoke/<start time>/`, `sim-hold/<start time>/`, `sim-record/<start time>/` | `summary.md` (the checks, PASS/FAIL, the measured values), `bag/` (rosbag, MCAP); `sim-smoke` and `sim-hold` also `intent_node.log`, `sim-hold` also `truth.csv` (Gazebo's pose for the whole run) |
+| `sim-record/latest.log` | the recorder's own lines (a status line every 10 s) |
 | `test/sim-smoke.log`, `test/sim-hold-<n>.log` | the whole output of each run |
 | `px4/latest.log` | the start script (§7.2) |
 | `flight_interface_sim/latest.log`, `controller/latest.log` | the two nodes |
@@ -235,7 +259,7 @@ docker compose --profile sim run --rm --no-deps px4 ros2 bag info /logs/sim-hold
 
 To keep a run as evidence, zip its folder and attach it to the issue.
 
-### 7.7 Troubleshooting
+### 7.8 Troubleshooting
 
 | Symptom | Fix |
 |---|---|

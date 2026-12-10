@@ -3,7 +3,7 @@ title: Decision Register (ADR index)
 type: adr-index
 status: active
 date: 2026-10-12
-updated: 2026-11-30
+updated: 2026-12-09
 project: SEA autonomous drone
 aliases:
   - ADR Register
@@ -31,8 +31,8 @@ tags:
 | [[ADR-006 Network\|ADR-006]] | ESP SoftAP, WPA2-PSK, static IPs | ✅ Accepted (ports set in [[Protocol Spec v0]] §7.1, 2026-11-03; flash clock and channels 1–11, 2026-11-19; drone at 80 MHz, 2026-11-26) | OD-17, OD-04, P6 |
 | [[ADR-007 Portable Protocol Library and Custom ESP Firmware\|ADR-007]] | Custom firmware + portable C++ lib + Python twin | ✅ Accepted | OD-01, OD-19, FC-07, P7 |
 | [[ADR-008 Telemetry Transport\|ADR-008]] | State over UDP; events/logs/acks over TCP | ✅ Accepted | OD-15, supersedes P8 |
-| [[ADR-009 ESP to FC Link\|ADR-009]] | UART, MSP, 115200, allow-list | ✅ Accepted | FC-03, P1 (FC page) |
-| [[ADR-010 MSP Override\|ADR-010]] | MSP Override with staged masks | ✅ Accepted with conditions (kill and takeover switches, 2026-10-23; **2026-11-24: takeover = SD held, released = radio only; throttle hand-over proposed, #236**) | FC-09, P2 (FC page) |
+| [[ADR-009 ESP to FC Link\|ADR-009]] | UART, MSP, 115200, allow-list | ✅ Accepted (2026-11-30: FC `serial_update_rate_hz = 500`, BrunoBMFT, on conditions, #252; capture 2026-12-04, FC set to 500 on 2026-12-04 after #278 merged) | FC-03, P1 (FC page) |
+| [[ADR-010 MSP Override\|ADR-010]] | MSP Override with staged masks | ✅ Accepted with conditions (kill and takeover switches, 2026-10-23; 2026-11-24: takeover = SD held, released = radio only; **2026-12-09: SD 2-position, LED on = pilot, LED off = ground control, start-up warning; throttle stage mask 12 only after #134 and #200; `alt_hold_deadband` 40, #236**) | FC-09, P2 (FC page) |
 | [[ADR-011 FC UART Allocation\|ADR-011]] | ESP on UART4; ELRS stays on UART2; **UART1 → MTF-02P** (2026-11-24, the ESP loses its fallback port) | ✅ Accepted (updated 2026-11-24) | FC-02, FC-01 (partly), P3 (FC page) |
 | [[ADR-012 ESP UART Pins\|ADR-012]] | UART0 GPIO1/3, never with USB attached | ✅ Accepted with conditions | FC-06, P4 (FC page) |
 | [[ADR-013 Wiring and Power\|ADR-013]] | Crossover, 3.3 V logic, FC 5V → ESP 5V | ✅ Accepted (checks pending) | FC-04/05 (partly), P5 (FC page) |
@@ -137,6 +137,8 @@ tags:
 
 - Decision **extended**: [[ADR-022 CI Gates and Lint Rules|ADR-022]]: the `esp-firmware` job runs cppcheck on the firmware (`pio check`, every built env, fails on any finding). clang-tidy can't parse the firmware with the Arduino core's xtensa headers, so it stays on the protocol library only (#246).
 
+- Decision **extended**: [[ADR-009 ESP to FC Link|ADR-009]]: the FC answers MSP at 500 Hz (`serial_update_rate_hz = 500`, was the default 100), so the ESP's polls are no longer starved by RC; on the condition that a `tasks` capture while the ESP streams shows no worse load. Condition met 2026-12-04 (BrunoBMFT on #252): 65 % at 500 Hz against 63 % at 100 Hz, same session, battery in; ADR-009 keeps both baselines (51 % USB only, 63 % battery in and ESP streaming). The FC stays at 100 until #278 merges, then is set to 500 (set 2026-12-04 11:53, `diff_all_2026-12-04_115330.txt` identical to `101445`). [[ADR-010 MSP Override|ADR-010]]: pointer, `override_active` needs that fresh status (#252, BrunoBMFT).
+
 ## 16. Still open
 
 See [[Open Questions]] and the remaining **Open** rows in [[PC_to_ESP]] §12, [[ESP_to_FC]] §12.2 and [[ThoneFlow]] §10.2.
@@ -175,6 +177,6 @@ See [[Open Questions]] and the remaining **Open** rows in [[PC_to_ESP]] §12, [[
 | **HELLO** | The first message of a ground session ([[Protocol Spec v0]] §3). |
 | **MSP_STATUS** | MSP message from the FC that includes the arming flags. |
 | **MSP_SET_ARMING_DISABLED** | MSP 99: value 1 stops the FC from arming, value 0 allows it again (ADR-024). |
-| **Mask** | `msp_override_channels_mask`: which stick channels the ground controls (8 = yaw, 11 = roll+pitch+yaw, 15 = all four). |
+| **Mask** | `msp_override_channels_mask`: which stick channels the ground controls (8 = yaw, 11 = roll+pitch+yaw, 15 = all four; 12 = throttle+yaw, proposed for the throttle stage, props-off bench only, [[ADR-010 MSP Override\|ADR-010]] update 2026-12-09). |
 | **Kill switch** | SA on the RadioMaster, which is also the ARM switch: releasing it disarms and stops the motors ([[Radio Link Tests]] RL-12). |
-| **Takeover switch** | The MSP Override switch on the radio: turning it off ends ground control, and from then on the drone takes commands only from the radio (ADR-010). It is **SD**, held: released = radio only (team, confirmed by the safety pilot 2026-11-24, ADR-010); its AUX channel is not mapped yet (#236). |
+| **Takeover switch** | The MSP Override switch on the radio: turning it off ends ground control, and from then on the drone takes commands only from the radio (ADR-010). It is **SD**, a 2-position switch on CH8 (AUX4): **LED on = pilot**, radio only; LED off = ground control may run (ADR-010 update 2026-12-09, #236). The radio warns at power-on unless SD is in the pilot position. |

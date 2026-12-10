@@ -73,6 +73,13 @@ MODE_NODES = {
 }
 
 
+# REQ-CTL-001: the gesture speed limits, mission_node's parameters.
+REQ_CTL_001 = {
+    "max_lateral_mps": 0.3,
+    "max_vertical_mps": 0.2,
+    "max_yaw_rate_dps": 20.0,
+}
+
 # Values several nodes of a mode share; they must agree (F15).
 SHARED_KEYS = ("mask", "hover_throttle")
 
@@ -115,6 +122,18 @@ class ConfigFileTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 wildcard = [name for name in config(mode) if name.startswith("/")]
                 self.assertEqual(wildcard, [])
+
+    def test_no_mode_raises_the_gesture_speeds(self):
+        # REQ-CTL-001 (#202): gestures fly at most 0.3 m/s lateral, 0.2 m/s
+        # vertical, 20 deg/s yaw. mission_node's defaults are those; a mode
+        # file may lower them, never raise them (the node itself only caps
+        # them at its 0.5 m/s / 45 deg/s ceiling).
+        for mode in MODE_NODES:
+            section = config(mode).get("mission_node", {})
+            params = section.get("ros__parameters", {})
+            for key, limit in REQ_CTL_001.items():
+                with self.subTest(mode=mode, key=key):
+                    self.assertLessEqual(params.get(key, limit), limit)
 
     def test_real_never_uses_the_loopback(self):
         params = config("real")["flight_interface"]["ros__parameters"]
