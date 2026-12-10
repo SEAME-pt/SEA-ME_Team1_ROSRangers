@@ -2,7 +2,7 @@
 title: Study Plan v2 — Sprint 0 and Module 1
 type: plan
 date: 2026-10-15
-updated: 2026-12-09
+updated: 2026-12-10
 status: active
 version: 2.1
 project: SEA autonomous drone
@@ -140,6 +140,7 @@ tags: [plan]
 
 > [!info] Status 2026-11-24 (from the GitHub issues)
 > - **Open:** cascade controller in PX4 SITL (GitHub #199); real-time profile, due 2026-11-20 (#146); first override flight (#201), which waits for the ANGLE hover on 2026.6.2 (#134), the MSP budget spike (#123), the props-off override bench test (#104) and the FC USB connector repair (#189).
+> - **Update 2026-12-10:** done since: the real-time profile (#146, 2026-11-27), the cascade controller in PX4 SITL (#199, 2026-11-27), the FC USB connector repair (#189, 2026-11-27), the MSP budget spike (#123, 2026-12-03), the props-off override bench test (#104, 2026-12-10) and the MTF-02P bench check (#200, 2026-12-10). Still open: the ANGLE hover (#134) and the first override flight (#201), both waiting for the cage (#239).
 > - **Re-scoped:** the flow velocity estimate on the bench (#200) was written for the ThoneFlow. With the MTF-02P, Betaflight estimates height and velocity itself ([[ADR-016 Flow Sensor Path|ADR-016]] update 2026-11-24), so #200 becomes a **bench check of the MTF-02P**: flow and height read over MSP against a floor tape. Position Hold depends on it, so #200 still blocks #203. *Changed 2026-11-26: the cage part of #203 moved to #240, so #200 blocks the cage hold (#240), not #203.*
 > - **Done in the same weeks:** architecture document (#98), `flight_interface` lifecycle node (#103), MSP Override in the Betaflight SITL tests (#105), HIL flash and failsafe-timing job (#106), Sprint 2 demo (#109), late-frame rejection (#204), ground restructure (#186).
 
@@ -168,7 +169,7 @@ tags: [plan]
 ## 11. Exit criteria for Module 1 (from the program README)
 
 - [ ] Streams velocity/attitude setpoints through the flight interface and **holds position** in PX4 SITL and in the cage (REQ-NAV-001: 0.25 m for 60 s in SITL; REQ-NAV-002: 0.5 m radius for 30 s in the cage; REQ-CTL-001 limits the gesture speeds). *SITL part done 2026-11-24 (#199): `make sim-hold`, 3 of 3 ([[PX4 SITL Setup]] §7.5). The cage part (REQ-NAV-002) is open.*
-- [ ] Link loss → the drone levels with neutral sticks (it can drift; no position hold) and the pilot takes over with the radio ([[ADR-004 ESP Failsafe|ADR-004]], 2026-10-20 and 2026-10-23; REQ-SAF-009, REQ-SAF-013, REQ-SAF-014, REQ-SAF-017). Betaflight's own RX failsafe (DROP on radio loss) is a separate failsafe. *Shown props off on 2026-12-10, not in flight: HIL H1 in CI, drone D1–D3 (link failsafe 253–274 ms, then the radio's yaw back with SD still at ground control) and D8 ([[E-stop Fault Runbook]] §6, #245, #257). In flight it waits for the cage (#239).*
+- [ ] Link loss → the drone levels with neutral sticks (it can drift; no position hold) and the pilot takes over with the radio ([[ADR-004 ESP Failsafe|ADR-004]], 2026-10-20 and 2026-10-23; REQ-SAF-009, REQ-SAF-013, REQ-SAF-014, REQ-SAF-017). Betaflight's own RX failsafe (DROP on radio loss) is a separate failsafe. *Shown props off (2026-12-02 to 2026-12-09), not in flight: HIL H1 in CI, drone D1–D3 (link failsafe 253–274 ms, then the radio's yaw back with SD still at ground control) and D8 ([[E-stop Fault Runbook]] §6, #245, #257). In flight it waits for the cage (#239).*
 - [x] Green CI: build, unit tests, static analysis, coverage > 80 % (90 % on the ROS 2 nodes), HIL job (REQ-SW-003, REQ-SW-004). *Met 2026-12-10: the 12 required `ci` jobs green on the release PR #287, `hil` green on `dev` at 67e5007 (#28, #106, #246).*
 - [x] Real-time profile plotted (REQ-SW-005). Sim-to-real report (REQ-SYS-002). E-stop under fault injection (REQ-SAF-002, REQ-SAF-005, REQ-SAF-021). *Met 2026-12-10: real-time profile #146; [[Sim-to-Real Report]] accepted 2026-12-07 (#244); E-stop results in the [[E-stop Fault Runbook]] §6, SITL, HIL and drone props off (#245, #259).*
 
