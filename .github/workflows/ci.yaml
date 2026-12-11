@@ -1,4 +1,6 @@
+
 name: ci
+
 on:
   pull_request:
     branches: [dev, main]
@@ -12,6 +14,7 @@ concurrency:
 jobs:
   lint:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,31 +23,144 @@ jobs:
       - run: pip install pre-commit
       - run: pre-commit run --all-files
 
-  protocol-cpp:
-    if: ${{ hashFiles('lib/protocol/CMakeLists.txt') != '' }}
-    needs: lint
+  check-components:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      cpp: ${{ steps.check.outputs.cpp }}
+      python: ${{ steps.check.outputs.python }}
+      scripts: ${{ steps.check.outputs.scripts }}
+      sim_smoke: ${{ steps.check.outputs.sim_smoke }}
+      hil_unit: ${{ steps.check.outputs.hil_unit }}
+      esp: ${{ steps.check.outputs.esp }}
+      sitl: ${{ steps.check.outputs.sitl }}
+      ros: ${{ steps.check.outputs.ros }}
+      docker: ${{ steps.check.outputs.docker }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # On a PR, HEAD is GitHub's merge commit and HEAD^1 the base branch,
+          # so `git diff HEAD^1 HEAD` lists the files the PR changes
+          fetch-depth: 2
+
+      - name: Detect available components
+        id: check
+        shell: bash
+        run: |
+          if [[ -f drone/lib/protocol/CMakeLists.txt ]]; then
+            echo "cpp=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "cpp=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=protocol-cpp skipped::drone/lib/protocol/CMakeLists.txt not found"
+          fi
+
+          if [[ -f drone/ground/src/sd_protocol_py/pyproject.toml ]]; then
+            echo "python=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "python=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=ground-python skipped::drone/ground/src/sd_protocol_py/pyproject.toml not found"
+          fi
+
+          if find drone/tests/tools -maxdepth 1 -name 'test_*.py' -print -quit 2>/dev/null | grep -q .; then
+            echo "scripts=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "scripts=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=scripts-python skipped::no test in drone/tests/tools"
+          fi
+
+          if [[ -f drone/ground/src/simulation/sim_smoke/setup.py ]]; then
+            echo "sim_smoke=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sim_smoke=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=sim-smoke-python skipped::drone/ground/src/simulation/sim_smoke/setup.py not found"
+          fi
+
+          if [[ -f drone/tests/hil/softap_window.sh ]]; then
+            echo "hil_unit=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hil_unit=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=hil-unit skipped::drone/tests/hil/softap_window.sh not found"
+          fi
+
+          if [[ -f drone/firmware/esp8266/platformio.ini ]]; then
+            echo "esp=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "esp=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=esp-firmware skipped::drone/firmware/esp8266/platformio.ini not found"
+          fi
+
+          if [[ -f drone/lib/protocol/CMakeLists.txt &&
+                -f drone/ground/src/sd_protocol_py/pyproject.toml &&
+                -d drone/tests/sitl ]] &&
+             find drone/tests/sitl -type f -name '*.py' -print -quit | grep -q .; then
+            echo "sitl=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "sitl=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=betaflight-sitl skipped::needs the C++ lib, the Python package and a test in drone/tests/sitl"
+          fi
+
+          # The two slow ground jobs run on a PR only when it touches the ground
+          # code or this workflow. Pushes to dev/main always run them. Filtering
+          # here and not in `on: paths` keeps required checks working: a job
+          # skipped by `if:` counts as passed, a workflow never started does not.
+          ground_changed=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            changed=$(git diff --name-only HEAD^1 HEAD)
+            if ! grep -qE '^(drone/ground/|drone/tests/ros/|\.github/workflows/ci\.yaml$)' <<<"$changed"; then
+              ground_changed=false
+            fi
+          fi
+
+          # Runs whenever drone/ground/src exists: a listed package that is
+          # missing fails ground-ros2 (its "Find the packages" step), never
+          # skips it (#186).
+          if [[ ! -d drone/ground/src ]]; then
+            echo "ros=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=ground-ros2 skipped::drone/ground/src not found"
+          elif [[ $ground_changed == false ]]; then
+            echo "ros=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=ground-ros2 skipped::PR changes nothing in drone/ground, drone/tests/ros or ci.yaml"
+          else
+            echo "ros=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [[ ! -f drone/ground/docker-compose.yml ]]; then
+            echo "docker=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=ground-docker skipped::drone/ground/docker-compose.yml not found"
+          elif [[ $ground_changed == false ]]; then
+            echo "docker=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=ground-docker skipped::PR changes nothing in drone/ground, drone/tests/ros or ci.yaml"
+          else
+            echo "docker=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  protocol-cpp:
+    needs: [lint, check-components]
+    if: ${{ needs.check-components.outputs.cpp == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
       - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libgtest-dev gcovr clang-tidy cppcheck
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libgtest-dev nlohmann-json3-dev gcovr clang-tidy cppcheck
 
       - name: Configure
-        run: cmake -S lib/protocol -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DSD_COVERAGE=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+        run: cmake -S drone/lib/protocol -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DSD_COVERAGE=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
       - name: Build
         run: cmake --build build
+
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
       - name: Coverage gate
-        run: gcovr -r lib/protocol build --filter lib/protocol/src --fail-under-line 80 --xml-pretty -o coverage.xml
+        run: gcovr -r drone/lib/protocol build --filter drone/lib/protocol/src --fail-under-line 80 --xml-pretty -o coverage.xml
 
       - name: Static analysis
         run: |
-          clang-tidy -p build $(git ls-files 'lib/protocol/src/*.cpp') --warnings-as-errors='*'
-          cppcheck --enable=warning,style,performance --error-exitcode=1 --inline-suppr lib/protocol/src lib/protocol/include
+          clang-tidy -p build $(git ls-files 'drone/lib/protocol/src/*.cpp') --warnings-as-errors='*'
+          cppcheck --enable=warning,style,performance --error-exitcode=1 --inline-suppr drone/lib/protocol/src drone/lib/protocol/include
 
       - uses: actions/upload-artifact@v4
         with:
@@ -52,63 +168,334 @@ jobs:
           path: coverage.xml
 
   ground-python:
-    if: ${{ hashFiles('ground/src/sd_protocol_py/pyproject.toml') != '' }}
-    needs: lint
+    needs: [lint, check-components]
+    if: ${{ needs.check-components.outputs.python == 'true' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install pytest pytest-cov
-      - run: pip install -e ground/src/sd_protocol_py
-      - run: pytest ground/src/sd_protocol_py --cov=sd_protocol --cov-fail-under=80
+      - run: pip install -e drone/ground/src/sd_protocol_py
+      - run: pytest drone/ground/src/sd_protocol_py --cov=sd_protocol --cov-fail-under=80
+
+  # Unit tests of the bench tools in drone/tools/bench/ (no hardware)
+  scripts-python:
+    needs: [lint, check-components]
+    if: ${{ needs.check-components.outputs.scripts == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r drone/tools/bench/requirements.txt
+      - run: pytest drone/tests/tools -q
+
+  # The pass/fail rules of make sim-smoke, make sim-hold, make sim-sequence and
+  # make sim-record (#86, #199, #244, #202): smoke_checks.py, hold_checks.py,
+  # sequence_checks.py and record_checks.py, no ROS and no px4_msgs. The scenarios
+  # need px4_msgs (and gz-transport) and run only in the PX4 SITL image; the
+  # simulation is not run in CI
+  sim-smoke-python:
+    needs: [lint, check-components]
+    if: ${{ needs.check-components.outputs.sim_smoke == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: drone/ground/src/simulation/sim_smoke
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest pytest-cov
+      - run: python3 -m pytest test -q --cov=sim_smoke.smoke_checks --cov=sim_smoke.hold_checks --cov=sim_smoke.sequence_checks --cov=sim_smoke.record_checks --cov-fail-under=90
+
+  # The HIL tests that need no bench, on every PR: the Wi-Fi window script
+  # against a fake nmcli, and the smoke test's parsers. The hardware tests
+  # skip here (no /dev/hil-esp, no HIL_REQUIRED); they run in hil.yaml
+  hil-unit:
+    needs: [lint, check-components]
+    if: ${{ needs.check-components.outputs.hil_unit == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "pytest==9.2.*" "pyserial==3.5"
+      - run: pytest drone/tests/hil --ignore=drone/tests/hil/gateway/wifi -v
+
+  # The ground ROS packages in ROS_PKGS: unit, node, process, launch and
+  # pipeline tests in the ros:jazzy container (ADR-018). A new package joins
+  # by adding it to ROS_PKGS, with its tests (the coverage gate applies at
+  # once). Each one is found by its folder (drone/ground/tools/pkg_dirs.sh,
+  # the same lookup as the Makefile): a missing or doubled package fails the
+  # job.
+  # REQUIRE_ROS_TESTS makes a missing rclpy or package fail instead of
+  # skipping the ROS tests.
+  ground-ros2:
+    needs: [lint, check-components]
+    if: ${{ needs.check-components.outputs.ros == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: ros:jazzy-ros-base
+    env:
+      PIP_BREAK_SYSTEM_PACKAGES: "1"
+      REQUIRE_ROS_TESTS: "1"
+      ROS_AUTOMATIC_DISCOVERY_RANGE: LOCALHOST
+      ROS_PKGS: gesture_node intent_node mission_node controller_node flight_interface ground_bringup
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # Before the slow steps, so a moved or renamed package fails at once
+      - name: Find the packages
+        run: |
+          dirs=$(drone/ground/tools/pkg_dirs.sh drone/ground/src $ROS_PKGS)
+          echo "$dirs"
+          echo "PKG_DIRS=$(tr '\n' ' ' <<<"$dirs")" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-pip python3-pytest python3-pytest-cov python3-serial libgl1 libegl1 libglib2.0-0
+          pip3 install -r drone/ground/src/gesture/gesture_node/requirements.txt
+          # flight_interface's ESP backend (#103) imports sd_protocol, a pip
+          # package (not a ROS one). Without it its tests skip and the
+          # coverage gate fails.
+          pip3 install drone/ground/src/sd_protocol_py
+
+      - name: Build
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --base-paths drone/ground/src --packages-select $ROS_PKGS
+
+      # The packages' tests the way ROS runs them (writes build/<pkg>/pytest.xml)
+      - name: Package tests (unit + node)
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source install/setup.bash
+          colcon test --base-paths drone/ground/src --packages-select $ROS_PKGS \
+            --event-handlers console_direct+ --return-code-on-test-failure
+          colcon test-result --verbose
+
+      # Once more with the pipeline tests, measured against the installed
+      # packages. pytest-cov also counts the tests that start a node as a
+      # subprocess.
+      - name: Coverage gate (package + pipeline tests)
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source install/setup.bash
+          test_paths=() cov_flags=()
+          # Coverage of each package's Python module (<dir>/<package>/).
+          # ground_bringup has none (launch and parameter files only): its
+          # tests run, nothing to measure.
+          for dir in $PKG_DIRS; do
+            test_paths+=("$dir/test")
+            pkg=${dir##*/}
+            if [[ -d $dir/$pkg ]]; then
+              cov_flags+=("--cov=$pkg")
+            fi
+          done
+          python3 -m pytest "${test_paths[@]}" drone/tests/ros \
+            "${cov_flags[@]}" --cov-report=term-missing --cov-fail-under=90 \
+            --junitxml=ground-ros2-report.xml
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ground-ros2-report
+          path: |
+            ground-ros2-report.xml
+            build/*/pytest.xml
+          if-no-files-found: ignore
+
+  # Docker images build, and the intent container turns INDEX_RIGHT into MOVE_RIGHT
+  ground-docker:
+    needs: [lint, check-components]
+    if: ${{ needs.check-components.outputs.docker == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: drone/ground/tools/smoke_test.sh
 
   esp-firmware:
-    if: ${{ hashFiles('firmware/esp8266/platformio.ini') != '' }}
-    needs: lint
+    needs: [lint, check-components]
+    if: ${{ needs.check-components.outputs.esp == 'true' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install platformio
-      - run: pio run -d firmware/esp8266 -e d1_mini
-        env:
-          SD_PSK: ${{ secrets.SD_PSK_CI }}
+      - name: Build ESP8266 firmware
+        # the bridge and diagnostic envs too, so a broken build fails the PR (same cache)
+        run: pio run -d drone/firmware/esp8266 -e esp -e esp_bridge -e esp_diag_timing -e esp_diag_tcp -e esp_diag_wdt -e esp_diag_udp -e esp_diag_uart -e esp_loop_timing -e esp_late_log
+        env: # build-only dummies, read by drone/firmware/esp8266/secrets.py
+          SEAME_AP_SSID: ci-dummy-ssid
+          SEAME_AP_PASS: ci-dummy-ap-pass
+          SEAME_OTA_PASS: ci-dummy-ota-pass
+          SEAME_PSK: "0000000000000000000000000000000000000000000000000000000000000000"
+      - name: Static analysis (cppcheck)
+        # pio check with check_* from platformio.ini, every env built above. A bare
+        # --fail-on-defect=low fails only on low ones: list all three (#246)
+        run: pio check -d drone/firmware/esp8266 -e esp -e esp_bridge -e esp_diag_timing -e esp_diag_tcp -e esp_diag_wdt -e esp_diag_udp -e esp_diag_uart -e esp_loop_timing -e esp_late_log --fail-on-defect=low --fail-on-defect=medium --fail-on-defect=high
+        env: # secrets.py runs here too
+          SEAME_AP_SSID: ci-dummy-ssid
+          SEAME_AP_PASS: ci-dummy-ap-pass
+          SEAME_OTA_PASS: ci-dummy-ota-pass
+          SEAME_PSK: "0000000000000000000000000000000000000000000000000000000000000000"
       - uses: actions/upload-artifact@v4
         with:
           name: esp-firmware
-          path: firmware/esp8266/.pio/build/d1_mini/firmware.bin
+          path: drone/firmware/esp8266/.pio/build/esp/firmware.bin
+
+  check-sitl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check SITL prerequisites
+        id: check
+        shell: bash
+        run: |
+          if [[ -f drone/lib/protocol/CMakeLists.txt &&
+                -f drone/ground/src/sd_protocol_py/pyproject.toml &&
+                -d drone/tests/sitl ]] &&
+            find drone/tests/sitl -type f -name '*.py' -print -quit | grep -q .; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
 
   betaflight-sitl:
-    needs: [lint, protocol-cpp, ground-python]
+    needs: [lint, protocol-cpp, ground-python, check-components]
     if: >-
       ${{
         !cancelled() &&
         needs.lint.result == 'success' &&
         needs.protocol-cpp.result == 'success' &&
         needs.ground-python.result == 'success' &&
-        hashFiles('lib/protocol/CMakeLists.txt') != '' &&
-        hashFiles('ground/src/sd_protocol_py/pyproject.toml') != '' &&
-        hashFiles('tests/sitl/**/*.py') != ''
+        needs.check-components.outputs.sitl == 'true'
       }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Build Betaflight SITL (same version as the drone)
+
+      - name: Build Betaflight SITL
         run: |
           git clone --depth 1 --branch 2026.6.2 https://github.com/betaflight/betaflight.git bf
-          mkdir -p shim && printf '#!/bin/sh\n[ "$1" = "-dumpversion" ] && echo 13.3.1 && exit 0\nexit 1\n' > shim/arm-none-eabi-gcc
+          # Fetch submodules first: make -j hydrates them in parallel and the
+          # jobs race for bf/.git/config ("could not lock config file")
+          git -C bf submodule update --init --recursive --depth 1
+          mkdir -p shim
+          printf '#!/bin/sh\n[ "$1" = "-dumpversion" ] && echo 13.3.1 && exit 0\nexit 1\n' > shim/arm-none-eabi-gcc
           chmod +x shim/arm-none-eabi-gcc
           PATH="$PWD/shim:$PATH" make -C bf TARGET=SITL -j"$(nproc)"
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pytest && pip install -e ground/src/sd_protocol_py
-      - name: MSP integration tests against SITL (TCP 5761)
+
+      - run: pip install pytest "pyserial==3.5"  # flight_interface.msp imports serial
+      - run: pip install -e drone/ground/src/sd_protocol_py
+
+      - name: MSP integration tests against SITL
+        env:
+          SITL_REQUIRED: "1"
         run: |
-          (cd bf && ./obj/main/betaflight_SITL.elf > sitl.log 2>&1 &)
-          sleep 3
-          pytest tests/sitl -v
+          # Known Betaflight SITL race (betaflight PR #15840, unmerged; #181):
+          # at boot the TCP thread can drop the UART listener, and then 5761
+          # never accepts. Boot again when SITL does not answer MSP within
+          # 15 s, at most 3 boots. Remove once we use a Betaflight with the fix.
+          # MSP Override mask and switches for test_msp_override.py: --config
+          # writes bf/eeprom.bin and exits, every boot below loads it. Runs in the
+          # foreground with a timeout, so it has exited before the boot loop binds 5761
+          (cd bf && timeout -k 5 20 ./obj/main/betaflight_SITL.elf --config ../drone/tests/sitl/override.cli)
+          for boot in 1 2 3; do
+            # stdbuf: line-buffered, so sitl.log is complete at a failure
+            (cd bf && stdbuf -oL -eL ./obj/main/betaflight_SITL.elf > ../sitl.log 2>&1 &)
+            if python3 - <<'PY'
+          import sys
+          from collections import Counter
+          sys.path.insert(0, "drone/tests/sitl")
+          from conftest import connect_when_ready
+          tries = Counter()
+          link = connect_when_ready(tries, timeout_s=15)
+          if link is None:
+              print(f"no MSP answer within 15 s: {dict(tries)}")
+              sys.exit(1)
+          link.sock.close()
+          PY
+            then
+              break
+            fi
+            echo "::warning title=Betaflight SITL::boot $boot never answered MSP on 5761 (known race, betaflight#15840, #181)"
+            if ((boot < 3)); then
+              # -x: exact name, never this shell. The kernel cuts the process
+              # name to 15 characters, so betaflight_SITL.elf is betaflight_SITL.
+              pkill -x betaflight_SITL || true
+              # Wait until it is gone and has freed 5761, else boot 2 fails to bind
+              for _ in $(seq 20); do pgrep -x betaflight_SITL >/dev/null || break; sleep 0.25; done
+              pkill -9 -x betaflight_SITL || true
+              mv sitl.log "sitl-boot$boot.log"
+            fi
+          done
+          # conftest.py waits for TCP 5761 and an MSP answer, up to 60 s, and
+          # says why it gave up (refused, connected without an answer, ...).
+          # -rP: the sim-to-real run prints its numbers (#244)
+          pytest drone/tests/sitl -v -rP
+
+      # Sim-to-real run 2 (#244): keep the run log, with its plot, for the
+      # report (test_sim2real_sequence.py writes it to results/sim2real/)
+      - name: Sim-to-real run log and plot
+        if: success()
+        run: |
+          pip install -q "matplotlib>=3.5"
+          for log in results/sim2real/*.csv; do
+            [[ -e $log ]] || continue # no log: the upload below warns
+            python3 drone/tools/sim2real/analyze.py "$log" --plot "${log%.csv}.png"
+          done
+      - name: Upload the sim-to-real run
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim2real-bf-sitl
+          path: results/sim2real/
+          if-no-files-found: warn
+
+      - name: SITL state at the failure
+        if: failure()
+        run: |
+          pgrep -a betaflight_SITL || echo "SITL is not running"
+          ss -ltnp | grep -E ':576[0-9]' || echo "nothing listening on 5760-5769"
+          tail -n 20 sitl.log || true
+          # Where each SITL thread is stuck (#181: alive, but 5761 never accepted)
+          if pid=$(pgrep -f betaflight_SITL); then
+            command -v gdb >/dev/null || sudo apt-get install -y -qq gdb >/dev/null
+            sudo gdb -p "$pid" -batch -ex "thread apply all bt" 2>&1 | tail -n 80 || true
+          fi
+
+      - name: Upload SITL log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: betaflight-sitl-log
+          path: sitl*.log
+          if-no-files-found: warn

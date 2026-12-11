@@ -1,0 +1,497 @@
+# One container per node: gesture_node -> /gesture/raw -> intent_node ->
+# /gesture/intent -> mission_node (with a pretend /flight/state) ->
+# /mission/velocity_target + /mission/state, all shown by echo. No local Jazzy, OpenCV or
+# MediaPipe needed. Linux host with a webcam and X11 (Wayland with XWayland
+# works too).
+#
+# Modes: one compose profile each, set with its env file (env/<mode>.env:
+# COMPOSE_PROFILES, GROUND_MODE, GROUND_DOMAIN_ID, GROUND_DISCOVERY_RANGE), so a
+# mode's services, parameters and ROS domain always go together. /flight/state
+# has exactly one publisher in each.
+#   demo  gesture, intent, mission, echo + fake_flight_state (PRETEND /flight/state)
+#   real  gesture, intent, mission, controller, echo + flight_interface (the drone, ADR-025)
+#   sim   gesture, intent, mission, controller, echo + flight_interface_sim
+#         (backend px4) + px4 (PX4 SITL + Gazebo; SIMULATION ONLY)
+#   sim-smoke  the headless simulation test (px4, mission, controller,
+#         flight_interface_sim, sim_smoke), not a mode
+#   sim-hold   the SITL hold test, REQ-NAV-001 (the same + sim_hold), not a mode
+#   sim-sequence  sim-to-real run 1, #244 (px4, flight_interface_sim and
+#         sim_sequence only: no controller, no mission), not a mode
+#   sim-record  the live webcam run, #202 (sim's services + sim_record,
+#         which records and judges it), not a mode
+# `base` has no profile: compose refuses a build context from a service it
+# does not see. It only runs `true`.
+#
+# The values are never in git (ADR-025 E1.3): env/ and .env are ignored, and
+# their templates (env.example/<mode>.env.example, .env.example) have the
+# domain and discovery range empty. The safety pilot gives the values. Until
+# they are set, every docker compose command here refuses to start: a fresh
+# clone runs nothing.
+#   mkdir -p env && cp env.example/demo.env.example env/demo.env   # then fill it in
+#   (same for real and sim; .env.example -> .env for a plain docker compose)
+#
+# Run from drone/ground/ (the Makefile's rules do this for you):
+#   xhost +local:                          # once per login: lets gesture open its window
+#   docker compose up --build              # demo (from .env): the live table here,
+#                                          # each node's output in logs/<service>/latest.log
+#   docker compose --env-file env/sim.env up --build ...   # another mode
+# or one per terminal (demo):
+#   docker compose up --build gesture      # terminal 1: camera + "Gestures" window (q to quit)
+#   docker compose up --build intent       # terminal 2: filter -> /gesture/intent
+#   docker compose run --rm --build echo   # terminal 3: live table (the drone, the chain, alerts)
+#   docker compose up --build mission fake_flight_state  # terminal 4: mode changes in the log
+#   docker compose down                    # stop everything
+#
+# Logs: every node (not echo) writes logs/<service>/<start time>.log, one file
+# per run, every line timestamped; logs/<service>/latest.log is the newest.
+# Compare two runs:  diff logs/mission/2026-10-23_10-00-00.log logs/mission/latest.log
+# Follow one live:   tail -f logs/mission/latest.log   (or docker compose logs -f mission)
+# GROUND_LOG_DIR=./other  puts them somewhere else (the smoke test uses ./logs/smoke).
+#
+# ROS traffic stays on this PC (ADR-025 E1), each mode on its own domain
+# (E1.3). The containers take it from GROUND_DOMAIN_ID and
+# GROUND_DISCOVERY_RANGE (env/<mode>.env), not from ROS_DOMAIN_ID: a
+# terminal's `export ROS_DOMAIN_ID=...` must not move a mode to another
+# domain. A host terminal that talks to the nodes needs the mode's values:
+#   export ROS_DOMAIN_ID=<the mode's GROUND_DOMAIN_ID> ROS_AUTOMATIC_DISCOVERY_RANGE=<its range>
+
+# Shared by every service. Build context is this folder so the Dockerfiles
+# (src/<component>/Dockerfile) can COPY src/ and docker/entrypoint.sh.
+# The ground images build FROM base (docker/base/Dockerfile, the `base`
+# service below): ROS 2 Jazzy and the non-root user `ros`, with the host
+# user's uid and gid (GROUND_UID / GROUND_GID, set by the Makefile; 1000 by
+# default), so logs/ stays the host user's.
+x-ros: &ros
+  network_mode: host   # DDS discovery between containers (and with a host ROS install)
+  ipc: host            # Fast DDS shared-memory transport
+  environment:
+    - ROS_DOMAIN_ID=${GROUND_DOMAIN_ID:?copy env.example/ to env/ and .env.example to .env, with the values from the safety pilot}
+    - ROS_AUTOMATIC_DISCOVERY_RANGE=${GROUND_DISCOVERY_RANGE:?copy env.example/ to env/ and .env.example to .env, with the values from the safety pilot}
+    # For echo's mode banner (src/echo/monitor.py). The nodes replace this
+    # list with *node-env, so in practice only echo gets it.
+    - GROUND_MODE=${GROUND_MODE:-}
+  volumes:
+    - /etc/localtime:/etc/localtime:ro   # host time zone in logs and the table
+
+# The ground images build FROM base: depends_on makes compose build it first
+# also for one service (docker compose up --build gesture), and run it (it
+# only runs `true`) before the service starts.
+x-after-base: &after-base
+  base:
+    condition: service_completed_successfully
+
+# Parameters: the mode's file from ground_bringup (config/<mode>.yaml),
+# mounted read-only at /config from the source folder, so an edit applies on
+# the next restart without a rebuild. GROUND_MODE (the env file) picks the
+# file. No parameter is set here.
+#
+# The nodes: output to logs/<service>/ (docker/entrypoint.sh), not to the
+# `docker compose up` terminal, which only shows echo's table.
+x-node: &node
+  <<: *ros
+  attach: false
+  environment: &node-env
+    ROS_DOMAIN_ID: ${GROUND_DOMAIN_ID:?copy env.example/ to env/ and .env.example to .env, with the values from the safety pilot}
+    ROS_AUTOMATIC_DISCOVERY_RANGE: ${GROUND_DISCOVERY_RANGE:?copy env.example/ to env/ and .env.example to .env, with the values from the safety pilot}
+    LOG_DIR: /logs
+    PYTHONUNBUFFERED: "1"   # print() lines reach the log at once
+    # The log lines already carry the time (entrypoint.sh)
+    RCUTILS_CONSOLE_OUTPUT_FORMAT: "[{severity}] [{name}]: {message}"
+  volumes:
+    - /etc/localtime:/etc/localtime:ro
+    - ${GROUND_LOG_DIR:-./logs}:/logs
+    - ./src/bringup/ground_bringup/config:/config:ro
+
+services:
+  # Every ground image gets it as the build context `base`
+  # (additional_contexts) and depends on it (x-after-base), so compose builds
+  # it first. Neither a profile nor scale 0: compose then refuses it as a
+  # build context. Starting it only runs `true`, with nothing shown.
+  base:
+    attach: false
+    restart: "no"
+    command: ["true"]
+    build:
+      context: .
+      dockerfile: docker/base/Dockerfile
+      args:
+        GROUND_UID: ${GROUND_UID:-1000}
+        GROUND_GID: ${GROUND_GID:-1000}
+    image: rosrangers/ground-base:jazzy
+
+  gesture:
+    <<: *node
+    profiles: [demo, real, sim, sim-record]
+    build:
+      context: .
+      dockerfile: src/gesture/Dockerfile
+      additional_contexts:
+        base: service:base
+    depends_on: *after-base
+    image: rosrangers/gesture:jazzy
+    devices:
+      - /dev/video0:/dev/video0
+      - /dev/dri:/dev/dri   # GPU for the OpenGL (libGL/EGL) the window and MediaPipe use
+    # The user `ros` is in the image's video group (the camera). The GPU's
+    # render node belongs to the host's render group: the Makefile sets
+    # RENDER_GID from /dev/dri/renderD128 (without it, software OpenGL).
+    group_add:
+      - "${RENDER_GID:-video}"
+    environment:
+      <<: *node-env
+      LOG_NAME: gesture
+      DISPLAY: ${DISPLAY:-:0}
+      QT_X11_NO_MITSHM: "1"
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - ${GROUND_LOG_DIR:-./logs}:/logs
+      - ./src/bringup/ground_bringup/config:/config:ro
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+    command:
+      - /ws/install/gesture_node/lib/gesture_node/gesture_node
+      - --ros-args
+      - --params-file
+      - /config/${GROUND_MODE:?copy env.example/ to env/ and .env.example to .env, with the values from the safety pilot}.yaml
+
+  intent:
+    <<: *node
+    profiles: [demo, real, sim, sim-record]
+    build:
+      context: .
+      dockerfile: src/intent/Dockerfile
+      additional_contexts:
+        base: service:base
+    depends_on: *after-base
+    image: rosrangers/intent:jazzy
+    environment:
+      <<: *node-env
+      LOG_NAME: intent
+    command:
+      - /ws/install/intent_node/lib/intent_node/intent_node
+      - --ros-args
+      - --params-file
+      - /config/${GROUND_MODE:?copy env.example/ to env/ and .env.example to .env, with the values from the safety pilot}.yaml
+
+  mission:
+    <<: *node
+    profiles: [demo, real, sim, sim-smoke, sim-hold, sim-record]
+    build:
+      context: .
+      dockerfile: src/mission/Dockerfile
+      additional_contexts:
+        base: service:base
+    depends_on: *after-base
+    image: rosrangers/mission:jazzy
+    environment:
+      <<: *node-env
+      LOG_NAME: mission
+    command:
+      - /ws/install/mission_node/lib/mission_node/mission_node
+      - --ros-args
+      - --params-file
+      - /config/${GROUND_MODE:?copy env.example/ to env/ and .env.example to .env, with the values from the safety pilot}.yaml
+
+  # The cascade controller (#199, ADR-025 C1): /mission/velocity_target and
+  # /estimate/velocity -> /control/attitude_setpoint. Inactive (neutral) while
+  # it has no measured velocity or no measured hover throttle (F6, F16), as
+  # in real today. In the simulation flight_interface_sim's px4 backend
+  # publishes /estimate/velocity and sim.yaml sets the hover throttle, so it
+  # flies. Not in the demo (F12, changed 2026-11-24). The mode file's
+  # controller_node section gives the mask and the hover throttle (F15).
+  controller:
+    <<: *node
+    profiles: [real, sim, sim-smoke, sim-hold, sim-record]
+    build:
+      context: .
+      dockerfile: src/controller/Dockerfile
+      additional_contexts:
+        base: service:base
+    depends_on: *after-base
+    image: rosrangers/controller:jazzy
+    environment:
+      <<: *node-env
+      LOG_NAME: controller
+    command:
+      - /ws/install/controller_node/lib/controller_node/controller_node
+      - --ros-args
+      - --params-file
+      - /config/${GROUND_MODE:?copy env.example/ to env/ and .env.example to .env, with the values from the safety pilot}.yaml
+
+  # PRETEND /flight/state (override on, airborne) so mission can leave IDLE.
+  # Never use it with a real drone. Its mask and airborne are in
+  # config/demo.yaml (ground_bringup): mask 15 gives the ground throttle
+  # (climb / descend); airborne false puts it on the ground, where land
+  # requests are ignored. Edit, then: docker compose restart fake_flight_state
+  fake_flight_state:
+    <<: *node
+    profiles: [demo]
+    build:
+      context: .
+      dockerfile: src/mission/Dockerfile
+      additional_contexts:
+        base: service:base
+    depends_on: *after-base
+    image: rosrangers/mission:jazzy
+    environment:
+      <<: *node-env
+      LOG_NAME: fake_flight_state
+    command:
+      - /ws/install/mission_node/lib/mission_node/fake_flight_state
+      - --ros-args
+      - --params-file
+      - /config/demo.yaml   # demo only, whatever GROUND_MODE says
+
+  echo:
+    <<: *ros
+    profiles: [demo, real, sim, sim-record]
+    build:
+      context: .
+      dockerfile: src/echo/Dockerfile
+      additional_contexts:
+        base: service:base
+    depends_on: *after-base
+    image: rosrangers/echo:jazzy
+    tty: true   # the live table, also inside `docker compose up`
+
+  # The real /flight/state (#103, ADR-025): the real mode only, never next to
+  # fake_flight_state or px4: /flight/state must have one publisher. Starts
+  # unconfigured with real.yaml (backend esp, the drone). Start it with
+  # make real (checks first), make real-dry (loopback, no drone); stop with
+  # make real-down. By hand:
+  #   docker compose --env-file env/real.env run --rm flight_interface
+  # (env/real.env filled in with the safety pilot's values first.)
+  # A dry run without the drone, on the loopback backend (-p after the file wins):
+  #   docker compose --env-file env/real.env run --rm flight_interface \
+  #     /ws/install/flight_interface/lib/flight_interface/flight_interface \
+  #     --ros-args --params-file /config/real.yaml -p backend:=loopback
+  # Configure, activate and ARM are operator steps (ros2 lifecycle / service).
+  # No restart (A6): a dead node stays dead, the ESP's failsafe takes over.
+  # While it runs, make, make sim and make sim-smoke refuse to start: each
+  # would add a second /flight/state publisher.
+  # The PSK: ~/.config/seame-drone/psk.json, which holds only the PSK
+  # (make psk-file writes it from secrets.json), mounted read-only where the
+  # node looks for secrets.json. Never the whole secrets.json (it also holds
+  # the Wi-Fi and OTA passwords), never SEAME_PSK in the environment, never
+  # in the image (ADR-025 E3, E3.2). A missing file is an error, not an empty
+  # folder. SEAME_SECRETS_FILE=path mounts another file. The file is bound by
+  # inode: after make psk-file changes the PSK, recreate the container.
+  flight_interface:
+    <<: *node
+    profiles: [real]
+    restart: "no"
+    build:
+      context: .
+      dockerfile: src/flight_interface/Dockerfile
+      additional_contexts:
+        base: service:base
+    depends_on: *after-base
+    image: rosrangers/flight_interface:jazzy
+    environment:
+      <<: *node-env
+      LOG_NAME: flight_interface
+    # The node itself, not ros2 launch (ADR-025 E3.1); real.yaml whatever
+    # GROUND_MODE says: this service is the real mode
+    command:
+      - /ws/install/flight_interface/lib/flight_interface/flight_interface
+      - --ros-args
+      - --params-file
+      - /config/real.yaml
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - ${GROUND_LOG_DIR:-./logs}:/logs
+      - ./src/bringup/ground_bringup/config:/config:ro
+      - type: bind
+        source: ${SEAME_SECRETS_FILE:-${HOME}/.config/seame-drone/psk.json}
+        target: /home/ros/.config/seame-drone/secrets.json
+        read_only: true
+        bind:
+          create_host_path: false
+
+  # ---------- SIMULATION ONLY (#86, #199): make sim, make sim-smoke ----------
+  # Profiles sim and sim-smoke, so demo and real never start them.
+  # flight_interface_sim publishes /flight/state from PX4, so fake_flight_state
+  # (demo) and flight_interface (real) must not run with them. Never use with
+  # the real drone.
+
+  # flight_interface with the px4 backend (#199, ADR-025 F3, F21): the sim
+  # stage of its Dockerfile (px4_msgs from the PX4 image, the build context
+  # `px4`). sim.yaml: backend px4, mask, hover throttle. No PSK (there is no
+  # ESP). Starts unconfigured, like the real one; sim_start.sh (the px4
+  # container) configures and activates it once PX4 is ready (F22), so it
+  # starts with px4, not after px4's healthcheck: px4 only turns healthy in
+  # Offboard, which needs this node's stream. No restart (A6).
+  flight_interface_sim:
+    <<: *node
+    profiles: [sim, sim-smoke, sim-hold, sim-sequence, sim-record]
+    restart: "no"
+    build:
+      context: .
+      dockerfile: src/flight_interface/Dockerfile
+      target: sim
+      additional_contexts:
+        base: service:base
+        px4: docker-image://${PX4_IMAGE:-seame-px4-sim:jazzy-1.17}
+    depends_on: *after-base
+    image: rosrangers/flight_interface-sim:jazzy
+    environment:
+      <<: *node-env
+      LOG_NAME: flight_interface_sim
+      # The XRCE agent runs in the px4 container (uid 1000) and this one as
+      # the host's uid: UDP only, as the px4 services.
+      FASTDDS_BUILTIN_TRANSPORTS: UDPv4
+    command:
+      - /ws/install/flight_interface/lib/flight_interface/flight_interface
+      - --ros-args
+      - --params-file
+      - /config/sim.yaml   # whatever GROUND_MODE says: this service is the sim
+
+  # PX4 SITL + Gazebo (headless) + Micro XRCE-DDS agent.
+  # src/simulation/sim_start.sh sets the take-off height (2.0 m, F23), configures
+  # and activates flight_interface_sim, waits for its Offboard stream, arms,
+  # takes off and switches to Offboard, then the healthcheck turns healthy.
+  # The mask is in config/sim.yaml (F24). GUI=1 opens Gazebo: the default
+  # here is 0, make sim passes 1 (its own default), so plain
+  # `docker compose --profile sim up` is headless.
+  px4:
+    <<: *node
+    profiles: [sim, sim-smoke, sim-hold, sim-sequence, sim-record]
+    build: &px4-build
+      context: .
+      dockerfile: src/simulation/Dockerfile
+      # The PX4 stage comes from the image make px4-image builds. The Makefile
+      # passes its PX4_IMAGE, so both always name the same image.
+      args:
+        PX4_IMAGE: ${PX4_IMAGE:-seame-px4-sim:jazzy-1.17}
+    image: rosrangers/px4-sim:jazzy
+    # GPU (Mesa) for Gazebo rendering. This image runs as uid 1000, so it also
+    # needs the host's render group: the Makefile sets RENDER_GID from
+    # /dev/dri/renderD128. Without access Mesa falls back to software (slow).
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${RENDER_GID:-0}"
+    environment:
+      <<: *node-env
+      LOG_NAME: px4
+      GUI: ${GUI:-0}
+      DISPLAY: ${DISPLAY:-:0}
+      # This image's user (dev, uid 1000) and the ground images' user (ros,
+      # the host's uid) can differ: Fast DDS shared memory between them can
+      # drop messages, so UDP only.
+      FASTDDS_BUILTIN_TRANSPORTS: UDPv4
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - ${GROUND_LOG_DIR:-./logs}:/logs
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+    # start_period covers the longest sim_start.sh can take before it touches
+    # /tmp/sim_ready: its waits add up to 300 (PX4 ready) + 10 (take-off
+    # height set) + 120 (flight_interface active) + 30 (Offboard stream) +
+    # 30 (take-off) + 60 (take-off height) + 30 (heading good) + 20
+    # (Offboard) = 600 s. A slow first start must not mark px4 unhealthy
+    # while the script would still finish (PR #253 review).
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/sim_ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 600s
+
+  # The scripted scenario and its checks (src/simulation/sim_smoke/): its own
+  # intent_node, gestures on /gesture/raw, a rosbag and summary.md in
+  # logs/sim-smoke/<start time>/. Reads the hover throttle from /config/sim.yaml.
+  sim_smoke:
+    <<: *node
+    profiles: [sim-smoke]
+    attach: true
+    build: *px4-build
+    image: rosrangers/px4-sim:jazzy
+    depends_on:
+      px4:
+        condition: service_healthy
+      mission:
+        condition: service_started
+      controller:
+        condition: service_started
+    environment:
+      <<: *node-env
+      LOG_NAME: sim-smoke
+      FASTDDS_BUILTIN_TRANSPORTS: UDPv4
+    command: ["/ws/install/sim_smoke/lib/sim_smoke/sim_smoke_scenario"]
+
+  # The SITL hold test (#199 Phase 8, REQ-NAV-001, ADR-025 F26): descend to
+  # 1.0 m by gesture, hold 60 s, judged on Gazebo's ground truth (gz-transport;
+  # PX4 starts Gazebo with GZ_IP=127.0.0.1, so the reader needs the same). A
+  # rosbag, truth.csv and summary.md in logs/sim-hold/<start time>/.
+  sim_hold:
+    <<: *node
+    profiles: [sim-hold]
+    attach: true
+    build: *px4-build
+    image: rosrangers/px4-sim:jazzy
+    depends_on:
+      px4:
+        condition: service_healthy
+      mission:
+        condition: service_started
+      controller:
+        condition: service_started
+    environment:
+      <<: *node-env
+      LOG_NAME: sim-hold
+      FASTDDS_BUILTIN_TRANSPORTS: UDPv4
+      GZ_IP: 127.0.0.1
+    command: ["/ws/install/sim_smoke/lib/sim_smoke/sim_hold_scenario"]
+
+  # make sim-record (#202, SIMULATION ONLY): make sim's chain flown live
+  # from the webcam, recorded. Sends nothing: it records a rosbag of the
+  # chain for RECORD_SEC seconds (Ctrl+C stops it early), then judges the
+  # run (record_checks.py) and writes summary.md, both in
+  # logs/sim-record/<start time>/. A stop (Ctrl+C) gets 30 s to close the
+  # bag and write the summary. Not attached: the terminal shows echo's live
+  # table, which redraws the whole screen; the recorder's lines go to
+  # logs/sim-record/latest.log and make sim-record prints summary.md at the end.
+  sim_record:
+    <<: *node
+    profiles: [sim-record]
+    build: *px4-build
+    image: rosrangers/px4-sim:jazzy
+    depends_on:
+      px4:
+        condition: service_healthy
+      gesture:
+        condition: service_started
+      intent:
+        condition: service_started
+      mission:
+        condition: service_started
+      controller:
+        condition: service_started
+    environment:
+      <<: *node-env
+      LOG_NAME: sim-record
+      FASTDDS_BUILTIN_TRANSPORTS: UDPv4
+    stop_grace_period: 30s
+    command:
+      - /ws/install/sim_smoke/lib/sim_smoke/sim_record_scenario
+      - --duration
+      - "${RECORD_SEC:-180}"
+
+  # make sim-sequence: sim-to-real run 1 (#244, SIMULATION ONLY). Sends the
+  # sim-to-real sequence (logs/sim-sequence/steps.json, which make
+  # sim-sequence writes first) on /control/attitude_setpoint. No controller:
+  # it would publish on the same topic. Its logs in
+  # logs/sim-sequence/<start time>/.
+  sim_sequence:
+    <<: *node
+    profiles: [sim-sequence]
+    attach: true
+    build: *px4-build
+    image: rosrangers/px4-sim:jazzy
+    depends_on:
+      px4:
+        condition: service_healthy
+    environment:
+      <<: *node-env
+      LOG_NAME: sim-sequence
+      FASTDDS_BUILTIN_TRANSPORTS: UDPv4
+    command: ["/ws/install/sim_smoke/lib/sim_smoke/sim_sequence_scenario"]

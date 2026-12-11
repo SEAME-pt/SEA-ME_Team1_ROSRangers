@@ -1,0 +1,37 @@
+.obsidian/
+.venv/
+__pycache__/
+*.csv
+# ThoneFlow bench captures replayed by the parser tests (#107)
+!drone/ground/src/sd_protocol_py/tests/data/thoneflow/*.csv
+# Sim-to-real run logs the report cites (#244, #267 review)
+!docs/PraticalPlan/03 Architecture/sim2real/*.csv
+# MTF-02P bench captures the bench results note cites (#200, #297)
+!docs/PraticalPlan/05 Hardware/mtf02p_bench/*.csv
+*.bin
+.pytest_cache/
+config/
+# drone/config holds the tracked Betaflight baselines
+!drone/config/
+# ground_bringup's mode parameter files (demo, real, sim): tracked and reviewed
+!drone/ground/src/bringup/ground_bringup/config/
+.claude/settings*.json
+# drone/ground Makefile: native venv and colcon workspace
+drone/ground/gesture-venv/
+drone/ground/ros2_ws/
+drone/ground/logs
+# Env files: the real values (ROS domains, discovery), given by the safety
+# pilot, never committed. Templates with empty values: .env.example, env.example/
+# .env stays unanchored: a .env anywhere is kept out of git
+.env
+/drone/ground/env/
+results/
+.pio
+.vscode/
+.coverage
+temp/
+build*/
+
+# Late-check replay fixtures (#204): bench data, built locally by make_replay.py
+# from results/, never committed (the LateReplay test skips without them)
+drone/tests/vectors/replay/*.csv
