@@ -24,7 +24,7 @@ The phases below map onto the program modules:
 | 1 Project Setup | Sprint 0 (7–18 Oct) + Module 1 weeks 1–2 | [[Study Plan v2]] §2–§4 |
 | 2 Core Components | Module 1 weeks 2–4 | [[Study Plan v2]] §4–§6 |
 | 3 Integration | Module 1 weeks 5–8 | [[Study Plan v2]] §7–§10 |
-| 4 Autonomous Behavior | Module 2 (14 Dec – 26 Feb) | [[Roadmap to April 2027]] §4 |
+| 4 Autonomous Behavior | Module 2 (14 Dec – 26 Feb) | [[Study Plan v3]] · [[Roadmap to April 2027]] §4 |
 | 5 Hardware Validation | continuous, gated by [[Safety Rules]] | [[Testing Strategy]] |
 | 6 Stabilization | Module 3 (1 Mar – 30 Apr) | [[Roadmap to April 2027]] §5 |
 

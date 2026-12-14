@@ -3,7 +3,7 @@ title: Requirements
 type: plan
 status: active
 date: 2026-10-21
-updated: 2026-12-10
+updated: 2026-12-14
 project: SEA autonomous drone
 tags:
   - plan
@@ -99,6 +99,8 @@ Levels, from cheapest to most expensive: **unit** (C++ / Python, golden vectors)
 | REQ-SAF-022 | Kill switch: releasing SA on the radio disarms the FC and stops the motors, whatever the ESP and the ground send. | [[ADR-010 MSP Override\|ADR-010]] (update 2026-10-23) · [[Radio Link Tests]] RL-12 | test | bench props off (done 2026-10-22, #22), then cage | verified (bench, #22) |
 | REQ-SAF-023 | The ground never sends `ARM_CONTROL_REQUEST` on its own, also not after a reconnect or a session switch: ARM is always an operator action. Added 2026-11-09 (safety pilot's condition, review of PR #170). One dated exception for the HIL bench only: see *HIL bench exception to REQ-SAF-023* below the table. | [[ESP Link State Machine]] §1.1 | test | unit + ROS node (#103) | accepted |
 | REQ-SAF-024 | **Every ground client** accepts a `HELLO_ACK` only if it arrives within 100 ms of its `HELLO`; a later one is dropped and the client starts a new handshake (new nonce). The ESP does not protect itself from a slow `HELLO`. The ESP seeds its late-check offset from the `HELLO` ([[Protocol Spec v0]] §4 rule 3a), so this bound keeps an attacker who delays the handshake from moving that offset. Added 2026-11-16 (safety pilot's condition on spike #171, #204). | [[Protocol Spec v0]] §1, §4 | test | unit + HIL | accepted |
+| REQ-SAF-025 | Perception output never arms, disarms or touches the override switch; a target older than a set time (value TBD) or a lost detection gives no target, and the mission holds. Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D8 | test | unit + ROS node, then SITL | draft |
+| REQ-SAF-026 | The inspection sweep never sends a waypoint outside the configured flight-area bounds; a waypoint outside them stops the sweep and holds. The radio (SA, SD) wins at any time. Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D9 | test + demo | unit + SITL, then cage | draft |
 
 > [!warning] HIL bench exception to REQ-SAF-023 (2026-11-10, approved by the safety pilot, #106)
 > The automated HIL tests may send `ARM_CONTROL_REQUEST` on their own, under these conditions only (BrunoBMFT on #106, 2026-11-10):
@@ -116,6 +118,10 @@ Values proposed 2026-10-20 ([[ADR-016 Flow Sensor Path|ADR-016]] update). The te
 |---|---|---|---|---|---|
 | REQ-NAV-001 | Position hold in PX4 SITL: at 1.0 m, with zero velocity setpoints from the flight interface, the drone stays within **0.25 m** horizontally and **±0.15 m** vertically of the start point for **60 s**. | [[Study Plan v2]] §11 · [[ADR-016 Flow Sensor Path\|ADR-016]] | test | SITL (PX4 + Gazebo ground truth, on a laptop; CI job later, [[CI-CD Overview]] §1) | verified: `make sim-hold`, 3 of 3 runs (max 0.19 m, ±0.08 m), 2026-11-24, #199 ([[PX4 SITL Setup]] §7.5) |
 | REQ-NAV-002 | Position hold in the cage: at about 1.0 m, with Betaflight Position Hold using the MTF-02P (flow + ToF height) and the pilot hands-off on roll/pitch, the drone stays inside a **0.5 m radius** for **30 s**, in **3 of 3** runs. When height is automatic (ALTHOLD), height stays within **±0.3 m**. If the pilot has the throttle, height is not judged. *Changed 2026-11-24: was "the ground controller holding position from the flow estimate"; Betaflight Position Hold with the MTF-02P holds position instead ([[ADR-016 Flow Sensor Path\|ADR-016]] update).* | [[Study Plan v2]] §11 · [[ADR-016 Flow Sensor Path\|ADR-016]] | test | cage (floor tape grid + overhead video) | draft |
+| REQ-NAV-003 | VIO in PX4 SITL + Gazebo: the drift of the VIO position against ground truth over a closed path is reported as end-point error per path length (limit TBD at the Sprint 6 demo). Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D7 | test + analysis | SITL | draft |
+| REQ-NAV-004 | VIO on the real drone's video and FC IMU: drift reported over a measured path (props off along a taped path, or in the cage). Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D7 | test + analysis | bench props off, then cage | draft |
+| REQ-NAV-005 | Waypoint inspection sweep in PX4 SITL: the drone visits every waypoint around a marked structure and holds at each (tolerance TBD), in 3 of 3 runs, judged on ground truth. Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D9 | test | SITL | draft |
+| REQ-NAV-006 | The same sweep in the cage, at low speed limits, with the safety pilot on SA and SD. Needs the cage (#239) and a measured velocity on the drone ([[Study Plan v3]] §5). Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D9, §5 | test + demo | cage | draft |
 
 ### Control (`REQ-CTL`)
 
@@ -132,12 +138,18 @@ Values proposed 2026-10-20 ([[ADR-016 Flow Sensor Path|ADR-016]] update). The te
 | REQ-SW-003 | CI enforces line coverage of at least 80 % on the C++ protocol library and `sd_protocol_py`, and at least 90 % on the ROS 2 nodes. | [[ADR-022 CI Gates and Lint Rules\|ADR-022]] · [[Study Plan v2]] §11 | test | CI | accepted |
 | REQ-SW-004 | A HIL job on the self-hosted runner flashes the spare ESP and runs the bench tests on every push to `dev` and `main`. | [[ADR-020 HIL Runner\|ADR-020]] · [[HIL Runner]] | test | HIL (CI) | draft |
 | REQ-SW-005 | A real-time profile (Betaflight `tasks` output and ESP loop jitter) is plotted automatically from logs. | [[Study Plan v2]] §7, §11 | analysis | bench | draft |
+| REQ-SW-006 | A perception node publishes the target coordinates from the drone video with the frame's timestamp and a named frame. Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D8 | test | unit + recorded video | draft |
+| REQ-SW-007 | Every pipeline stage from camera to FC adds a timestamp; the per-stage and end-to-end latency are plotted from logs. Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D4 | analysis | SITL + bench | draft |
+| REQ-SW-008 | The quantized model's accuracy before and after INT8, its size and its frame rate on the target accelerator are reported (accuracy-drop limit TBD). Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D3 | test + analysis | bench | draft |
+| REQ-SW-009 | The dataset is versioned and the training is reproducible from a script (fixed seed, dataset version), with a model card. Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D2 | inspection + test | CI | draft |
+| REQ-SW-010 | The gesture or perception pipeline drives a second hardware class through an adapter, with the differences documented. Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D5 | demo | partner platform or its simulation | draft |
 
 ### Power (`REQ-PWR`)
 
 | ID | Requirement | Source | Verification | Level | Status |
 |---|---|---|---|---|---|
 | REQ-PWR-001 | Before any bench or cage session the flight battery is inspected, XT30/XT60 polarity checked, cell voltages logged; damage or a cell outside 3.5-4.20 V means no use. | [[Battery Log]] §1 | inspection | every session (Battery Log) | accepted |
+| REQ-PWR-002 | The power draw of the ground perception compute is measured and published with the latency budget. Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D4 | test | bench | draft |
 
 ### System (`REQ-SYS`)
 
@@ -145,6 +157,8 @@ Values proposed 2026-10-20 ([[ADR-016 Flow Sensor Path|ADR-016]] update). The te
 |---|---|---|---|---|---|
 | REQ-SYS-001 | An architecture document gives the layer diagram, the ROS 2 node graph, the message contracts and the timing budget (Module 1 deliverable). | [[Study Plan v2]] §5, §11.1 | inspection | review | draft |
 | REQ-SYS-002 | A sim-to-real report compares the same commanded motion in PX4 SITL and in the cage and states the measured differences (Module 1 deliverable). 2026-12-07: the SITL and props-off bench parts are done in the [[Sim-to-Real Report]] (#244); the cage part is pending #240. | [[Study Plan v2]] §8, §11.1 | analysis | SITL + cage | draft |
+| REQ-SYS-003 | A calibration report gives the drone camera intrinsics, the camera → body extrinsics, the IMU parameters and the time offsets, with the procedure in the repo (Module 2 deliverable). Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D1 | inspection | review | draft |
+| REQ-SYS-004 | A latency and power budget gives the sensor-to-actuation latency per stage and the power draw against the platform budget (Module 2 deliverable). Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D4 | analysis | SITL + bench | draft |
 
 ### Hardware (`REQ-HW`)
 
@@ -157,6 +171,8 @@ Values proposed 2026-10-20 ([[ADR-016 Flow Sensor Path|ADR-016]] update). The te
 | ID | Requirement | Source | Verification | Level | Status |
 |---|---|---|---|---|---|
 | REQ-SEN-001 | The MTF-02P gives the height and the flow that Betaflight's ALTHOLD and Position Hold rely on: with the drone level and still, the rangefinder reads within **±5 cm** of the true height from **0.5 m to 1.5 m**; over the cage floor at 0.3–0.7 m the flow quality stays at or above **30** (`poshold_opticalflow_quality_min`) and its scale (\|flow sum\| × height ÷ distance) is the same at both heights within **±20 %**. Bench on 2026-12-09: height within 2 cm from 0.5 to 1.5 m (6 cm low at 0.2 m), flow quality 91–122, scale 172–222 (#200). These are on the lab floor; the cage floor is to be repeated before #240. | [[MTF-02P Bench Results]] · [[ADR-016 Flow Sensor Path\|ADR-016]] | test | bench props off (#200); the cage floor before #240 | draft |
+| REQ-SEN-002 | The drone camera is calibrated through the MS210x grabber; the reprojection error is reported (limit TBD). Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D1 | test | bench props off | draft |
+| REQ-SEN-003 | The time offset between a video frame and the FC data of the same moment is measured on the bench and reported. Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D1 | test | bench props off | draft |
 
 The IDs in [[Dev_Strategy]] §15 (`REQ-NAV-001` and similar) are illustrative examples, not entries.
 

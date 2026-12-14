@@ -3,7 +3,7 @@ title: SEA:ME Drone — Practical Plan Home
 type: moc
 status: active
 date: 2026-10-12
-updated: 2026-12-09
+updated: 2026-12-14
 project: SEA autonomous drone
 aliases:
   - Home
@@ -31,13 +31,17 @@ tags:
 > - The 4.5.1 hover was not recorded (incident #126), so #23 is now the baseline hover on 2026.6.2.
 > - `fc_telemetry` in `dev` (#96, PR #169): FC attitude and battery on `/fc/attitude` and `/fc/battery`, about 11 ms average delay through the ESP bridge ([[Architecture Document]] §2).
 
+> [!info] Module 2 (2026-12-14)
+> - Module 1 ended 2026-12-11 with `v0.1.0`. **Module 2 (Perception, Edge AI & Spatial Computing) runs 2026-12-14 to 2027-02-26**: plan in [[Study Plan v3]], draft REQs in [[Requirements]].
+> - Props-on flights wait for the flight cage (#239, [[Safety Rules]] #21).
+
 ---
 
 ## 1. Map of this folder
 
 | Area | Notes |
 |---|---|
-| Plan | [[Study Plan v2]] · [[Roadmap to April 2027]] · [[Team Tracks]] · [[Requirements]] · [[Weekly Rituals]] · [[Dailys]] |
+| Plan | [[Study Plan v3]] (Module 2) · [[Study Plan v2]] (Sprint 0 and Module 1) · [[Roadmap to April 2027]] · [[Team Tracks]] · [[Requirements]] · [[Weekly Rituals]] · [[Dailys]] |
 | Decisions | [[Decision Register]] (ADR-001 to ADR-025, all accepted; ADR-010 and ADR-012 with conditions) |
 | Architecture | [[Architecture Document]] · [[System Overview]] · [[Protocol Spec v0]] · [[Protocol Library Messages]] · [[ESP Link State Machine]] · [[MSP Cheat Sheet]] · [[Betaflight Setup]] · [[Wiring and Pinout]] · [[PX4 SITL Setup]] |
 | CI/CD | [[CI-CD Overview]] · [[Repository Layout]] · [[GitHub Actions Starter]] · [[Testing Strategy]] · [[HIL Runner]] |

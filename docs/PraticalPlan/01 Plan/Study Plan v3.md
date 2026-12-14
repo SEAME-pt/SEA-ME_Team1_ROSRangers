@@ -1,0 +1,261 @@
+---
+title: Study Plan v3 — Module 2
+type: plan
+date: 2026-12-14
+status: draft
+version: 3.0
+project: SEA autonomous drone
+covers: Module 2 (2026-12-14 – 2027-02-26)
+replaces: "Study Plan v2 (Sprint 0 and Module 1), kept as the Module 1 record"
+tags: [plan]
+---
+
+# Study Plan v3 — Module 2
+
+> [!summary] What this plan is
+> - The plan for **Module 2 · Perception, Edge AI & Spatial Computing** (2026-12-14 to 2027-02-26), written for GitHub #243. The Module 1 plan and its results stay in [[Study Plan v2]].
+> - Built from the program repo `SEAME-pt/seame-2.0`, folder `M2_Perception-EdgeAI-SpacialCompute` (read 2026-12-14): the common deliverables and the drone demos (§2).
+> - Same shape as v2: tracks A–E ([[Team Tracks]]), deliverables owned by a track, not a name, week by week, exit criteria at the end.
+> - **Simulation first.** No props-on flight until the flight cage is in the lab ([[Safety Rules]] #21, #239). Every Module 2 behaviour is built and measured in PX4 SITL + Gazebo or on recorded video first; the cage runs only what needs real flight.
+> - Status `draft` until the team reviews it at the Sprint 5 planning. Draft REQ IDs are in [[Requirements]] (REQ-SEN-002 onwards, §2).
+> - Cut order if late: the trained detector (keep the marker detector), the cage sweep (keep the SITL sweep), polish. **Never cut safety, failsafe or CI.**
+
+---
+
+## 1. Assumptions
+
+| Item | Value |
+|---|---|
+| Rhythm | 5 days/week, about 8 h/day per person, as in [[Study Plan v2]] §1 |
+| Team | 4 people. Track A owner BrunoBMFT (also the safety pilot), Track D owner Dot99. B, C and E have no fixed owner ([[Team Tracks]] §1) |
+| Hardware | As in Module 1 ([[Hardware Inventory]]): one flying unit with the MTF-02P on UART1 and the ESP on UART4, analog camera (Ratel 2) → VT5804 VTX → MS210x USB grabber on the ground, ground laptop, HIL Pi 4 bench |
+| Not known yet | Which ground accelerator counts as the "target accelerator" (laptop GPU, or a Raspberry Pi 5 with Hailo): [[Open Questions]] §2 Module 2. The cage delivery date (#239) |
+| Flight | Only in the netted cage, once it is set up (#239). Until then props off on the bench ([[Safety Rules]] #1, #21) |
+| Safety | [[Safety Rules]] apply to every session. Gestures and perception never arm (#5). The radio and the safety pilot always win over code |
+
+### 1.1 Sprints
+
+Module 2 has 8 working weeks; the Christmas break (2026-12-21 to 2027-01-03) and the Carnival break (2027-02-08 to 2027-02-12) are in the program README.
+
+| Sprint | Dates | Working weeks | Demo | Weeks of this plan |
+|---|---|---|---|---|
+| 5 | 2026-12-14 to 2026-12-20 | 1 | 2026-12-18 (short: plan and set-up) | week 1 |
+| break | 2026-12-21 to 2027-01-03 | 0 | n/a | Christmas |
+| 6 | 2027-01-04 to 2027-01-17 | 2 | 2027-01-15 | weeks 2–3 |
+| 7 | 2027-01-18 to 2027-01-31 | 2 | 2027-01-29 | weeks 4–5 |
+| 8 | 2027-02-01 to 2027-02-14 | 1 (Carnival 2027-02-08 to 2027-02-12) | 2027-02-05 | week 6 |
+| 9 | 2027-02-15 to 2027-02-26 | 2 | 2027-02-26 (Module 2 delivery) | weeks 7–8 |
+| Module 3 | from 2027-03-01 | n/a | n/a | [[Roadmap to April 2027]] §5 |
+
+---
+
+## 2. What Module 2 asks for (seame-2.0)
+
+**Goal of the module:** an accelerated model runs on our hardware at the target frame rate and drives behaviour, with a published latency and power budget. Every stage gets a timestamp; the first-to-last difference is the end-to-end latency, and we publish it.
+
+**Drone in the reference architecture:** the 5.8 GHz video reaches the ground as a webcam (our MS210x grabber); a quantized detector or a VLM pipeline runs on the ground and outputs target coordinates. State estimation: optical flow plus IMU for velocity and position, and visual-inertial odometry (VIO) from the camera for 3D GPS-denied localization. Targets become setpoints through the Module 1 flight interface; the loop latency includes the video link and the Wi-Fi uplink.
+
+### 2.1 Deliverables and evidence
+
+| # | Deliverable (seame-2.0) | Our evidence | Track | Due | Requirement |
+|---|---|---|---|---|---|
+| D1 | Calibration report | Drone camera intrinsics through the grabber, camera → body extrinsics, IMU parameters, time offset video ↔ FC telemetry; the procedure and scripts in the repo | E (+B for the FC data) | draft 2027-01-15, final 2027-02-19 | REQ-SEN-002, REQ-SEN-003, REQ-SYS-003 |
+| D2 | Dataset and training pipeline | Versioned gesture-landmark dataset, reproducible training script, model card (the trained classifier that replaces `recognize()`, [[06 Final Connections and Missing Parts]] §3.4) | E | 2027-01-29 | REQ-SW-009 |
+| D3 | Quantized model | Accuracy before and after INT8, model size, frame rate on the target accelerator (gesture classifier; the detector too if it is a trained model) | E (+D for the benchmark in CI) | 2027-02-05 | REQ-SW-008 |
+| D4 | Latency and power budget | Timestamp per stage (camera → VTX → grabber → inference → mission → controller → `flight_interface` → Wi-Fi → ESP → FC), plotted from logs like the Module 1 real-time profile; power draw of the ground compute | D (+C for the ROS timestamps) | 2027-02-19 | REQ-SW-007, REQ-PWR-002, REQ-SYS-004 |
+| D5 | Portability proof | `/gesture/intent` (or the perception output) driving a second hardware class through an adapter, differences documented ([[06 Final Connections and Missing Parts]] §3.5) | C | 2027-02-19 | REQ-SW-010 |
+| D6 | Sprint demo and retrospective | 2026-12-18, 2027-01-15, 2027-01-29, 2027-02-05, 2027-02-26 | all | every sprint | n/a |
+| D7 | Drone: 3D VIO in a GPS-denied space, drift reported | VIO in PX4 SITL + Gazebo against ground truth, then on real drone video (props off, or in the cage when it exists), drift per path length | E | SITL 2027-01-29, real 2027-02-19 | REQ-NAV-003, REQ-NAV-004 |
+| D8 | Drone: detector or VLM pipeline on the video stream producing target coordinates | Perception node on the grabber video publishing timestamped target coordinates in a named frame; first a marker detector, a trained detector if time allows (§6) | E + C | 2027-02-05 | REQ-SW-006, REQ-SAF-025 |
+| D9 | Drone: waypoint inspection sweep of a marked structure | `mission_node` sweep mode over waypoints around a marked structure, in PX4 SITL first, then in the cage if the cage and a measured velocity on the drone exist (§5) | C (sweep), A (cage flight) | SITL 2027-02-05, cage 2027-02-26 | REQ-NAV-005, REQ-NAV-006, REQ-SAF-026 |
+
+Module 1 work that is still open moves here (§3). Release `v0.2.0` on `main` at the end ([[Roadmap to April 2027]] §2).
+
+---
+
+## 3. Carried over from Module 1
+
+All four flight issues wait for the cage (#239, needs the facilitators). They are run as soon as it is set up, in this order, before any Module 2 cage flight:
+
+| Issue | What | Track | Note |
+|---|---|---|---|
+| #239 | Flight cage delivered and set up, Safety Rules updated for the net | shared | Date not known. Blocks everything below |
+| #134 | ANGLE hover and ALTHOLD on 2026.6.2 | A | First props-on flight in the cage |
+| #201 | First MSP Override flight: mask 8, then mask 11 | A + B | After #134 |
+| #240 | Position hold in the cage (REQ-NAV-002) and the cage part of the sim-to-real report (REQ-SYS-002) | shared | After #134; also checks the MTF-02P on the cage floor (REQ-SEN-001) and the flow gyro compensation (#239 comment) |
+| #281 | Betaflight's stick → angle / rate curve measured in flight | E | After #134 |
+
+Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the cage (REQ-NAV-002) and the link-loss behaviour shown in flight (REQ-SAF-014). Both are #240 / #201 work.
+
+---
+
+## 4. Week by week
+
+### 4.1 Week 1 · 14–18 Dec · Plan and set-up · *Sprint 5 demo Fri (short)*
+
+| Track | Practice |
+|---|---|
+| All | Review this plan and the draft REQs. Read the seame-2.0 Module 2 README. Create the Sprint 5 and 6 issues from §4 with the issue forms. Ask the instructors the Module 2 questions in [[Open Questions]] §2 |
+| A | Chase the cage date (#239); prepare the cage session plan for #134 → #201 → #240 so they run the first week the cage is there |
+| B | Read which FC data the ground can get for VIO and the time offset: IMU and attitude over MSP through the ESP, at what rate, with which timestamps (no firmware change yet, a bench read) |
+| C | Design note for the perception topic (target coordinates: message, frame, timestamp, staleness) and the sweep mode in `mission_node` |
+| D | CI place for perception: a package skeleton with one real test, so the job does not fail empty; how to store the dataset (versioned, not in Git if large) |
+| E | Grab frames from the MS210x grabber on the ground in ROS 2 (a camera node), record a first bag of the drone video, props off |
+
+### 4.2 Week 2 · 4–8 Jan · Calibration and the velocity question
+
+| Track | Practice |
+|---|---|
+| E | Calibrate the drone camera through the grabber (checkerboard, intrinsics, reprojection error). Start the gesture dataset (capture script, labels, version tag) |
+| B | Measure the video ↔ FC telemetry time offset on the bench (an LED or a tilt seen by both), props off |
+| C | Perception node skeleton: subscribes to the camera, publishes target coordinates with a timestamp and a frame. Write the velocity-source options (§5) as a proposed ADR |
+| D | Timestamp logging per stage, the plot script from the Module 1 real-time profile reused for D4 |
+| A | Cage flights from §3 if the cage is there; otherwise props-off checks for them |
+| All | **Decide the velocity source (§5) by 2027-01-08** at the Wednesday decision review |
+
+### 4.3 Week 3 · 11–15 Jan · Marker detector and VIO in SITL · *Sprint 6 demo Fri*
+
+| Track | Practice |
+|---|---|
+| E | VIO in PX4 SITL + Gazebo: add a camera to the simulated drone, run a VIO package on it, compare with Gazebo ground truth. Calibration report draft (D1) |
+| C + E | Marker detector on the drone video (markers on the structure), target coordinates out. Stale or missing detection → no target (REQ-SAF-025) |
+| C | `mission_node` sweep mode in SITL: a list of waypoints, hold at each, never outside the cage bounds (REQ-SAF-026) |
+| D | Tests for the perception node and the sweep mode in CI; coverage gate on the new packages (REQ-SW-003) |
+| A | Cage flights from §3 if possible |
+
+**Demo:** calibration draft, the detector on recorded video, VIO in SITL, the velocity-source decision.
+
+### 4.4 Week 4 · 18–22 Jan · Training pipeline
+
+| Track | Practice |
+|---|---|
+| E | Train the gesture-landmark classifier (reproducible script, fixed seed, dataset hash), model card. Same output names as `recognize()`, so `intent_node` does not change |
+| C | Sweep in SITL uses the detector's target coordinates (the sweep finds and frames the marked structure in Gazebo) |
+| B | The FC data agreed in §5 reaches the ground at the needed rate (firmware or ground change, behind tests; a protocol change needs an ADR) |
+| D | Dataset and model versioning in CI (the training script runs on a small subset; the model card is checked) |
+| A | Cage flights from §3 if possible; props-off rehearsal of the sweep's takeover (SD) |
+
+### 4.5 Week 5 · 25–29 Jan · VIO drift and the classifier in the loop · *Sprint 7 demo Fri*
+
+| Track | Practice |
+|---|---|
+| E | VIO drift in SITL reported (REQ-NAV-003). VIO on recorded real drone video (props off, drone carried along a taped path) |
+| E + C | The trained classifier replaces `recognize()` behind a parameter; the rule-based one stays as a fallback |
+| C | Sweep in SITL passes REQ-NAV-005 3 of 3 |
+| D | First end-to-end latency plot (D4) in SITL and on recorded video |
+
+**Demo:** dataset + training pipeline (D2), VIO drift in SITL (D7 part 1), the sweep in SITL.
+
+### 4.6 Week 6 · 1–5 Feb · Quantization and integration · *Sprint 8 demo Fri*
+
+| Track | Practice |
+|---|---|
+| E | INT8 quantization: accuracy before and after, size, frame rate on the target accelerator (D3) |
+| C + E | Detector pipeline final on the drone video (D8); trained detector only if the marker detector is done |
+| C | Portability adapter started with the partner team's platform (D5) |
+| D | Power draw of the ground compute measured (REQ-PWR-002); benchmark job for the quantized model |
+| A | If the cage and the velocity source exist: props-off then cage rehearsal of the sweep at low limits, pilot on SA and SD |
+
+**Demo:** quantized model numbers, target coordinates from the drone video, sweep in SITL with the detector.
+
+*Carnival break 2027-02-08 to 2027-02-12.*
+
+### 4.7 Week 7 · 15–19 Feb · Measured on the drone
+
+| Track | Practice |
+|---|---|
+| E | VIO drift on the real drone (REQ-NAV-004). Calibration report final (D1) |
+| C | Portability proof run and documented (D5) |
+| D | Latency and power budget final (D4) |
+| A + C | Cage sweep (REQ-NAV-006), only if the cage, the §3 flights and the velocity source are done |
+
+### 4.8 Week 8 · 22–26 Feb · Module 2 delivery · *Sprint 9 demo Fri*
+
+- Final evidence for D1–D9, sprint demo and retrospective.
+- Promote `dev` → `main` with a merge commit and tag **`v0.2.0`** ([[Dev_Strategy]] §20).
+- Update [[Roadmap to April 2027]] §5 and write the Module 3 plan (scenario, partner team, interface contract).
+
+---
+
+## 5. Open design question: the measured velocity on the real drone
+
+`controller_node` flies only where `/estimate/velocity` is published ([[ADR-025 flight_interface Ground Node|ADR-025]] F1). In PX4 SITL the `px4` backend publishes it. On the real drone nothing does: since 2026-11-27 the controller is simulation-only and Betaflight Position Hold holds position with the MTF-02P (ADR-025 F29, [[ADR-016 Flow Sensor Path|ADR-016]] update 2026-11-24). The estimator once planned in #200 was re-scoped to an MTF-02P bench check (closed 2026-12-10). F29 named three conditions to lift F6: a ground velocity source, #254 merged (done) and #236 (done). **Only the velocity source is missing.**
+
+The waypoint sweep (D9) needs a position on the real drone, so Module 2 has to answer this. Options:
+
+| Option | What | For | Against |
+|---|---|---|---|
+| 1 | Keep F29: the sweep nudges Betaflight Position Hold with roll / pitch deflections for a time, no ground velocity loop | No new estimator; Betaflight does the hold | Waypoints are open loop; the sweep cannot correct position |
+| 2 | Read Betaflight's own velocity / position estimate over MSP and publish it on `/estimate/velocity` | Same estimate Betaflight holds with | Not checked that 2026.6.2 exposes it over MSP ([[Open Questions]] §2 Module 2) |
+| 3 | VIO on the ground (drone video + FC IMU over Wi-Fi) publishes `/estimate/velocity` and the position | Is also deliverable D7 | Analog video and Wi-Fi add latency and noise; needs the time offset (REQ-SEN-003) |
+| 4 | The MTF-02P flow and height forwarded to the ground over MSP, the ground estimates the velocity | The sensor already works on the FC | Not checked that Betaflight forwards it; duplicates Betaflight's estimator |
+
+**Decide by 2027-01-08** (week 2). The answer is a new ADR or a dated update of ADR-025; until then the controller stays inactive on the drone, and any cage sweep waits for it.
+
+---
+
+## 6. Risks
+
+| Risk | Effect | Response |
+|---|---|---|
+| The cage is late (#239) | No flight evidence for D7 (real), D9 (cage), and the Module 1 carry-over | Everything is built and measured in SITL and on recorded video first; real VIO drift measured props off with the drone carried along a taped path. Ask the instructors whether SITL evidence is accepted for the drone demos |
+| Analog video is noisy and has latency | Poor calibration, VIO drift, slow detection loop | Measure it in D1 and D4 early (week 2); markers big and high-contrast |
+| No answer on the velocity source by 2027-01-08 | No closed-loop sweep on the drone | Fall back to option 1 for the cage; the SITL sweep still meets D9 |
+| Target accelerator unclear | D3 measured on the wrong board | Ask in week 1; measure on the laptop GPU meanwhile |
+| Portability needs another team's platform | D5 waits on a partner | Ask a partner team in week 2; a simulated car or arm as fallback, documented |
+| Marker detector may not count as a "detector pipeline" | D8 judged incomplete | Ask in week 1; a trained detector is the stretch in week 6 |
+| Short sprints (5 and 8 are one week) | Less done than in a 2-week sprint | Plan one-week scope for them |
+
+---
+
+## 7. Exit criteria for Module 2
+
+- [ ] An accelerated model runs on the target hardware at the target frame rate and drives behaviour (D3, D8).
+- [ ] Calibration report in the repo with the procedure (D1, REQ-SYS-003).
+- [ ] Versioned dataset, reproducible training, model card (D2, REQ-SW-009).
+- [ ] INT8 accuracy before and after, size and frame rate (D3, REQ-SW-008).
+- [ ] Latency per stage and power draw published against the budget (D4, REQ-SW-007, REQ-PWR-002, REQ-SYS-004).
+- [ ] Portability proof run and documented (D5, REQ-SW-010).
+- [ ] VIO drift reported in SITL and on the real drone (D7, REQ-NAV-003, REQ-NAV-004).
+- [ ] Target coordinates from the drone video (D8, REQ-SW-006).
+- [ ] Waypoint inspection sweep in SITL; in the cage if the cage and the velocity source exist (D9, REQ-NAV-005, REQ-NAV-006).
+- [ ] Velocity-source decision recorded (§5).
+- [ ] Module 1 carry-over flown or rescheduled with a reason (§3).
+- [ ] CI green with the coverage gates on every new package; `v0.2.0` tagged.
+
+Requirement IDs are listed in [[Requirements]]. See also [[Weekly Rituals]].
+
+## 8. Glossary
+
+| Term | Meaning |
+| --- | --- |
+| **VIO** | Visual-inertial odometry: position and velocity estimated from camera images and an IMU together. |
+| **Drift** | How far an estimate moves away from the truth over time or distance; here reported as end-point error per path length. |
+| **Ground truth** | Gazebo's own position of the model, not an estimate of it; SITL tests judge on it. |
+| **Intrinsics** | Camera parameters (focal length, centre, lens distortion) found by calibration. |
+| **Extrinsics** | The position and rotation of the camera relative to the drone's body frame. |
+| **Time offset** | The delay between when a video frame and an FC measurement of the same moment reach the ground. |
+| **INT8 quantization** | Storing a model's weights and activations as 8-bit integers to run faster on an accelerator; accuracy is measured before and after. |
+| **Model card** | A short document of a trained model: data, training, accuracy, limits. |
+| **Detector** | A program that finds objects (here markers on a structure) in an image and gives their position. |
+| **VLM** | Vision-language model: a model that answers questions about an image in text. |
+| **Accelerator** | Hardware that runs neural networks fast: a GPU or a Hailo chip. |
+| **Hailo** | An AI accelerator chip, available as an add-on board for the Raspberry Pi 5. |
+| **Portability proof** | The same perception or gesture pipeline running on a second hardware class (car, arm or humanoid). |
+| **Inspection sweep** | A flight through a list of waypoints around a structure, framing it with the camera. |
+| **Waypoint** | A target position the drone flies to and holds. |
+| **Measured velocity** | The velocity the drone really has, on `/estimate/velocity`: from PX4 in the simulation; on the real drone nothing publishes it yet (§5). |
+| **MS210x** | The USB video grabber that turns the 5.8 GHz analog video into a webcam on the ground. |
+| **MTF-02P** | MicoAir module with a ToF rangefinder and an optical-flow sensor in one, on FC UART1 ([[ADR-016 Flow Sensor Path\|ADR-016]]). |
+| **Position Hold** | Betaflight mode that holds position with the flow sensor; holds position in the cage (REQ-NAV-002). |
+| **SITL** | Software In The Loop: the flight code runs on the PC against a simulator. |
+| **PX4** | An open-source flight-control stack, used here only in simulation (PX4 SITL + Gazebo). |
+| **Cage** | The netted flight cage the facilitators are buying (#239). No props-on flight outside it ([[Safety Rules]] #21). |
+| **Props off** | Propellers physically removed. Required for every bench test ([[Safety Rules]] #1). |
+| **Safety pilot** | The trained person at the cage with the RadioMaster and line of sight. The radio always wins over code. |
+| **Sprint** | An iteration of the board. Module 2: Sprint 5 to Sprint 9 (§1.1). |
+| **Track (A–E)** | The five ownership areas: A flight-safety, B embedded-link, C ground-ros2, D ci-test, E sim-gestures ([[Team Tracks]]). |
+| **ADR** | Architecture Decision Record: a documented decision and its rationale. |
+| **CI** | Continuous Integration: automated validation of proposed changes. |
+| **FC** | Flight Controller: the OddityRC F7 AIO running Betaflight 2026.6.2. |
+| **MSP** | MultiWii Serial Protocol, used for communication with Betaflight flight controllers. |
