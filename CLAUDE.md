@@ -2,7 +2,7 @@
 
 Software and documentation for the SEA:ME 2026/27 autonomous drone: ESP8266 firmware, C++ protocol library, ROS 2 ground nodes, simulation, CI and HIL tests, plus the plan, decisions (ADRs), architecture, hardware notes and team process.
 
-The documentation is an Obsidian vault in `docs/`. It was written in the team's docs repo (`ptorrao-git/SeameDocumentation`, folder `vaultSeame/`) and is copied here under issue #36. Check the relevant ADR before changing a design decision.
+The documentation is an Obsidian vault in `docs/`. Check the relevant ADR before changing a design decision.
 
 ## Layout
 
@@ -24,8 +24,8 @@ The documentation is an Obsidian vault in `docs/`. It was written in the team's 
 | `drone/ground/src/bringup/ground_bringup/` | The modes (demo, real, sim): launch files and parameter files (`config/<mode>.yaml`), no code. The containers read the same parameter files |
 | `drone/tests/{sitl,hil,vectors,ros,tools}/` | SITL tests, HIL bench tests, golden test vectors shared by C++ and Python, ROS integration tests, bench tool unit tests |
 | `drone/tools/bench/` | Bench tools (no ROS): `seame.py`, `esp_at.py`, `msp_check.py`, `fc_cli.py`, `ground_link.py` … (`README.md`, `COMMANDS.md`). Root `scripts/` keeps only repo tooling (`sync-labels.sh`) |
-| `.claude/agents/` | Claude Code subagents (`docs-reviewer`: read-only docs review; `docs-code-snippets`: adds commit-pinned code excerpts to notes and checks them for drift) |
-| `.claude/skills/` | Claude Code skills for repeated procedures: `new-issue` (issue form, labels, blocked-by, Planning block, board fields), `new-sprint` (add Sprint iterations safely, carry-over, plan weeks → issues), `new-adr` (dated ADR update or new/superseding ADR + Decision Register), `incident-report` (crash/fault/test-session issues, Safety Rules #12) |
+| `.claude/agents/` | Claude Code subagents: `docs-reviewer`, `docs-code-snippets` |
+| `.claude/skills/` | Claude Code skills: `new-issue`, `new-sprint`, `new-adr`, `incident-report`. The steps live there, not in this file |
 
 ## Where to look in the docs
 
@@ -97,7 +97,7 @@ Golden vectors: once committed, `drone/tests/vectors/*.json` are the source of t
 - Dates are absolute (`2026-10-14`), never "next week".
 - Every page ends with a `Glossary` section.
 - Don't commit `.obsidian/` workspace files.
-- To change a decision, add a dated entry to its ADR or write a new ADR that supersedes it. Never edit silently.
+- Never change a decision silently: use the `new-adr` skill (dated ADR update or a superseding ADR).
 
 ## Git workflow
 
@@ -112,17 +112,13 @@ Golden vectors: once committed, `drone/tests/vectors/*.json` are the source of t
 
 ## Issues and board
 
-- Issue forms in `.github/ISSUE_TEMPLATE/`: Task, Bug, Incident/crash, Test session, Spike. Blank issues are disabled.
+- Create issues with the `new-issue` skill (forms, labels, blocked-by, Planning block, board fields); crashes, faults and test sessions with `incident-report`; sprints with `new-sprint` (changing the Sprint field can wipe existing assignments).
 - Labels are defined in `.github/labels.yml`. Change them there, then run `scripts/sync-labels.sh` (needs `gh` + `yq` v4).
-- Each issue gets one `type:` label (task/bug/incident/test/spike/docs/chore), one `track:` label (A flight-safety, B embedded-link, C ground-ros2, D ci-test, E sim-gestures, shared; a second track for cross-track tasks is an open decision, `Open Questions.md` §2 Process) and one priority label (`P0 🔴`/`P1 🟠`/`P2 🟡`). Flags: `safety-critical`, `deliverable`, `stretch`, `blocked`, `needs-instructor`, `props-off`, `in-cage-flight`.
 - Board: GitHub Project #111 "Team1 ROSRangers Board", https://github.com/orgs/SEAME-pt/projects/111 (project node id `PVT_kwDOCx6Z1M4Bm4OL`).
   - Status: Backlog → Todo (this sprint) → In Progress → In Review → Done, plus Blocked.
-  - Fields: Sprint (2-week iterations), Phase (Development Plan 1–6), Requirement (text).
-  - Module 1: Sprint 0 = 2026-10-07 → 10-18, Sprint 1–4 from 2026-10-19, Sprint 4 ends 2026-12-13.
+  - Fields: Sprint (iterations), Phase (Development Plan 1–6), Requirement (text).
   - Module 2 (2026-12-14 → 2027-02-26): Sprint 5 = 12-14 → 12-20 (1 week), Christmas break 2026-12-21 → 2027-01-03, Sprint 6 from 01-04, Sprint 7 from 01-18, Sprint 8 from 02-01 (Carnival break 2027-02-08 → 02-12 inside it), Sprint 9 = 02-15 → 02-26.
   - Automations: auto-add from the repo, item added → Backlog, PR linked → In Review, closed → Done, auto-archive.
-  - New sprint: use the `new-sprint` skill (changing the Sprint field can wipe existing assignments).
-- Create issues with the `new-issue` skill: issue form, one `type:` + one `track:` + one priority label, blocked-by relations (`blocked` label while a blocker is open), a `### Planning` block (Sprint, Phase, Requirement, Blocked by, Blocks; `none` when empty) at the end of the body, and the same fields on the board item.
 - `close-linked-issues.yaml` closes linked issues when a PR merges into `dev`. GitHub only does this by itself for `main`.
 
 ## CI
@@ -149,4 +145,4 @@ Golden vectors: once committed, `drone/tests/vectors/*.json` are the source of t
 
 ## Safety
 
-Hardware work follows `docs/05 Hardware/Safety Rules.md`: props off on the bench, the radio and the safety pilot always win over code, gestures never arm. Every crash, incident or fault is filed with the Incident form (Safety Rules #12). Never cut `safety-critical` work.
+Hardware work follows `docs/05 Hardware/Safety Rules.md`: props off on the bench, the radio and the safety pilot always win over code, gestures never arm. Every crash, incident or fault is filed with the `incident-report` skill (Safety Rules #12). Never cut `safety-critical` work.
