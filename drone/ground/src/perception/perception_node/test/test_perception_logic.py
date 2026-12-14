@@ -13,7 +13,9 @@ MIN_CONF = 0.6
 
 
 def det(confidence=0.9, stamp_s=NOW, label="debris"):
-    return Detection(label=label, confidence=confidence, u=320.0, v=240.0, stamp_s=stamp_s)
+    return Detection(
+        label=label, confidence=confidence, u=320.0, v=240.0, stamp_s=stamp_s
+    )
 
 
 def keep(*detections):
