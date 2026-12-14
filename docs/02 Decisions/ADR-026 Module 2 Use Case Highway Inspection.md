@@ -17,9 +17,11 @@ tags:
 
 # ADR-026 — Module 2 Use Case: Highway Maintenance Inspection
 
-> [!success] Status: ACCEPTED (team, 2026-12-14; accepted by the facilitators, 2026-12-14)
-> Still open: the training data, the detections' topic and message, and what flies the drone instead of gestures (§4).
-> **Update 2026-12-14:** Module 2 has **two use cases**: highway inspection (below) and the original follow-and-record use case (§2.1).
+> [!success] Status: ACCEPTED
+> - Highway inspection (§2): team, 2026-12-14; accepted by the facilitators, 2026-12-14.
+> - **Update 2026-12-14**, follow and record as a second use case (§2.1): team only, 2026-12-14; not yet asked to the facilitators (#303).
+>
+> Still open: the training data, the detections' topic and message, what flies the drone instead of gestures, and for follow and record the person detector, the follow distance and speed limits, where the recording is stored, and the `v0.2.0` split (§4).
 
 ## 1. Context
 
@@ -39,21 +41,22 @@ The Module 2 application is **highway maintenance inspection**. The drone flies 
 
 ### 2.1 Update 2026-12-14: two use cases, follow-and-record kept (team, #243)
 
-The text above made highway inspection **the** Module 2 application. Later the same day the team decided to keep the original use case as a **second use case**, next to highway inspection:
+The text above made highway inspection **the** Module 2 application. On 2026-12-14, after that decision, the team decided to keep the original use case as a **second use case**, next to highway inspection:
 
 - **Follow and record:** the drone follows a person and records them on video. A person detector on the ground, fed by the drone's camera (the same grabber video as the road detector), gives where the person is in the image. The ground nodes turn that into a velocity target, so the drone keeps the person in view. The ground PC records the video.
 - **Highway inspection** stays as decided in §2.
 - Both use cases share the drone-video pipeline (grabber → camera node → detector → detections topic). They differ in the model (person or road anomalies) and in what flies the drone (following the person or a sweep along the road).
 - **Still no gestures in Module 2.** Following uses the drone camera's person detection, not the webcam gestures.
 - Same rules as §2: the detector never arms, disarms or overrides the pilot, and [[ADR-025 flight_interface Ground Node|ADR-025]]'s safety rules apply to the follow commands. A stale or lost detection means no target: the drone holds, it does not search.
-- Open: the follow distance and speed limits, where the followed person stands while the drone is armed (see §3), and whether both use cases are in the `v0.2.0` demo or one of them is a stretch (§4).
+- **Flight-area bounds:** the follow velocity target is clamped to the configured flight-area bounds. At a bound the drone holds; it never flies on towards the person (who stands outside the cage net, §3). Draft REQ-SAF-027 in [[Requirements]].
+- Open: the follow distance and speed limits, and whether both use cases are in the `v0.2.0` demo or one of them is a stretch (§4).
 
 ## 3. Consequences
 
 > [!danger] Safety
 > Flights stay in the cage under [[Safety Rules]]. No flight over a real road. Tests and demos use a road mock-up in the cage, recorded video or the simulation.
 >
-> **Follow and record (update 2026-12-14):** nobody stands in the flight area while the drone is armed ([[Safety Rules]] #18). Until the safety pilot decides otherwise, the followed person stays outside the cage net, or the target is a stand-in (a person on recorded video, a moved picture or the simulation).
+> **Follow and record (update 2026-12-14):** [[Safety Rules]] #18 is binding: everyone except the pilot stays outside the flight area while the drone is armed. The followed person stays outside the cage net, or the target is a stand-in (a person on recorded video, a moved picture or the simulation). Any exception needs a dated update of [[Safety Rules]] first.
 
 - Module 2 deliverable `v0.2.0` is the **road-anomaly detector** and the inspection flight, no gesture model ([[Roadmap to April 2027]] §2). *Update 2026-12-14:* plus the follow-and-record flight with its person detector (§2.1); how the work is split between the two is open (§4).
 - The detector runs on the ground PC on the grabber's video, so its latency includes the analog video link. That is acceptable: it reports, it does not control.
@@ -65,8 +68,8 @@ Tracked in [[Open Questions]] §2 "Module 2: highway inspection".
 
 - Training data: to investigate (drone camera recordings of the mock-up, the sim, public road datasets), and the model's edge budget (latency, INT8).
 - What flies the drone over the road now that gestures are gone (for example a scripted sweep in `mission_node`), and which node changes how.
-- The ROS 2 topic and message for detections (one message for both use cases?).
-- Follow and record (update 2026-12-14): person detector (pretrained or trained), follow distance and speed limits, where the followed person stands in the cage (Safety Rules #18), where the recording is stored, and whether both use cases are in the `v0.2.0` demo. The requirements are drafted in [[Requirements]]: REQ-SW-006 (detections out), REQ-SAF-025 (perception never arms; stale detection → no target), REQ-SAF-026 (sweep stays inside the bounds).
+- The ROS 2 topic and message for detections (one message for both use cases?). The requirements are drafted in [[Requirements]]: REQ-SW-006 (detections out), REQ-SAF-025 (perception never arms; stale detection → no target), REQ-SAF-026 (sweep stays inside the bounds).
+- Follow and record (update 2026-12-14): person detector (pretrained or trained, #314), follow distance and speed limits (#315), where the recording is stored, and whether both use cases are in the `v0.2.0` demo (#303). Draft requirements in [[Requirements]]: REQ-SW-011 (person detections out), REQ-NAV-007 (follow flight in SITL), REQ-SAF-027 (follow stays inside the bounds); REQ-SAF-025 applies to both use cases.
 
 Decided on 2026-12-14 (answers to the first version of this list): the facilitators accept the use case; both approaches; "normal" as in §2.
 
@@ -77,10 +80,11 @@ Decided on 2026-12-14 (answers to the first version of this list): the facilitat
 | **ADR** | Architecture Decision Record: a documented decision and its rationale. |
 | **Anomaly detection** | Flagging what differs from a learned or recorded "normal", without a class for every possible object. |
 | **Detector** | The ground program that finds objects or anomalies in the drone's camera image. |
-| **Follow and record** | The second Module 2 use case: the drone keeps a person in its camera view, following them, and the ground PC records the video. |
 | **Edge inference** | Running a trained model near the sensor, with limited compute, instead of in the cloud. |
+| **Flight-area bounds** | The configured box the drone must stay inside (the cage); a target outside it makes the drone hold. |
+| **Follow and record** | The second Module 2 use case: the drone keeps a person in its camera view, following them, and the ground PC records the video. |
 | **INT8** | 8-bit integer model weights: smaller and faster than 32-bit float, at some cost in accuracy. |
-| **Person detector** | The ground model that finds a person in the drone's camera image, for follow and record. |
 | **MS210x** | The USB video grabber that turns the drone's analog video into a webcam-like device on the ground PC. |
+| **Person detector** | The ground model that finds a person in the drone's camera image, for follow and record. |
 | **ROS 2** | The second-generation Robot Operating System middleware used for robotics integration. |
 | **Shared frame** | A coordinate frame that several robots agree on, so one can use positions another reports. |

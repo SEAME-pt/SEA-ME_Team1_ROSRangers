@@ -19,7 +19,7 @@ tags: [plan]
 > - **Simulation first.** No props-on flight until the flight cage is in the lab ([[Safety Rules]] #21, #239). Every Module 2 behaviour is built and measured in PX4 SITL + Gazebo or on recorded video first; the cage runs only what needs real flight.
 > - Status `draft` until the team reviews it at the Sprint 5 planning. Draft REQ IDs are in [[Requirements]] (REQ-SEN-002 onwards, §2).
 > - **Use case: highway maintenance inspection** (team, accepted by the facilitators, 2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]). The drone camera's detector flags anything on the road that should not be there: normal is a good road with no debris, no accident, no car stopped on the side. Detection uses both a model trained on known classes and anomaly detection against the normal road. **No gestures in Module 2**; the ground nodes are changed as the inspection needs.
-> - **Second use case: follow and record** (team, 2026-12-14, ADR-026 update §2.1). The drone follows a person and records them, with a person detector on the same drone video. The plan by week below is still written for highway inspection; the split of the work between the two use cases is for the Sprint 5 planning.
+> - **Second use case: follow and record** (team, 2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.1, D10). The drone follows a person and records them, with a person detector on the same drone video. The plan by week below is still written for highway inspection; the split of the work between the two use cases is for the Sprint 5 planning.
 > - Cut order if late: the cage sweep (keep the SITL sweep), polish. **Never cut safety, failsafe or CI.**
 
 ---
@@ -68,8 +68,9 @@ Module 2 has 8 working weeks; the Christmas break (2026-12-21 to 2027-01-03) and
 | D5 | Portability proof | The road detector's output used by a second hardware class through an adapter, differences documented (the gesture adapter is dropped, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]) | C | 2027-02-19 | REQ-SW-010 |
 | D6 | Sprint demo and retrospective | 2026-12-18, 2027-01-15, 2027-01-29, 2027-02-05, 2027-02-26 | all | every sprint | n/a |
 | D7 | Drone: 3D VIO in a GPS-denied space, drift reported | VIO in PX4 SITL + Gazebo against ground truth, then on real drone video (props off, or in the cage when it exists), drift per path length | E | SITL 2027-01-29, real 2027-02-19 | REQ-NAV-003, REQ-NAV-004 |
-| D8 | Drone: detector or VLM pipeline on the video stream producing target coordinates | Road-anomaly detector on the grabber video ([[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]): trained classes and anomaly detection against the normal road, publishing timestamped detections with their coordinates in a named frame. Plus a person detector on the same video for follow and record (ADR-026 update 2026-12-14) | E + C | 2027-02-05 | REQ-SW-006, REQ-SAF-025 |
+| D8 | Drone: detector or VLM pipeline on the video stream producing target coordinates | Road-anomaly detector on the grabber video ([[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]): trained classes and anomaly detection against the normal road, publishing timestamped detections with their coordinates in a named frame. Plus a person detector on the same video for follow and record ([[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.1) | E + C | 2027-02-05 | REQ-SW-006, REQ-SW-011, REQ-SAF-025 |
 | D9 | Drone: waypoint inspection sweep of a marked structure | `mission_node` sweep mode over waypoints along a road mock-up, in PX4 SITL first, then in the cage if the cage and a measured velocity on the drone exist (§5) | C (sweep), A (cage flight) | SITL 2027-02-05, cage 2027-02-26 | REQ-NAV-005, REQ-NAV-006, REQ-SAF-026 |
+| D10 | Follow and record (second use case, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.1) | `mission_node` follow mode: the person detector's output → velocity target, clamped to the flight-area bounds, hold when the person is lost; the ground PC records the video. In PX4 SITL first; in the cage only with the person outside the net or a stand-in ([[Safety Rules]] #18) | C (follow), E (detector), A (cage flight) | SITL 2027-02-19 | REQ-SW-011, REQ-NAV-007, REQ-SAF-025, REQ-SAF-027 |
 
 Module 1 work that is still open moves here (§3). Release `v0.2.0` on `main` at the end ([[Roadmap to April 2027]] §2).
 
@@ -173,7 +174,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 
 ### 4.8 Week 8 · 22–26 Feb · Module 2 delivery · *Sprint 9 demo Fri*
 
-- Final evidence for D1–D9, sprint demo and retrospective.
+- Final evidence for D1–D10, sprint demo and retrospective.
 - Promote `dev` → `main` with a merge commit and tag **`v0.2.0`** ([[Dev Strategy]] §20).
 - Update [[Roadmap to April 2027]] §5 and write the Module 3 plan (scenario, partner team, interface contract).
 

@@ -101,6 +101,7 @@ Levels, from cheapest to most expensive: **unit** (C++ / Python, golden vectors)
 | REQ-SAF-024 | **Every ground client** accepts a `HELLO_ACK` only if it arrives within 100 ms of its `HELLO`; a later one is dropped and the client starts a new handshake (new nonce). The ESP does not protect itself from a slow `HELLO`. The ESP seeds its late-check offset from the `HELLO` ([[Protocol Spec v0]] §4 rule 3a), so this bound keeps an attacker who delays the handshake from moving that offset. Added 2026-11-16 (safety pilot's condition on spike #171, #204). | [[Protocol Spec v0]] §1, §4 | test | unit + HIL | accepted |
 | REQ-SAF-025 | Perception output never arms, disarms or touches the override switch; a target older than a set time (value TBD) or a lost detection gives no target, and the mission holds. Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D8 | test | unit + ROS node, then SITL | draft |
 | REQ-SAF-026 | The inspection sweep never sends a waypoint outside the configured flight-area bounds; a waypoint outside them stops the sweep and holds. The radio (SA, SD) wins at any time. Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D9 | test + demo | unit + SITL, then cage | draft |
+| REQ-SAF-027 | The follow flight (follow and record, [[ADR-026 Module 2 Use Case Highway Inspection\|ADR-026]] §2.1) clamps its velocity target to the configured flight-area bounds; at a bound the drone holds and never flies on towards the person outside the cage net. The radio (SA, SD) wins at any time. Module 2 draft (2026-12-14, #312). | [[ADR-026 Module 2 Use Case Highway Inspection\|ADR-026]] §2.1 · [[Study Plan v3]] §2.1 D10 | test + demo | unit + SITL, then cage | draft |
 
 > [!warning] HIL bench exception to REQ-SAF-023 (2026-11-10, approved by the safety pilot, #106)
 > The automated HIL tests may send `ARM_CONTROL_REQUEST` on their own, under these conditions only (BrunoBMFT on #106, 2026-11-10):
@@ -122,6 +123,7 @@ Values proposed 2026-10-20 ([[ADR-016 Flow Sensor Path|ADR-016]] update). The te
 | REQ-NAV-004 | VIO on the real drone's video and FC IMU: drift reported over a measured path (props off along a taped path, or in the cage). Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D7 | test + analysis | bench props off, then cage | draft |
 | REQ-NAV-005 | Waypoint inspection sweep in PX4 SITL: the drone visits every waypoint along the road mock-up and holds at each (tolerance TBD), in 3 of 3 runs, judged on ground truth. Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D9 | test | SITL | draft |
 | REQ-NAV-006 | The same sweep in the cage, at low speed limits, with the safety pilot on SA and SD. Needs the cage (#239) and a measured velocity on the drone ([[Study Plan v3]] §5). Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D9, §5 | test + demo | cage | draft |
+| REQ-NAV-007 | Follow flight in PX4 SITL: the drone keeps a moving person (sim actor or stand-in) in view at the set follow distance (tolerance TBD), and holds when the person is lost, in 3 of 3 runs, judged on ground truth. Module 2 draft (2026-12-14, #312). | [[Study Plan v3]] §2.1 D10 | test | SITL | draft |
 
 ### Control (`REQ-CTL`)
 
@@ -143,6 +145,7 @@ Values proposed 2026-10-20 ([[ADR-016 Flow Sensor Path|ADR-016]] update). The te
 | REQ-SW-008 | The quantized model's accuracy before and after INT8, its size and its frame rate on the target accelerator are reported (accuracy-drop limit TBD). Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D3 | test + analysis | bench | draft |
 | REQ-SW-009 | The dataset is versioned and the training is reproducible from a script (fixed seed, dataset version), with a model card. Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D2 | inspection + test | CI | draft |
 | REQ-SW-010 | The perception pipeline drives a second hardware class through an adapter, with the differences documented. Module 2 draft (2026-12-14, #243). | [[Study Plan v3]] §2.1 D5 | demo | partner platform or its simulation | draft |
+| REQ-SW-011 | A perception node publishes the persons found in the drone video for follow and record ([[ADR-026 Module 2 Use Case Highway Inspection\|ADR-026]] §2.1) with their image coordinates, the frame's timestamp and a named frame; the ground PC records the video. Module 2 draft (2026-12-14, #312). | [[Study Plan v3]] §2.1 D8, D10 | test | unit + recorded video | draft |
 
 ### Power (`REQ-PWR`)
 

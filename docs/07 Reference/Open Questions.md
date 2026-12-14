@@ -23,7 +23,7 @@ tags:
 | 2 | Baro present? | **Yes, DPS310 detected.** `status` 2026-10-13/14: `I2C:1`, `BARO=DPS310`, 0 I2C errors. ALTHOLD is possible if it fits the 2026.6.2 build → [[ADR-014 Betaflight Version\|ADR-014]] |
 | 3 | ESP board? | ESP → [[ADR-012 ESP UART Pins\|ADR-012]] |
 | 4 | Upgrade Betaflight? | **Yes** → [[ADR-014 Betaflight Version\|ADR-014]] |
-| 5 | Gestures OK for Module 2? | Yes → [[00 Gesture Pipeline\|Gesture Pipeline]]. *2026-12-14: no gestures in Module 2, highway inspection instead ([[ADR-026 Module 2 Use Case Highway Inspection\|ADR-026]]); follow and record kept as a second use case (ADR-026 update 2026-12-14).* |
+| 5 | Gestures OK for Module 2? | Yes → [[00 Gesture Pipeline\|Gesture Pipeline]]. *2026-12-14: no gestures in Module 2, highway inspection instead ([[ADR-026 Module 2 Use Case Highway Inspection\|ADR-026]]); follow and record kept as a second use case ([[ADR-026 Module 2 Use Case Highway Inspection\|ADR-026]] §2.1, update 2026-12-14).* |
 | 6 | GitFlow mandatory? | No → the team's [[Dev Strategy]] model ([[ADR-017 Branching Model\|ADR-017]]) |
 | 7 | HIL runners? | Pis/Arduinos available, concept new → [[HIL Runner]] |
 | 8 | Ground OS? | Linux → [[ADR-018 Ground OS and ROS 2\|ADR-018]] |
@@ -105,9 +105,8 @@ Not discussed at the Protocol Spec v0 review for lack of time (#97). Decided in 
 - [ ] Training data: to investigate (public road datasets, captures of a road mock-up, the sim), and the edge budget (latency, INT8).
 - [ ] What flies the drone along the road without gestures, and which ground nodes change how.
 - [ ] ROS 2 topic and message for detections (one message for both use cases?).
-- [x] One use case or two? → Two: highway inspection and follow and record, the original use case (team, 2026-12-14, ADR-026 update §2.1)
-- [ ] Follow and record: person detector (pretrained or trained), follow distance and speed limits, where the recording is stored.
-- [ ] **Safety pilot:** where does the followed person stand while the drone is armed? Until decided: outside the cage net, or a stand-in ([[Safety Rules]] #18).
+- [x] One use case or two? → Two: highway inspection and follow and record, the original use case (team, 2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.1)
+- [ ] Follow and record: person detector (pretrained or trained, #314), follow distance and speed limits (#315), where the recording is stored. The followed person stands outside the cage net or is a stand-in: [[Safety Rules]] #18 already decides it.
 - [ ] Are both use cases in the `v0.2.0` demo, or is one a stretch?
 
 ### MTF-02P (2026-11-24)
