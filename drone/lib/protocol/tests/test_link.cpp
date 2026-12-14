@@ -1,5 +1,5 @@
 // Link state machine (#102): every state and transition of
-// docs/PraticalPlan/03 Architecture/ESP Link State Machine.md, with a fake
+// docs/03 Architecture/ESP Link State Machine.md, with a fake
 // ground that does the real handshake and key derivation.
 
 #include <gtest/gtest.h>

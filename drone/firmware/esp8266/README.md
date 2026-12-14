@@ -6,7 +6,7 @@ Custom Arduino firmware for the drone's ESP-12F (ADR-007). It replaces the Espre
 ground PC 192.168.4.2 ──UDP 5760── ESP SoftAP 192.168.4.1 ──UART0 115200── FC UART4 (MSP)
 ```
 
-Spike: #30 (ESP Bench Test Plan Stage 2). Results and open questions are in that issue and in `docs/PraticalPlan/05 Hardware/ESP Bench Test Plan.md` §4.
+Spike: #30 (ESP Bench Test Plan Stage 2). Results and open questions are in that issue and in `docs/05 Hardware/ESP Bench Test Plan.md` §4.
 
 ## What changed from the AT firmware
 
@@ -66,7 +66,7 @@ Not there yet in the bridge: no TCP session (ADR-005), no version query, no coun
 
 ## Flash
 
-This is the procedure of ADR-024 D5. Follow `docs/PraticalPlan/05 Hardware/Safety Rules.md`: props off. An OTA update needs the battery connected: the ESP is powered from the FC's 5 V pad, and the FC USB does not give it enough power (ADR-024 entry of 2026-11-06, #164). After every flash, note the image SHA-256 (`sha256sum .pio/build/<env>/firmware.bin`) in #30 or in `backup/README.md`: the firmware cannot report its version.
+This is the procedure of ADR-024 D5. Follow `docs/05 Hardware/Safety Rules.md`: props off. An OTA update needs the battery connected: the ESP is powered from the FC's 5 V pad, and the FC USB does not give it enough power (ADR-024 entry of 2026-11-06, #164). After every flash, note the image SHA-256 (`sha256sum .pio/build/<env>/firmware.bin`) in #30 or in `backup/README.md`: the firmware cannot report its version.
 
 ### First flash or recovery (USB)
 
@@ -99,7 +99,7 @@ Never OTA an image with a different flash clock: every env is 80 MHz (`platformi
 
 The gateway replaced the transparent bridge as the default build in #106 (2026-11-13), after its HIL tests passed. Until then it was the env `esp_gateway` (`esp_gateway_usb` on the HIL bench); older records use those names.
 
-What it does (ADR-009, `docs/PraticalPlan/03 Architecture/ESP Link State Machine.md`):
+What it does (ADR-009, `docs/03 Architecture/ESP Link State Machine.md`):
 - **One scheduler owns the FC UART** (`sd::FcLink` in `drone/lib/protocol`). It polls `MSP_ATTITUDE` at 25 Hz, `MSP_STATUS` / `MSP_ANALOG` at 5 Hz and `MSP_API_VERSION` at 1 Hz, one request at a time (50 ms reply timeout), and keeps the latest values with their age. `MSP_SET_RAW_RC` goes ahead of the polls, except a due `MSP_STATUS` poll when the last status is 300 ms old, or a due `MSP_BOXIDS` poll when the list is 5 s old (#252): on the drone's FC each exchange takes ~19 ms (Betaflight's SERIAL task at 100 Hz), and RC at 50 Hz otherwise took every slot, so `override_active` stayed unknown while streaming. Only the newest RC frame is ever sent.
 - **Allow-list:** every MSP frame it sends is built by `sd::msp`, which refuses any command not in the MSP Cheat Sheet list (1, 101, 105, 108, 110, 200). Nothing from the network is ever written to the UART. There is no UDP 5760 bridge in this build, so `seame.py msp` over Wi-Fi does not work with it: flash the bridge back for those tools.
 - **Ground link (#102):** the ESP Link State Machine (`sd::Link`) on TCP and UDP **5759** (Protocol Spec v0). One session connection plus one HELLO-only connection for 2 s, TCP keep-alive 5 s / 1 s × 3 (ADR-005). STATE goes back at `telemetry_rate_hz` (25 Hz) to the address of the last accepted SETPOINT, with up to 3 retries when the Wi-Fi send queue is full.

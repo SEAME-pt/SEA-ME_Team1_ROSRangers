@@ -1,4 +1,4 @@
-"""Tests for sd_protocol.thoneflow (docs/Communication/ThoneFlow.md §9.1).
+"""Tests for sd_protocol.thoneflow (docs/08 Communication/ThoneFlow.md §9.1).
 
 The replay tests use bench captures of 2026-11-16 (#107) in data/thoneflow:
 one line per frame with the raw bytes and the values decoded on the PC at

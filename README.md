@@ -10,7 +10,7 @@ This repo holds the firmware, protocol library, ROS 2 nodes, simulation, tests,
 CI and the full project documentation.
 
 > [!WARNING]
-> Read [Safety Rules](./docs/PraticalPlan/05%20Hardware/Safety%20Rules.md)
+> Read [Safety Rules](./docs/05%20Hardware/Safety%20Rules.md)
 > before any hardware task. Props off on the bench. The ELRS radio and the
 > safety pilot always win over code. Gestures never arm the drone.
 
@@ -37,7 +37,7 @@ flowchart LR
 
 Authority order: safety pilot (ELRS) > Betaflight failsafe > ESP link failsafe >
 `flight_interface` watchdog > mission/gestures. Details in
-[System Overview](./docs/PraticalPlan/03%20Architecture/System%20Overview.md).
+[System Overview](./docs/03%20Architecture/System%20Overview.md).
 
 ## Hardware
 
@@ -50,7 +50,7 @@ Authority order: safety pilot (ELRS) > Betaflight failsafe > ESP link failsafe >
 | Video | Ratel 2 camera, PandaRC VT5804 VTX |
 | Battery | CNHL 4S 850 mAh |
 
-Full list: [Hardware Inventory](./docs/PraticalPlan/05%20Hardware/Hardware%20Inventory.md).
+Full list: [Hardware Inventory](./docs/05%20Hardware/Hardware%20Inventory.md).
 
 ## Repository layout
 
@@ -80,9 +80,9 @@ To open it:
 
 1. Check out `dev`: `git checkout dev && git pull`.
 2. In Obsidian, choose **Open folder as vault** and select the `docs/` folder.
-3. Start at `PraticalPlan/00 Start/Home.md`, the map of everything.
+3. Start at `00 Start/Home.md`, the map of everything.
 
-Recommended plugins are listed in `docs/-Must Have Plugins/`. Don't commit
+Recommended plugins are listed in `docs/Obsidian Help/Plugins/`. Don't commit
 your `.obsidian/` workspace files.
 
 ## Contributing
@@ -103,4 +103,4 @@ your `.obsidian/` workspace files.
 turns on the C++, Python, firmware and SITL jobs as each component appears.
 [`hil.yaml`](./.github/workflows/hil.yaml) runs hardware-in-the-loop tests on a
 self-hosted bench runner (no LiPo, ever). See
-[CI-CD Overview](./docs/PraticalPlan/04%20CI-CD/CI-CD%20Overview.md).
+[CI-CD Overview](./docs/04%20CI-CD/CI-CD%20Overview.md).

@@ -1,5 +1,5 @@
 #pragma once
-// ESP link state machine (#102): docs/PraticalPlan/03 Architecture/ESP Link
+// ESP link state machine (#102): docs/03 Architecture/ESP Link
 // State Machine.md, ADR-004 (link failsafe), ADR-005 (TCP session, pending
 // session of #156) and Protocol Spec v0 §1-§4 and §7.2-§7.3.
 //

@@ -10,7 +10,7 @@ Two logs go in, the plots come out (no hand-made plots):
     python3 drone/tools/bench/ground_link.py ...                        # the stream, as usual
 Then:
   python3 drone/tools/bench/rt_profile.py plot --tasks drone/config/betaflight/<ver>/cli_read_<date>.txt \
-      --esp results/esp_loop.csv --out "docs/PraticalPlan/03 Architecture/rt-profile"
+      --esp results/esp_loop.csv --out "docs/03 Architecture/rt-profile"
 """
 
 import argparse

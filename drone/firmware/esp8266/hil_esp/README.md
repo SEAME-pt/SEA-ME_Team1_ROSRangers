@@ -4,7 +4,7 @@ This folder is for the **spare ESP** that sits on the HIL runner (Raspberry Pi 4
 
 The flash images are **not** in Git (`.gitignore` excludes `*.bin`): they may contain saved Wi-Fi credentials. Keep them on the Pi (`/home/runner/`) and on the machine that copied them.
 
-Setup and wiring: `docs/PraticalPlan/04 CI-CD/HIL Runner.md` §3.1, ADR-020 update 2026-10-22, GitHub #48.
+Setup and wiring: `docs/04 CI-CD/HIL Runner.md` §3.1, ADR-020 update 2026-10-22, GitHub #48.
 
 ## Board
 

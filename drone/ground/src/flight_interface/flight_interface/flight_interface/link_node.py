@@ -65,7 +65,7 @@ ANALOG_MAX_AGE): never a zero before the FC's first reply or a frozen value
 after it goes silent. Do not run fc_telemetry on the same graph.
 
 Freshness uses time.monotonic(). Logic: guard.py (no ROS). Backends: backends.py.
-The decisions (A1-A6, K1-K6, B1-B3, C-E) are in docs/PraticalPlan/02 Decisions/
+The decisions (A1-A6, K1-K6, B1-B3, C-E) are in docs/02 Decisions/
 ADR-025 flight_interface Ground Node.md.
 """
 
