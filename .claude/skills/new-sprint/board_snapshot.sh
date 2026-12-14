@@ -21,6 +21,9 @@ while :; do
     args+=(-f c="$cursor")
   fi
   page=$(gh api graphql "${args[@]}") || fail "query failed"
+  if [ -z "$page" ]; then
+    fail "empty answer"
+  fi
   # gh exits non-zero on GraphQL errors today; this also catches it if it ever does not
   if echo "$page" | jq -e 'has("errors")' >/dev/null 2>&1; then
     fail "answer has errors"
@@ -32,8 +35,12 @@ while :; do
     snapshot+="$lines"$'\n'
   fi
   has_next=$(echo "$page" | jq -r '.data.node.items.pageInfo.hasNextPage')
-  if [ "$has_next" != true ]; then
+  # anything but true/false (blank page, missing pageInfo) is a broken answer, not the last page
+  if [ "$has_next" = false ]; then
     break
+  fi
+  if [ "$has_next" != true ]; then
+    fail "no page information"
   fi
   cursor=$(echo "$page" | jq -r '.data.node.items.pageInfo.endCursor')
 done

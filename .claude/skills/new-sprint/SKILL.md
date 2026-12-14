@@ -14,7 +14,7 @@ Board: Project #111, node `PVT_kwDOCx6Z1M4Bm4OL`, Sprint field `PVTIF_lADOCx6Z1M
 Run from the repo root. The snapshots go to `/tmp/sprint-snapshot/`, outside the repo, so they are never committed:
 
 ```bash
-mkdir -p /tmp/sprint-snapshot && .claude/skills/new-sprint/board_snapshot.sh > /tmp/sprint-snapshot/before.jsonl || echo 'STOP: snapshot incomplete'
+rm -rf /tmp/sprint-snapshot && mkdir -p /tmp/sprint-snapshot && .claude/skills/new-sprint/board_snapshot.sh > /tmp/sprint-snapshot/before.jsonl || echo 'STOP: snapshot incomplete'
 ```
 
 If it prints STOP, do not go on to step 2: run it again, and tell the user if it keeps failing. The script prints nothing and exits 1 when any page fails, the answer has no items list, or the board returns no items.
@@ -34,8 +34,10 @@ A gap between iterations (a break) is fine: give each iteration its own `startDa
 
 ```bash
 S=/tmp/sprint-snapshot
-# the diff only runs on a full snapshot: a failed one would show every item as removed
-if .claude/skills/new-sprint/board_snapshot.sh > "$S/after.jsonl"; then
+# the diff only runs on two full snapshots: a failed or old one would show changes that are not real
+if [ ! -s "$S/before.jsonl" ]; then
+  echo 'STOP: no snapshot from step 1, nothing to compare'
+elif .claude/skills/new-sprint/board_snapshot.sh > "$S/after.jsonl"; then
   diff <(jq -r '"\(.id) \(.t)"' "$S/before.jsonl" | sort) <(jq -r '"\(.id) \(.t)"' "$S/after.jsonl" | sort) && echo 'No Sprint value changed'
 else
   echo 'STOP: snapshot incomplete'
