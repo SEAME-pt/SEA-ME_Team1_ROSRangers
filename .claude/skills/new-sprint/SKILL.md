@@ -5,7 +5,7 @@ description: Start a sprint or module on the board (Project #111) - add Sprint i
 
 # New sprint
 
-Board: Project #111, node `PVT_kwDOCx6Z1M4Bm4OL`, Sprint field `PVTIF_lADOCx6Z1M4Bm4OLzhlfY7M` (iteration field). Sprints are 2 weeks, starting Monday. Module 2: Sprint 5–9, 2026-12-14 → 2027-02-26, Christmas break 2026-12-21 → 2027-01-03 (Sprint 5 is 7 days, Sprint 6 starts 2027-01-04). Carnival break 2027-02-08 → 2027-02-12 falls inside Sprint 8 (no gap in the field; plan less work). Plan: `docs/PraticalPlan/01 Plan/Study Plan v3.md`.
+Board: Project #111, node `PVT_kwDOCx6Z1M4Bm4OL`, Sprint field `PVTIF_lADOCx6Z1M4Bm4OLzhlfY7M` (iteration field). Sprints start on a Monday and are usually 2 weeks (Sprint 5 is 7 days, Sprint 9 is 12). Module 2: Sprint 5–9, 2026-12-14 → 2027-02-26, Christmas break 2026-12-21 → 2027-01-03 (Sprint 6 starts 2027-01-04). Carnival break 2027-02-08 → 2027-02-12 falls inside Sprint 8 (no gap in the field; plan less work). Plan: `docs/PraticalPlan/01 Plan/Study Plan v3.md`.
 
 ## 1. Snapshot every item first
 
