@@ -37,17 +37,16 @@ tags: [plan]
 
 ### 1.1 Sprints
 
-Module 2 has 8 working weeks; the Christmas break (2026-12-21 to 2027-01-03) and the Carnival break (2027-02-08 to 2027-02-12) are in the program README.
+Module 2 has 8 working weeks in four sprints (team sprint calendar, 2026-12-14): planning on Monday, demo and retro on Friday. The Christmas break (2026-12-21 to 2027-01-03) falls inside Sprint 5; the Carnival break (2027-02-08 to 2027-02-12) is between Sprints 7 and 8 (program README).
 
-| Sprint | Dates | Working weeks | Demo | Weeks of this plan |
+| Sprint | Dates | Working weeks | Demo and retro | Weeks of this plan |
 |---|---|---|---|---|
-| 5 | 2026-12-14 to 2026-12-20 | 1 | 2026-12-18 (short: plan and set-up) | week 1 |
-| break | 2026-12-21 to 2027-01-03 | 0 | n/a | Christmas |
-| 6 | 2027-01-04 to 2027-01-17 | 2 | 2027-01-15 | weeks 2–3 |
-| 7 | 2027-01-18 to 2027-01-31 | 2 | 2027-01-29 | weeks 4–5 |
-| 8 | 2027-02-01 to 2027-02-14 | 1 (Carnival 2027-02-08 to 2027-02-12) | 2027-02-05 | week 6 |
-| 9 | 2027-02-15 to 2027-02-26 | 2 | 2027-02-26 (Module 2 delivery) | weeks 7–8 |
-| Module 3 | from 2027-03-01 | n/a | n/a | [[Roadmap to April 2027]] §5 |
+| 5 | 2026-12-14 to 2027-01-08 | 2 (Christmas break 2026-12-21 to 2027-01-03 inside it) | 2027-01-08 | weeks 1–2 |
+| 6 | 2027-01-11 to 2027-01-22 | 2 | 2027-01-22 | weeks 3–4 |
+| 7 | 2027-01-25 to 2027-02-05 | 2 | 2027-02-05 | weeks 5–6 |
+| break | 2027-02-08 to 2027-02-12 | 0 | n/a | Carnival |
+| 8 | 2027-02-15 to 2027-02-26 | 2 | 2027-02-26 (Module 2 delivery) | weeks 7–8 |
+| Module 3 | from 2027-03-01 (Sprint 9) | n/a | n/a | [[Roadmap to April 2027]] §5 |
 
 ---
 
@@ -66,7 +65,7 @@ Module 2 has 8 working weeks; the Christmas break (2026-12-21 to 2027-01-03) and
 | D3 | Quantized model | Accuracy before and after INT8, model size, frame rate on the target accelerator (the trained road detector and the anomaly model) | E (+D for the benchmark in CI) | 2027-02-05 | REQ-SW-008 |
 | D4 | Latency and power budget | Timestamp per stage (camera → VTX → grabber → inference → mission → controller → `flight_interface` → Wi-Fi → ESP → FC), plotted from logs like the Module 1 real-time profile; power draw of the ground compute | D (+C for the ROS timestamps) | 2027-02-19 | REQ-SW-007, REQ-PWR-002, REQ-SYS-004 |
 | D5 | Portability proof | The road detector's output used by a second hardware class through an adapter, differences documented (the gesture adapter is dropped, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]) | C | 2027-02-19 | REQ-SW-010 |
-| D6 | Sprint demo and retrospective | 2026-12-18, 2027-01-15, 2027-01-29, 2027-02-05, 2027-02-26 | all | every sprint | n/a |
+| D6 | Sprint demo and retrospective | 2027-01-08, 2027-01-22, 2027-02-05, 2027-02-26 | all | every sprint | n/a |
 | D7 | Drone: 3D VIO in a GPS-denied space, drift reported | VIO in PX4 SITL + Gazebo against ground truth, then on real drone video (props off, or in the cage when it exists), drift per path length | E | SITL 2027-01-29, real 2027-02-19 | REQ-NAV-003, REQ-NAV-004 |
 | D8 | Drone: detector or VLM pipeline on the video stream producing target coordinates | Road-anomaly detector on the grabber video ([[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]): trained classes and anomaly detection against the normal road, publishing timestamped detections with their coordinates in a named frame. Plus a person detector on the same video for follow and record ([[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.1) | E + C | 2027-02-05 | REQ-SW-006, REQ-SW-011, REQ-SAF-025 |
 | D9 | Drone: waypoint inspection sweep of a marked structure | `mission_node` sweep mode over waypoints along a road mock-up, in PX4 SITL first, then in the cage if the cage and a measured velocity on the drone exist (§5) | C (sweep), A (cage flight) | SITL 2027-02-05, cage 2027-02-26 | REQ-NAV-005, REQ-NAV-006, REQ-SAF-026 |
@@ -94,7 +93,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 
 ## 4. Week by week
 
-### 4.1 Week 1 · 14–18 Dec · Plan and set-up · *Sprint 5 demo Fri (short)*
+### 4.1 Week 1 · 14–18 Dec · Plan and set-up
 
 | Track | Practice |
 |---|---|
@@ -105,7 +104,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | D | CI place for perception: a package skeleton with one real test, so the job does not fail empty; how to store the dataset (versioned, not in Git if large) |
 | E | Grab frames from the MS210x grabber on the ground in ROS 2 (a camera node), record a first bag of the drone video, props off. Investigate the training data for the road detector (public road datasets, captures of a road mock-up, the sim; [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §4) |
 
-### 4.2 Week 2 · 4–8 Jan · Calibration and the velocity question
+### 4.2 Week 2 · 4–8 Jan · Calibration and the velocity question · *Sprint 5 demo and retro Fri*
 
 | Track | Practice |
 |---|---|
@@ -116,7 +115,9 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | A | Cage flights from §3 if the cage is there; otherwise props-off checks for them |
 | All | **Decide the velocity source (§5) by 2027-01-08** at the Wednesday decision review |
 
-### 4.3 Week 3 · 11–15 Jan · Road detector and VIO in SITL · *Sprint 6 demo Fri*
+**Demo:** the agreed plan, the first bag of the drone video, the design note, the camera calibration, the velocity-source decision.
+
+### 4.3 Week 3 · 11–15 Jan · Road detector and VIO in SITL
 
 | Track | Practice |
 |---|---|
@@ -126,9 +127,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | D | Tests for the perception node and the sweep mode in CI; coverage gate on the new packages (REQ-SW-003) |
 | A | Cage flights from §3 if possible |
 
-**Demo:** calibration draft, the detector on recorded video, VIO in SITL, the velocity-source decision.
-
-### 4.4 Week 4 · 18–22 Jan · Training pipeline
+### 4.4 Week 4 · 18–22 Jan · Training pipeline · *Sprint 6 demo and retro Fri*
 
 | Track | Practice |
 |---|---|
@@ -138,7 +137,9 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | D | Dataset and model versioning in CI (the training script runs on a small subset; the model card is checked) |
 | A | Cage flights from §3 if possible; props-off rehearsal of the sweep's takeover (SD) |
 
-### 4.5 Week 5 · 25–29 Jan · VIO drift and the detector in the loop · *Sprint 7 demo Fri*
+**Demo:** calibration draft, the detector on recorded video, VIO in SITL, the training pipeline.
+
+### 4.5 Week 5 · 25–29 Jan · VIO drift and the detector in the loop
 
 | Track | Practice |
 |---|---|
@@ -147,9 +148,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | C | Sweep in SITL passes REQ-NAV-005 3 of 3 |
 | D | First end-to-end latency plot (D4) in SITL and on recorded video |
 
-**Demo:** dataset + training pipeline (D2), VIO drift in SITL (D7 part 1), the sweep in SITL.
-
-### 4.6 Week 6 · 1–5 Feb · Quantization and integration · *Sprint 8 demo Fri*
+### 4.6 Week 6 · 1–5 Feb · Quantization and integration · *Sprint 7 demo and retro Fri*
 
 | Track | Practice |
 |---|---|
@@ -159,7 +158,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | D | Power draw of the ground compute measured (REQ-PWR-002); benchmark job for the quantized model |
 | A | If the cage and the velocity source exist: props-off then cage rehearsal of the sweep at low limits, pilot on SA and SD |
 
-**Demo:** quantized model numbers, target coordinates from the drone video, sweep in SITL with the detector.
+**Demo:** dataset + training pipeline (D2), VIO drift in SITL (D7 part 1), quantized model numbers, target coordinates from the drone video, sweep in SITL with the detector.
 
 *Carnival break 2027-02-08 to 2027-02-12.*
 
@@ -172,7 +171,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | D | Latency and power budget final (D4) |
 | A + C | Cage sweep (REQ-NAV-006), only if the cage, the §3 flights and the velocity source are done |
 
-### 4.8 Week 8 · 22–26 Feb · Module 2 delivery · *Sprint 9 demo Fri*
+### 4.8 Week 8 · 22–26 Feb · Module 2 delivery · *Sprint 8 demo and retro Fri*
 
 - Final evidence for D1–D10, sprint demo and retrospective.
 - Promote `dev` → `main` with a merge commit and tag **`v0.2.0`** ([[Dev Strategy]] §20).
@@ -258,7 +257,7 @@ Requirement IDs are listed in [[Requirements]]. See also [[Weekly Rituals]].
 | **Cage** | The netted flight cage the facilitators are buying (#239). No props-on flight outside it ([[Safety Rules]] #21). |
 | **Props off** | Propellers physically removed. Required for every bench test ([[Safety Rules]] #1). |
 | **Safety pilot** | The trained person at the cage with the RadioMaster and line of sight. The radio always wins over code. |
-| **Sprint** | An iteration of the board. Module 2: Sprint 5 to Sprint 9 (§1.1). |
+| **Sprint** | An iteration of the board. Module 2: Sprint 5 to Sprint 8 (§1.1); Module 3 starts with Sprint 9. |
 | **Track (A–E)** | The five ownership areas: A flight-safety, B embedded-link, C ground-ros2, D ci-test, E sim-gestures ([[Team Tracks]]). |
 | **ADR** | Architecture Decision Record: a documented decision and its rationale. |
 | **CI** | Continuous Integration: automated validation of proposed changes. |

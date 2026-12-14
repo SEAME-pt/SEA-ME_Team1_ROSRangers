@@ -39,7 +39,7 @@ gantt
 
 Breaks: Christmas 21 Dec – 3 Jan, Carnival 8–12 Feb, Easter 22–26 Mar.
 
-Module 2 sprints (2026-12-14): Sprint 5 2026-12-14 to 2026-12-20, Sprint 6 from 2027-01-04, Sprint 7 from 2027-01-18, Sprint 8 from 2027-02-01 (Carnival in its second week), Sprint 9 2027-02-15 to 2027-02-26 ([[Study Plan v3]] §1.1).
+Sprints (team sprint calendar, 2026-12-14; planning Monday, retro Friday): Module 2: Sprint 5 2026-12-14 to 2027-01-08 (Christmas break inside it), Sprint 6 2027-01-11 to 2027-01-22, Sprint 7 2027-01-25 to 2027-02-05, Sprint 8 2027-02-15 to 2027-02-26 ([[Study Plan v3]] §1.1). Module 3: Sprint 9 2027-03-01 to 2027-03-12, Sprint 10 2027-03-15 to 2027-04-02 (Easter break inside it), Sprint 11 2027-04-05 to 2027-04-16, Sprint 12 2027-04-19 to 2027-04-30.
 
 ## 2. Milestones and versions
 
