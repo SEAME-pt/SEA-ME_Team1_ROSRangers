@@ -2,8 +2,8 @@
 title: Study Plan v2 — Sprint 0 and Module 1
 type: plan
 date: 2026-10-15
-updated: 2026-12-10
-status: active
+updated: 2026-12-14
+status: done
 version: 2.1
 project: SEA autonomous drone
 covers: Sprint 0 (7–18 Oct 2026) + Module 1 (19 Oct – 11 Dec 2026)
@@ -12,6 +12,9 @@ tags: [plan]
 ---
 
 # Study Plan v2 — Sprint 0 and Module 1
+
+> [!info] Module 1 plan (closed 2026-12-11)
+> This is the plan of Sprint 0 and Module 1, kept as the record of what was done. Module 2 (from 2026-12-14) is planned in [[Study Plan v3]]; the open Module 1 work is listed there in §3.
 
 > [!summary] What changed from v1 (single learner, 8 weeks; archived in `Outdated/`)
 > - Written for **5 people in parallel tracks** ([[Team Tracks]]) with a shared core, instead of one learner. *Changed 2026-10-26: the team is now **4 people**; tracks stay the same, B, C and E share two people ([[Team Tracks]] §1).*
@@ -44,7 +47,7 @@ tags: [plan]
 | 2 | 2026-11-02 to 2026-11-15 | 2026-11-13 | weeks 3–4 |
 | 3 | 2026-11-16 to 2026-11-29 | 2026-11-27 | weeks 5–6 |
 | 4 | 2026-11-30 to 2026-12-13 | 2026-12-11 | weeks 7–8 |
-| Module 2 | from 2026-12-14 | n/a | [[Roadmap to April 2027]] |
+| Module 2 | from 2026-12-14 | n/a | [[Study Plan v3]] |
 
 ### Tracks (details in [[Team Tracks]])
 

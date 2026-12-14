@@ -137,6 +137,9 @@ Against the simulated drone (PX4 SITL + Gazebo): `make sim`, the headless test `
 
 ## 🚀 8. Module 2 extension (accepted by instructors)
 
+> [!warning] Dropped 2026-12-14
+> No gestures in Module 2: highway inspection instead ([[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]). The nodes are changed as that needs. The plan below is kept as history.
+
 A trained landmark classifier instead of the rule-based `recognize()`, and the same `/gesture/intent` driving a car or an arm ([[Roadmap to April 2027]] §4, [[06 Final Connections and Missing Parts|06]] §3.4–3.5).
 
 ---

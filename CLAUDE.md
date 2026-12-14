@@ -61,7 +61,7 @@ Paths are relative to `docs/`. Start at `PraticalPlan/00 Start/Home.md` (map of 
 | Link, session, failsafe | 004 250 ms ESP failsafe, 005 TCP session, 006 SoftAP / WPA2 / static IPs, 008 state over UDP, events over TCP |
 | ESP ↔ FC | 009 UART + MSP allow-list, 010 MSP Override with staged masks, 011 ESP on FC UART4, 012 ESP UART0 pins, 013 wiring and power, 021 ESP soldered (no connector), 024 OTA rules |
 | FC and radio | 014 Betaflight 2026.6.2, 023 ELRS 4.1.0 |
-| Ground and sim | 015 webcam gestures, 016 flow sensor and height, 018 Ubuntu 24.04 + Jazzy, 019 PX4 + Betaflight SITL, 025 `flight_interface` safety rules |
+| Ground and sim | 015 webcam gestures, 016 flow sensor and height, 018 Ubuntu 24.04 + Jazzy, 019 PX4 + Betaflight SITL, 025 `flight_interface` safety rules, 026 Module 2 use case: highway inspection (road-anomaly detector), no gestures in Module 2 |
 | Process and CI | 017 branching, 020 HIL runner on a Pi, 022 CI gates and lint rules |
 
 ## Build and test

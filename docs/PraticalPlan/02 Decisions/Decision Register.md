@@ -3,7 +3,7 @@ title: Decision Register (ADR index)
 type: adr-index
 status: active
 date: 2026-10-12
-updated: 2026-12-09
+updated: 2026-12-14
 project: SEA autonomous drone
 aliases:
   - ADR Register
@@ -48,6 +48,7 @@ tags:
 | [[ADR-023 ELRS Firmware Version and Regulatory Domain\|ADR-023]] | Radio and receiver both on ELRS 4.1.0, CE_LBT, team binding phrase | ✅ Accepted (team, 2026-10-21, #22) | n/a |
 | [[ADR-024 OTA Firmware Updates\|ADR-024]] | Keep OTA on the flight ESP: two different passwords, refused unless the FC is disarmed and no ground session is open; during an upload the FC cannot arm and no session opens | ✅ Accepted (2026-11-05, #62, PR #145). D1–D3 decided by the team, the upload lock on 2026-11-05 | OD-23 (partly) |
 | [[ADR-025 flight_interface Ground Node\|ADR-025]] | The ground node's safety rules: operator-only ARM / RESUME held for 1.5 s of neutral, E-stop with `BYE`, reconnect without ARM, FC state from `FC_HEALTH`, ROS on localhost | ✅ Accepted (#103, PR #187; decided 2026-11-09 to 2026-11-16; §2.4 F1–F29 for #199, 2026-11-23 to 2026-11-26; review notes and F29 2026-11-27) | n/a |
+| [[ADR-026 Module 2 Use Case Highway Inspection\|ADR-026]] | Module 2 use case: highway maintenance inspection. A ground detector on the drone's video flags what should not be on the road (trained classes + anomaly detection); no gestures in Module 2 | ✅ Accepted (team and facilitators, 2026-12-14; training data open) | n/a |
 
 ## 2. What changed on 2026-10-12
 
@@ -139,11 +140,15 @@ tags:
 
 - Decision **extended**: [[ADR-009 ESP to FC Link|ADR-009]]: the FC answers MSP at 500 Hz (`serial_update_rate_hz = 500`, was the default 100), so the ESP's polls are no longer starved by RC; on the condition that a `tasks` capture while the ESP streams shows no worse load. Condition met 2026-12-04 (BrunoBMFT on #252): 65 % at 500 Hz against 63 % at 100 Hz, same session, battery in; ADR-009 keeps both baselines (51 % USB only, 63 % battery in and ESP streaming). The FC stays at 100 until #278 merges, then is set to 500 (set 2026-12-04 11:53, `diff_all_2026-12-04_115330.txt` identical to `101445`). [[ADR-010 MSP Override|ADR-010]]: pointer, `override_active` needs that fresh status (#252, BrunoBMFT).
 
-## 16. Still open
+## 16. What changed on 2026-12-14
+
+- New [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]: the Module 2 application is highway maintenance inspection. The drone-camera detector looks for anything on the road that should not be there or differs from normal, instead of a placeholder marker, with both a trained detector and anomaly detection. Gestures are dropped for Module 2 ([[ADR-015 Gesture Input Source|ADR-015]] update). The facilitators accept the use case. Training data, the detections' topic and what flies the drone are open ([[Open Questions]] §2).
+
+## 17. Still open
 
 See [[Open Questions]] and the remaining **Open** rows in [[PC_to_ESP]] §12, [[ESP_to_FC]] §12.2 and [[ThoneFlow]] §10.2.
 
-## 17. Glossary
+## 18. Glossary
 
 | Term | Meaning |
 | --- | --- |
