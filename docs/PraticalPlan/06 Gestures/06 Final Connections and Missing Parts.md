@@ -29,8 +29,8 @@ What the gesture chain still needs before a gesture moves the real drone (§2), 
 | 3.1 | `camera_node` | camera frames as a ROS topic | ==🟣idea, optional== |
 | 3.2 | `drone_msgs` | typed messages instead of JSON strings | ==🟠proposed== |
 | 3.3 | motion tracker | wave / swipe gestures | ==⚪not planned== |
-| 3.4 | trained classifier | replace the rule-based `recognize()` | ==🟠Module 2== |
-| 3.5 | car / arm adapter | portability proof | ==🟠Module 2== |
+| 3.4 | trained classifier | replace the rule-based `recognize()` | dropped 2026-12-14 (ADR-026) |
+| 3.5 | car / arm adapter | portability proof | dropped 2026-12-14 (ADR-026) |
 | 3.6 | operator display | show mode and reason to the operator | ==🟣idea== |
 
 ---
@@ -84,11 +84,17 @@ A message package so `/gesture/intent`, `/mission/state` and `/flight/state` are
 
 Not planned: the vocabulary uses static poses only ([[00 Gesture Pipeline]] §3).
 
-### 3.4 Trained classifier (Module 2)
+### 3.4 Trained classifier (Module 2, dropped 2026-12-14)
+
+Dropped: no gestures in Module 2 ([[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]). The original plan:
+
 
 A classifier on the hand landmarks instead of `recognize()`, with the same output names so `intent_node` doesn't change ([[Roadmap to April 2027]] §4).
 
-### 3.5 Car / arm adapter (Module 2)
+### 3.5 Car / arm adapter (Module 2, dropped 2026-12-14)
+
+Dropped with 3.4. The original plan:
+
 
 The same `/gesture/intent` driving a car (`cmd_vel`) or an arm, with its own limits ([[Roadmap to April 2027]] §4).
 
