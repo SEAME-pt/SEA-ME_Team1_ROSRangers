@@ -29,29 +29,29 @@ The documentation is an Obsidian vault in `docs/`. It was written in the team's 
 
 ## Where to look in the docs
 
-Paths are relative to `docs/`. Start at `PraticalPlan/00 Start/Home.md` (map of everything).
+Paths are relative to `docs/`. Start at `00 Start/Home.md` (map of everything).
 
 | Need | File |
 |---|---|
-| What we do this week / sprint | `PraticalPlan/01 Plan/Study Plan v3.md` (Module 2, Sprint 5–9, by week). Module 1 (Sprint 0–4): `Study Plan v2.md` |
-| Long-term plan (Modules 2–3) | `PraticalPlan/01 Plan/Roadmap to April 2027.md` |
-| Who owns what (tracks A–E) | `PraticalPlan/01 Plan/Team Tracks.md` |
-| Rituals (stand-up, demos, weekly checklist) | `PraticalPlan/01 Plan/Weekly Rituals.md`, `Dailys.md` |
-| Requirements (REQ IDs) | `PraticalPlan/01 Plan/Requirements.md` |
-| Decisions | `PraticalPlan/02 Decisions/Decision Register.md`. `ADR-0NN *.md` are the accepted decisions (index below). |
-| Architecture, protocol, wiring | `PraticalPlan/03 Architecture/` |
-| Wire format, message fields | `PraticalPlan/03 Architecture/Protocol Spec v0.md`, `Protocol Library Messages.md` |
-| CI/CD, repo layout, HIL | `PraticalPlan/04 CI-CD/` (`Testing Strategy.md`, `Repository Layout.md`) |
-| Gesture → intent → mission → flight_interface | `PraticalPlan/06 Gestures/00 Gesture Pipeline.md`, then one note per node |
-| Checked facts and their sources (hardware, Betaflight) | `PraticalPlan/07 Reference/Verified Facts and Sources.md` |
-| Safety rules (read before any hardware task) | `PraticalPlan/05 Hardware/Safety Rules.md` |
-| Bench tests (ESP-S1-xx, Stage 2) | `PraticalPlan/05 Hardware/ESP Bench Test Plan.md` |
-| Open questions for instructors / physical checks | `PraticalPlan/07 Reference/Open Questions.md` |
-| Dev process (Git, PRs, REQ IDs, issues) | `Dev_Strategy.md`, `Git Learning/` |
-| Phases 1–6 | `Development_Plan.md` |
-| Old material (don't use as a source) | `Outdated/` |
+| What we do this week / sprint | `01 Plan/Study Plan v3.md` (Module 2, Sprint 5–9, by week). Module 1 (Sprint 0–4): `Study Plan v2.md` |
+| Long-term plan (Modules 2–3) | `01 Plan/Roadmap to April 2027.md` |
+| Who owns what (tracks A–E) | `01 Plan/Team Tracks.md` |
+| Rituals (stand-up, demos, weekly checklist) | `01 Plan/Weekly Rituals.md`, `Dailys.md` |
+| Requirements (REQ IDs) | `01 Plan/Requirements.md` |
+| Decisions | `02 Decisions/Decision Register.md`. `ADR-0NN *.md` are the accepted decisions (index below). |
+| Architecture, protocol, wiring | `03 Architecture/` |
+| Wire format, message fields | `03 Architecture/Protocol Spec v0.md`, `Protocol Library Messages.md` |
+| CI/CD, repo layout, HIL | `04 CI-CD/` (`Testing Strategy.md`, `Repository Layout.md`) |
+| Gesture → intent → mission → flight_interface | `06 Gestures/00 Gesture Pipeline.md`, then one note per node |
+| Checked facts and their sources (hardware, Betaflight) | `07 Reference/Verified Facts and Sources.md` |
+| Safety rules (read before any hardware task) | `05 Hardware/Safety Rules.md` |
+| Bench tests (ESP-S1-xx, Stage 2) | `05 Hardware/ESP Bench Test Plan.md` |
+| Open questions for instructors / physical checks | `07 Reference/Open Questions.md` |
+| Dev process (Git, PRs, REQ IDs, issues) | `09 Process/Dev Strategy.md`, `09 Process/Git Learning/` |
+| Phases 1–6 | `01 Plan/Development Plan.md` |
+| Old material (don't use as a source) | `Archive/` |
 
-`To Do.md` is legacy. **Tasks live in GitHub Issues and the project board**, not in the docs.
+`Archive/To Do.md` is legacy. **Tasks live in GitHub Issues and the project board**, not in the docs.
 
 ### ADR index (which ADR governs what)
 
@@ -106,8 +106,8 @@ Golden vectors: once committed, `drone/tests/vectors/*.json` are the source of t
 - Branch from `dev`: `feature/<issue>-<topic>` or `bugfix/<issue>-<topic>`. Every branch has an issue, and every feature goes through a PR into `dev`.
 - PR into `dev` using `.github/pull_request_template.md`. Put `Closes #N` in the description, or `Refs #N` if the issue must stay open (for example a spike that still needs bench results).
 - Feature → `dev`: squash merge. `dev` → `main`: merge commit + tag (`v0.1.0` at Module 1 end).
-- Reviewers come from outside the author's track (`PraticalPlan/01 Plan/Team Tracks.md` §2): 1 approving review on PRs into `dev`, 2 on `dev` → `main` (ADR-017, 2026-10-20).
-- Requirement IDs: `REQ-<SYS|NAV|SEN|COM|CTL|SAF|PWR|SW|HW>-NNN` (`Dev_Strategy.md` §15).
+- Reviewers come from outside the author's track (`01 Plan/Team Tracks.md` §2): 1 approving review on PRs into `dev`, 2 on `dev` → `main` (ADR-017, 2026-10-20).
+- Requirement IDs: `REQ-<SYS|NAV|SEN|COM|CTL|SAF|PWR|SW|HW>-NNN` (`Dev Strategy.md` §15).
 - Commit messages: short imperative subject (`Add issue templates and label set`).
 
 ## Issues and board
@@ -149,4 +149,4 @@ Golden vectors: once committed, `drone/tests/vectors/*.json` are the source of t
 
 ## Safety
 
-Hardware work follows `docs/PraticalPlan/05 Hardware/Safety Rules.md`: props off on the bench, the radio and the safety pilot always win over code, gestures never arm. Every crash, incident or fault is filed with the Incident form (Safety Rules #12). Never cut `safety-critical` work.
+Hardware work follows `docs/05 Hardware/Safety Rules.md`: props off on the bench, the radio and the safety pilot always win over code, gestures never arm. Every crash, incident or fault is filed with the Incident form (Safety Rules #12). Never cut `safety-critical` work.

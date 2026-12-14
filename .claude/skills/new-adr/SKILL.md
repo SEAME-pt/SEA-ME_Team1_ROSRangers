@@ -5,7 +5,7 @@ description: Record or change a design decision in the docs vault - a dated upda
 
 # New ADR or ADR update
 
-Folder: `docs/PraticalPlan/02 Decisions/`. Index: `Decision Register.md`. ADR format: `docs/Dev_Strategy.md` §19 (Status / Context / Decision / Consequences). Never edit a decision silently.
+Folder: `docs/02 Decisions/`. Index: `Decision Register.md`. ADR format: `docs/09 Process/Dev Strategy.md` §19 (Status / Context / Decision / Consequences). Never edit a decision silently.
 
 ## Changing an existing ADR
 
@@ -18,7 +18,7 @@ Folder: `docs/PraticalPlan/02 Decisions/`. Index: `Decision Register.md`. ADR fo
 
 ## New ADR
 
-1. Next free number: `ls "docs/PraticalPlan/02 Decisions"`. File `ADR-0NN <Title>.md`.
+1. Next free number: `ls "docs/02 Decisions"`. File `ADR-0NN <Title>.md`.
 2. Copy the structure of a recent ADR (e.g. `ADR-024 OTA Firmware Updates.md`): frontmatter (`title: ADR-0NN — <Title>`, `type: adr`, `status: proposed|accepted`, `date`, `updated`, `project: SEA autonomous drone`, `tags`), a status callout (who accepted it, when, issue/PR), then `## 1. Context`, `## 2. Options considered`, `## 3. Decision`, `## 4. Consequences`, `## 5. Related pages`, `## 6. Glossary`.
 3. Superseding: the new ADR says `Supersedes [[ADR-0XX …|ADR-0XX]]`; the old one gets a dated update and status `superseded`, pointing to the new one.
 4. Decision Register: a row in §1 and a line in the dated "What changed" section.

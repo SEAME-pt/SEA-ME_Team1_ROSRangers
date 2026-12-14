@@ -15,12 +15,12 @@ Repo `SEAME-pt/SEA-ME_Team1_ROSRangers`, board Project #111 (node `PVT_kwDOCx6Z1
 
 - Body follows the matching form in `.github/ISSUE_TEMPLATE/`: `1-task.yml`, `2-bug.yml`, `3-incident.yml` (use the `incident-report` skill), `4-test-session.yml`, `5-spike.yml`. Use its headings (`### Goal`, `### Acceptance criteria` …) in a body file and pass `--body-file`.
 - Labels (names in `.github/labels.yml`): exactly one `type:` (task/bug/incident/test/spike/docs/chore), one `track:` (`A flight-safety`, `B embedded-link`, `C ground-ros2`, `D ci-test`, `E sim-gestures`, `shared`), one priority (`P0 🔴`/`P1 🟠`/`P2 🟡`). Flags as needed: `safety-critical`, `deliverable`, `stretch`, `blocked`, `needs-instructor`, `props-off`, `in-cage-flight`.
-- Requirement IDs: `REQ-<SYS|NAV|SEN|COM|CTL|SAF|PWR|SW|HW>-NNN` (`docs/PraticalPlan/01 Plan/Requirements.md`).
+- Requirement IDs: `REQ-<SYS|NAV|SEN|COM|CTL|SAF|PWR|SW|HW>-NNN` (`docs/01 Plan/Requirements.md`).
 - Self-assign; no reviewer or rotation planning in the issue.
 
 ## 2. Dependencies
 
-Find what it depends on and what depends on it (`gh issue list`, the plan week in `docs/PraticalPlan/01 Plan/Study Plan v3.md`). For each pair:
+Find what it depends on and what depends on it (`gh issue list`, the plan week in `docs/01 Plan/Study Plan v3.md`). For each pair:
 
 ```bash
 id() { gh issue view "$1" --json id -q .id; }

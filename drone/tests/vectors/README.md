@@ -2,7 +2,7 @@
 
 Shared by the C++ library (`drone/lib/protocol`, #99) and the Python twin (`drone/ground/src/sd_protocol_py`, #100). Both must pass every vector in CI.
 
-The list of groups was agreed at the Protocol Spec v0 review on 2026-11-03 (`docs/PraticalPlan/03 Architecture/Protocol Spec v0.md` §6). This page adds the file format and one worked example per group. Where it and the spec disagree, the spec wins.
+The list of groups was agreed at the Protocol Spec v0 review on 2026-11-03 (`docs/03 Architecture/Protocol Spec v0.md` §6). This page adds the file format and one worked example per group. Where it and the spec disagree, the spec wins.
 
 ---
 

@@ -1,6 +1,6 @@
 # mtf02p: MTF-02P bench logs (#200)
 
-`mtf02p_analyze.py` reads the three bench logs of [MTF-02P Bench Results](../../../docs/PraticalPlan/05%20Hardware/MTF-02P%20Bench%20Results.md) and prints one Markdown table each. With `--plots DIR` it also writes `height.png`, `baro_rest.png` and `flow.png`.
+`mtf02p_analyze.py` reads the three bench logs of [MTF-02P Bench Results](../../../docs/05%20Hardware/MTF-02P%20Bench%20Results.md) and prints one Markdown table each. With `--plots DIR` it also writes `height.png`, `baro_rest.png` and `flow.png`.
 
 | Option | Log columns | What it gives |
 |---|---|---|

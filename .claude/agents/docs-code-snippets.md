@@ -39,7 +39,7 @@ Source: [`drone/lib/protocol/src/frame.cpp` L42–58](https://github.com/SEAME-p
 - The code doesn't exist yet or the doc is a plan (`[PROPOSED]`, future sprints). Don't invent code.
 - The text is already clear, or the snippet would just repeat it.
 - Long files, generated files, secrets, PSKs, keys, Wi-Fi credentials, tokens. Never copy those, even as examples.
-- `docs/Outdated/`, `.obsidian/`, `docs/To Do.md`.
+- `docs/Archive/`, `.obsidian/`, `docs/Archive/To Do.md`.
 
 ## Drift check (existing snippets)
 
