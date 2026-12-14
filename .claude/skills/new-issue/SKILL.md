@@ -23,8 +23,8 @@ Repo `SEAME-pt/SEA-ME_Team1_ROSRangers`, board Project #111 (node `PVT_kwDOCx6Z1
 Find what it depends on and what depends on it (`gh issue list`, the plan week in `docs/01 Plan/Study Plan v3.md`). For each pair:
 
 ```bash
-BLOCKED=$(gh issue view 123 --json id -q .id)   # the issue that waits
-BLOCKER=$(gh issue view 120 --json id -q .id)   # the issue it waits for
+BLOCKED=$(gh issue view <blocked-issue> --json id -q .id)   # the issue that waits
+BLOCKER=$(gh issue view <blocker-issue> --json id -q .id)   # the issue it waits for
 gh api graphql -f query="mutation{addBlockedBy(input:{issueId:\"$BLOCKED\",blockingIssueId:\"$BLOCKER\"}){issue{number}}}"
 ```
 
@@ -52,7 +52,7 @@ The item is auto-added (Status Backlog). Set the same Sprint, Phase and Requirem
 
 ```bash
 P=PVT_kwDOCx6Z1M4Bm4OL
-ISSUE=$(gh issue view 123 --json id -q .id)   # the new issue
+ISSUE=$(gh issue view <new-issue> --json id -q .id)   # the new issue
 ITEM=$(gh api graphql -f query="mutation{addProjectV2ItemById(input:{projectId:\"$P\",contentId:\"$ISSUE\"}){item{id}}}" -q .data.addProjectV2ItemById.item.id)
 # field ids, iteration ids and Phase option ids:
 gh api graphql -f query="{node(id:\"$P\"){...on ProjectV2{fields(first:30){nodes{...on ProjectV2FieldCommon{id name} ...on ProjectV2IterationField{configuration{iterations{id title startDate}}} ...on ProjectV2SingleSelectField{options{id name}}}}}}}"

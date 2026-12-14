@@ -15,11 +15,11 @@ Board: Project #111, node `PVT_kwDOCx6Z1M4Bm4OL`, Sprint field `PVTIF_lADOCx6Z1M
 snap() { cursor=""; while :; do  # prints one JSON line per item
   args=(-f query='query($c:String){node(id:"PVT_kwDOCx6Z1M4Bm4OL"){... on ProjectV2{items(first:100,after:$c,archivedStates:[ARCHIVED,NOT_ARCHIVED]){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{number} ... on PullRequest{number}} fieldValueByName(name:"Sprint"){... on ProjectV2ItemFieldIterationValue{iterationId title}}}}}}}')
   [ -n "$cursor" ] && args+=(-f c="$cursor")
-  r=$(gh api graphql "${args[@]}")
+  r=$(gh api graphql "${args[@]}") || { echo "snap: query failed, snapshot incomplete" >&2; return 1; }
   echo "$r" | jq -c '.data.node.items.nodes[] | {id, n:.content.number, t:.fieldValueByName.title}'
   [ "$(echo "$r" | jq -r .data.node.items.pageInfo.hasNextPage)" = true ] || break
   cursor=$(echo "$r" | jq -r .data.node.items.pageInfo.endCursor); done; }
-snap > before.jsonl
+snap > before.jsonl || echo STOP: do not change the Sprint field without a full snapshot
 ```
 
 ## 2. Add the iterations
