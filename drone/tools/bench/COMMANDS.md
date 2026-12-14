@@ -380,6 +380,51 @@ Keys while it runs (type, then Enter):
 - **Link loss while armed:** the drone stays in LINK_FAILSAFE (the ADR-004 output) until that new session's ARM.
 - **TCP drops but STATE keeps coming:** nothing changes, and the session keeps running on UDP (ADR-005).
 
+### Sensor check: `sensor_dash.py` (#236)
+
+| Command | What it does |
+|---|---|
+| `python3 drone/tools/bench/sensor_dash.py` | FC over USB, read-only MSP, live page on http://127.0.0.1:8090 |
+| `python3 drone/tools/bench/sensor_dash.py --port 8091 --fc-port /dev/ttyACM0` | Other page port, FC port given by hand |
+
+Polls MSP_ATTITUDE at 25 Hz; MSP_SONAR_ALTITUDE, MSP_ALTITUDE, MSP_MOTOR and MSP_RC at 10 Hz; MSP_ANALOG and MSP_STATUS at 5 Hz. The page shows each value's age and measured rate; the bar at the top turns yellow after 250 ms without an answer and red after 1 s. CSV: `results/sensor_dash_<date>_<time>.csv`.
+
+### PC take-off and hold: `pc_hold.py` (#236)
+
+Ground program for the PC take-off: it uses `ground_link.py`'s session code, sends SETPOINT at 50 Hz with the HOLD flag (spec v1.7: the ESP puts AUX3 at 2000 µs, ALTHOLD + POS HOLD on), and reads `FC_TELEMETRY` (rangefinder, FC altitude, RC channels the FC uses, motors, debug, current, modes) at 10 Hz. With SD at ground control (LED off) the PC flies; with SD at the pilot (LED on) only the radio flies. SA always stays on the radio.
+
+> [!warning] Props off on the bench first
+> Drone lifted by hand, FC not on USB, two people, a finger on SA (Safety Rules #15, #18). No flight with props until the cage (#239) and the safety pilot's OK.
+
+| Command | What it does |
+|---|---|
+| `python3 drone/tools/bench/pc_hold.py` | Session with the drone at 192.168.4.1, live page on http://127.0.0.1:8080 |
+| `--mask 111` | Override mask sent with ARM (default 111: everything except SA and SD) |
+| `--min-battery 14.0` | `t` is refused below this battery voltage (4S, 3.5 V per cell) |
+| `--http-port 8080` | Port of the live page (it listens on 127.0.0.1 only) |
+| `--rate 50` / `--print-every 1.0` | SETPOINT rate in Hz / status line period in s |
+
+Keys while it runs (type, then Enter), or the same buttons at the top of the live page (all but `q`):
+
+| Key | What it does |
+|---|---|
+| `a` | ARM_CONTROL_REQUEST (the operator only, REQ-SAF-023; the program never ARMs by itself) |
+| `t [M]` | Take off to M metres (default 1.0, max 1.5): HOLD on, throttle 1825 µs (the FC's altitude target rises 22 cm/s) until the rangefinder reads target − 5 cm or the FC target is at the goal ((target − start) / 22 cm/s, 4.5 s for 1.0 m from the ground), then 1500 µs (hold): Betaflight takes the drone to its target. Refused unless the ESP is STREAMING, the FC is armed by SA, the override is active (SD at ground control), the rangefinder reads, the FC is not in failsafe, and the battery is above `--min-battery` |
+| `h` | Hold here: throttle 1500 µs, HOLD on |
+| `l` | Land: HOLD on, throttle 1225 µs (the FC target falls 23 cm/s) down to 0.15 m, then throttle low and HOLD off. Below 0.30 m, a height that has not fallen for 2 s with the vario about 0 also counts as the ground. A landing that takes longer than twice the estimated time holds (throttle centre) and asks the pilot to land with the radio: never throttle low in the air |
+| `k` | Stop sending SETPOINT: the ESP's link failsafe starts after 250 ms. With HOLD on, the ESP holds (sticks and throttle 1500, AUX3 2000) until the pilot takes over (SD to pilot) or a new ARM is accepted (ADR-004 §2.7). Quit and start again to fly again |
+| `q` | BYE, then quit |
+
+Safe stops: no `FC_TELEMETRY` message for 0.5 s, or a failed check while climbing or landing, puts the throttle at centre with HOLD on; the program never climbs without a fresh height. A range of 0 or −1 is "no reading" (0 is what a Betaflight without the rangefinder answers). `max_age_ms` (the oldest value in the message, often the slow debug or current values) does not gate the climb. The climb also holds when, after lift-off (10 cm above the reading at `t`), the height has not risen 3 cm in 1.5 s, and when the rangefinder or the FC altitude passes target + 20 cm. Before lift-off there is no progress check: with props the motors spin up and the ALTHOLD I-term builds first.
+
+At start and after a new session (the link dropped and came back) the program holds, throttle centre and HOLD on, until telemetry shows the drone on the ground (disarmed, or 1–15 cm). If it was flying, it stays in hold. The first SETPOINT after the operator's `a` is therefore the hold one, and the ESP keeps its hold output until then: a new ARM never cuts the throttle in the air. A lost session is reopened by itself; ARM stays the operator's `a`.
+
+A failure inside the loop (a network error, a full disk for the CSV) is logged and the SETPOINT stream goes on.
+
+The page (dark, large text, refreshed 10 times a second) shows the height and target with a bar, the FC altitude estimate and vario, the mode lights (ARMED, ANGLE, ALTHOLD, POSHOLD, OVERRIDE, FAILSAFE), SD and SA, "PC sends" next to "FC uses" (throttle and AUX3), the four motors with the front/back and left/right differences (Betaflight QUAD X order: 1 rear right, 2 front right, 3 rear left, 4 front left), roll and pitch, the debug values, battery V/A/mAh and the link (ESP state, override, FC alive, ages, packets/s). Every 0.1 s a CSV row goes to `results/pc_hold_<date>_<time>.csv`.
+
+The rates come from the Betaflight 2026.6.2 source (`fc/rc.c` throttle curve, `flight/alt_hold_multirotor.c`) with this drone's settings (min_check 1050, thr_mid 50, thr_hover 30, thr_expo 80, ap_hover_throttle 1300, alt_hold_deadband 40, alt_hold_climb_rate 30). The rest band is rcCommand 1180–1580 around the hover throttle; stick 1825 → rcCommand 1611 → +22 cm/s, stick 1225 → rcCommand 1166 → −23 cm/s, stick 1500 → rcCommand 1297 (inside the band). While the stick is outside the band the FC moves its altitude target at that rate, also before the drone leaves the ground. `test_stick_values_match_betaflight_2026_6_2_rates` recomputes them.
+
 ### ESP AT commands (ESP on USB)
 
 Every `esp` command needs `--esp-on-usb` first, e.g.

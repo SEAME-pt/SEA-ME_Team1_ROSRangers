@@ -129,6 +129,27 @@ If the Wi-Fi drops, the tool shows `no STATE for N s`. Once the drone is reachab
 
 Two people, props off, a finger on SA (Safety Rules #15, #18). The tool sends ARM only when you type `a` (REQ-SAF-023). The override mask is 8 (yaw only) until #104.
 
+### Sensor check before flight: `sensor_dash.py` (#236, props off)
+
+```bash
+python3 drone/tools/bench/sensor_dash.py            # FC on USB, page on http://127.0.0.1:8090
+```
+
+Read-only MSP over the FC USB (no ESP, no Wi-Fi, nothing written to the FC). The page (`dashboard.html`) draws the drone with its attitude and a bar on each motor, the MTF-02P height and the FC estimate, the battery (yellow at 14.5 V, red at 14.2 V, 3.5 V/cell floor at 14.0 V), the radio switches as the FC sees them, the age and rate of every value, and a checklist for the hand tests (tilt, turn, lift, switches, battery). A CSV row every 0.1 s goes to `results/sensor_dash_<date>_<time>.csv`. Optical flow and raw gyro/accelerometer are not read yet.
+
+### Cycle 3 · PC take-off and hold: `pc_hold.py` (#236, props off first)
+
+With SD at ground control (radio LED off) the PC flies the throttle: `t` raises the FC's altitude target at 22 cm/s with Betaflight ALTHOLD + POS HOLD on (SETPOINT.flags HOLD); when the target is at the goal (default 1.0 m, max 1.5 m: 4.5 s from the ground) or the rangefinder reads it, the stick goes to centre and Betaflight holds the height. SA stays on the radio. Needs the gateway with mask 111 and FC_TELEMETRY (spec v1.7), and the FC mask 111.
+
+**Props off on the bench first**: the drone lifted by hand, the FC not on USB, everything read over Wi-Fi. Two people, a finger on SA.
+
+```bash
+python3 drone/tools/bench/seame.py network connect   # join the drone's network
+python3 drone/tools/bench/pc_hold.py                 # session, 50 Hz SETPOINT, live page
+```
+
+Open http://127.0.0.1:8080 (this PC only): height, target, modes, SD/SA, what the PC sends next to what the FC uses, motors, battery, link. Keys (type, then Enter): `a` ARM (the operator only, REQ-SAF-023), `t [M]` take off, `h` hold here, `l` land, `k` stop sending (the ESP's link failsafe: with HOLD on it holds until the pilot takes over with SD), `q` quit. The page has the same commands as buttons at the top (`a`, `t 1.0`, `h`, `l`, `k`; `q` stays on the keyboard), with the program's last answer under them: keys typed while the browser has the focus go to the browser, not to the program. The buttons POST to `/cmd` with an `X-PC-Hold` header, so another web page cannot send them. `t` is refused unless the FC is armed by SA, the override is active, the rangefinder reads (1 cm or more) and the battery is above `--min-battery` (14.0 V). If FC_TELEMETRY stops for 0.5 s, the height stops rising, or a time limit passes, the climb stops (throttle centre, HOLD on). At start and after a new session the program holds until telemetry shows the drone on the ground, so a new `a` never cuts the throttle in the air. A CSV row every 0.1 s goes to `results/pc_hold_<date>_<time>.csv`. Details: [COMMANDS.md](./COMMANDS.md).
+
 ### When something does not answer
 
 | Symptom | Check |
