@@ -11,16 +11,13 @@ Board: Project #111, node `PVT_kwDOCx6Z1M4Bm4OL`, Sprint field `PVTIF_lADOCx6Z1M
 
 `updateProjectV2Field` replaces the whole iteration list. An old iteration you do not pass back (with its `id`) is deleted, and every item in it loses its Sprint value. Save a snapshot, archived items included:
 
+Run from the repo root. The snapshots go to `/tmp/sprint-snapshot/`, outside the repo, so they are never committed:
+
 ```bash
-snap() { cursor=""; : > "$1"; while :; do
-  args=(-f query='query($c:String){node(id:"PVT_kwDOCx6Z1M4Bm4OL"){... on ProjectV2{items(first:100,after:$c,archivedStates:[ARCHIVED,NOT_ARCHIVED]){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{number} ... on PullRequest{number}} fieldValueByName(name:"Sprint"){... on ProjectV2ItemFieldIterationValue{iterationId title}}}}}}}')
-  [ -n "$cursor" ] && args+=(-f c="$cursor")
-  r=$(gh api graphql "${args[@]}")
-  echo "$r" | jq -c '.data.node.items.nodes[] | {id, n:.content.number, t:.fieldValueByName.title}' >> "$1"
-  [ "$(echo "$r" | jq -r .data.node.items.pageInfo.hasNextPage)" = true ] || break
-  cursor=$(echo "$r" | jq -r .data.node.items.pageInfo.endCursor); done; }
-snap before.jsonl
+rm -rf /tmp/sprint-snapshot && mkdir -p /tmp/sprint-snapshot && .claude/skills/new-sprint/board_snapshot.sh > /tmp/sprint-snapshot/before.jsonl || echo 'STOP: snapshot incomplete'
 ```
+
+If it prints STOP, do not go on to step 2: run it again, and tell the user if it keeps failing. The script prints nothing and exits 1 when any page fails, an answer is empty, has errors, has no items list or no page information, or the board returns no items.
 
 ## 2. Add the iterations
 
@@ -36,11 +33,18 @@ A gap between iterations (a break) is fine: give each iteration its own `startDa
 ## 3. Verify
 
 ```bash
-snap after.jsonl
-diff <(jq -r '"\(.id) \(.t)"' before.jsonl | sort) <(jq -r '"\(.id) \(.t)"' after.jsonl | sort)
+S=/tmp/sprint-snapshot
+# the diff only runs on two full snapshots: a failed or old one would show changes that are not real
+if [ ! -s "$S/before.jsonl" ]; then
+  echo 'STOP: no snapshot from step 1, nothing to compare'
+elif .claude/skills/new-sprint/board_snapshot.sh > "$S/after.jsonl"; then
+  diff <(jq -r '"\(.id) \(.t)"' "$S/before.jsonl" | sort) <(jq -r '"\(.id) \(.t)"' "$S/after.jsonl" | sort) && echo 'No Sprint value changed'
+else
+  echo 'STOP: snapshot incomplete'
+fi
 ```
 
-No line may change. If one did, put the old values back (`updateProjectV2ItemFieldValue`) and tell the user.
+If it printed STOP, run it again and do not restore anything from this diff. Otherwise no line may change. If one did, put the old values back (`updateProjectV2ItemFieldValue`) and tell the user.
 
 ## 4. Carry-over and new issues
 

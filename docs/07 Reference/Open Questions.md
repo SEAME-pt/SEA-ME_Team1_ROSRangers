@@ -83,7 +83,7 @@ Not discussed at the Protocol Spec v0 review for lack of time (#97). Decided in 
 - [x] How the per-reason and ADR-003 counters (duplicates, old, gaps) reach the ground → not in v0, total only; revisit in Module 2 (2026-11-16, #149)
 
 ### Process
-- [ ] **Second track label per issue:** allow one extra `track:` label when a task really belongs to two tracks (e.g. A+B bench tests, B+E ThoneFlow spike), instead of exactly one. Raised 2026-10-26; the team leans towards allowing it. Sprint 2 issues #104 and #108 already use two. Decide at the next weekly; then update the rule in `CLAUDE.md` (GitHub #110).
+- [ ] **Second track label per issue:** allow one extra `track:` label when a task really belongs to two tracks (e.g. A+B bench tests, B+E ThoneFlow spike), instead of exactly one. Raised 2026-10-26; the team leans towards allowing it. Sprint 2 issues #104 and #108 already use two. Decide at the next weekly; then update the rule in `.claude/skills/new-issue/SKILL.md` and `.claude/skills/incident-report/SKILL.md` (GitHub #110).
 
 ### Tests
 - [x] Does a 2026.6.2 cloud build with ALTHOLD fit the 512 KB F722? → Yes: 408 935 bytes ([[ADR-014 Betaflight Version|ADR-014]] update 2026-10-30)

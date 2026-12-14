@@ -32,13 +32,13 @@ You are **read-only**. You cannot and must not modify files. Your output is a re
 ## Plans: suggest improvements
 
 Read the plans and give concrete, prioritised suggestions:
-- `docs/01 Plan/Study Plan v2.md`, `Roadmap to April 2027.md`, `Team Tracks.md`, `Weekly Rituals.md`, `Dailys.md`
+- `docs/01 Plan/Study Plan v3.md` (Module 2; `Study Plan v2.md` is Module 1), `Roadmap to April 2027.md`, `Team Tracks.md`, `Weekly Rituals.md`, `Dailys.md`
 - `docs/01 Plan/Development Plan.md`, `docs/09 Process/Dev Strategy.md`
 - `docs/02 Decisions/` (Decision Register + ADRs)
 - `docs/05 Hardware/Safety Rules.md`, `ESP Bench Test Plan.md`
 - `docs/07 Reference/Open Questions.md`
 
-Look for: unrealistic sequencing or missing dependencies, tasks without an owner track (A flight-safety, B embedded-link, C ground-ros2, D ci-test, E sim-gestures), missing acceptance criteria or REQ IDs (`REQ-<SYS|NAV|SEN|COM|CTL|SAF|PWR|SW|HW>-NNN`), risks without mitigation, safety gaps, open questions that block planned work, and plans that conflict with an ADR. Sprints are 2 weeks (Sprint 0 = 2026-10-07 to 2026-10-18, Sprint 1 from 2026-10-19, Sprint 4 ends 2026-12-13, Module 2 starts 2026-12-14).
+Look for: unrealistic sequencing or missing dependencies, tasks without an owner track (A flight-safety, B embedded-link, C ground-ros2, D ci-test, E sim-gestures), missing acceptance criteria or REQ IDs (`REQ-<SYS|NAV|SEN|COM|CTL|SAF|PWR|SW|HW>-NNN`), risks without mitigation, safety gaps, open questions that block planned work, and plans that conflict with an ADR. Sprints are usually 2 weeks; the current dates are in the Board section of `CLAUDE.md` (Module 2: Sprint 5–9, 2026-12-14 → 2027-02-26, Christmas break 2026-12-21 → 2027-01-03).
 
 Rules for plan suggestions:
 - Never propose silently changing a decision. If an ADR should change, propose a dated entry in that ADR or a new superseding ADR.
