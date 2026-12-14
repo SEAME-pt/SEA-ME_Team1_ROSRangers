@@ -48,7 +48,7 @@ Versions follow [[Dev Strategy]] §20 (tags on `main`):
 | Version | When | Content |
 |---|---|---|
 | `v0.1.0` | 2026-12-11 | Module 1: link, failsafe, position hold, CI+HIL |
-| `v0.2.0` | 2027-02-26 | Module 2 (highway inspection): calibration, trained and quantized road-anomaly detector, VIO drift, inspection sweep along a road, latency and power budget. No gestures |
+| `v0.2.0` | 2027-02-26 | Module 2 (highway inspection and follow and record): calibration, trained and quantized road-anomaly detector, person detector and follow flight, VIO drift, inspection sweep along a road, latency and power budget. No gestures |
 | `v0.3.0` | 2027-04-30 | Module 3: multi-agent scenario, signed OTA |
 
 ## 3. Module 1 (19 Oct – 11 Dec)
@@ -60,6 +60,7 @@ See [[Study Plan v2]]. Delivered 2026-12-11 (`v0.1.0`); the cage flights (#134, 
 The plan by week and track, the deliverables with owners and due dates, and the open velocity-source question are in [[Study Plan v3]] (2026-12-14, #243). The drone evidence from seame-2.0: 3D VIO in a GPS-denied space with the drift reported, a detector or VLM pipeline on the video stream producing target coordinates, and a waypoint inspection sweep of a marked structure.
 
 - **Highway maintenance inspection** (team, accepted by the facilitators, 2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]): a detector on the drone camera's video (MS210x grabber) flags anything on the road that should not be there, with where it is. Normal = a good road with no debris, no accident, no car stopped on the side. Both a detector trained on known classes and anomaly detection against the normal road. The sweep flies along a road mock-up (cage) or a road in the sim. The training data is to investigate ([[Open Questions]] §2).
+- **Follow and record** (team, 2026-12-14, ADR-026 update §2.1): the second use case, kept from the original plan. A person detector on the same drone video gives where the person is; the ground nodes keep them in view and the ground PC records the video. In the cage the followed person stays outside the net or is a stand-in ([[Safety Rules]] #18).
 - **No gestures in Module 2** (2026-12-14): the trained gesture classifier and the gesture car / arm adapter are dropped. The ground nodes are changed as the inspection needs. The portability proof uses the detector's output.
 - Calibration report (camera intrinsics, time offsets). VIO.
 

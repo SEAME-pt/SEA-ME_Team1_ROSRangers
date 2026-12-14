@@ -48,7 +48,7 @@ tags:
 | [[ADR-023 ELRS Firmware Version and Regulatory Domain\|ADR-023]] | Radio and receiver both on ELRS 4.1.0, CE_LBT, team binding phrase | ✅ Accepted (team, 2026-10-21, #22) | n/a |
 | [[ADR-024 OTA Firmware Updates\|ADR-024]] | Keep OTA on the flight ESP: two different passwords, refused unless the FC is disarmed and no ground session is open; during an upload the FC cannot arm and no session opens | ✅ Accepted (2026-11-05, #62, PR #145). D1–D3 decided by the team, the upload lock on 2026-11-05 | OD-23 (partly) |
 | [[ADR-025 flight_interface Ground Node\|ADR-025]] | The ground node's safety rules: operator-only ARM / RESUME held for 1.5 s of neutral, E-stop with `BYE`, reconnect without ARM, FC state from `FC_HEALTH`, ROS on localhost | ✅ Accepted (#103, PR #187; decided 2026-11-09 to 2026-11-16; §2.4 F1–F29 for #199, 2026-11-23 to 2026-11-26; review notes and F29 2026-11-27) | n/a |
-| [[ADR-026 Module 2 Use Case Highway Inspection\|ADR-026]] | Module 2 use case: highway maintenance inspection. A ground detector on the drone's video flags what should not be on the road (trained classes + anomaly detection); no gestures in Module 2 | ✅ Accepted (team and facilitators, 2026-12-14; training data open) | n/a |
+| [[ADR-026 Module 2 Use Case Highway Inspection\|ADR-026]] | Module 2 use case: highway maintenance inspection. A ground detector on the drone's video flags what should not be on the road (trained classes + anomaly detection); no gestures in Module 2. Update 2026-12-14: second use case, follow and record (the drone follows a person and records them) | ✅ Accepted (team and facilitators, 2026-12-14; training data open) | n/a |
 
 ## 2. What changed on 2026-10-12
 
@@ -143,6 +143,7 @@ tags:
 ## 16. What changed on 2026-12-14
 
 - New [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]: the Module 2 application is highway maintenance inspection. The drone-camera detector looks for anything on the road that should not be there or differs from normal, instead of a placeholder marker, with both a trained detector and anomaly detection. Gestures are dropped for Module 2 ([[ADR-015 Gesture Input Source|ADR-015]] update). The facilitators accept the use case. Training data, the detections' topic and what flies the drone are open ([[Open Questions]] §2).
+- [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] updated: Module 2 has **two use cases**. The original follow-and-record use case (the drone follows a person and records them, with a person detector on the drone's video) stays next to highway inspection (ADR-026 §2.1, team). Still no gestures. Follow distance, where the followed person stands (Safety Rules #18) and the `v0.2.0` split are open.
 
 ## 17. Still open
 
