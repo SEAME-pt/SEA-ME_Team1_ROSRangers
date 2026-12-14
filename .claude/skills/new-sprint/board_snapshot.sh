@@ -21,6 +21,10 @@ while :; do
     args+=(-f c="$cursor")
   fi
   page=$(gh api graphql "${args[@]}") || fail "query failed"
+  # gh exits non-zero on GraphQL errors today; this also catches it if it ever does not
+  if echo "$page" | jq -e 'has("errors")' >/dev/null 2>&1; then
+    fail "answer has errors"
+  fi
   # jq fails when the answer has no items list (wrong id, no access, error body)
   lines=$(echo "$page" | jq -c '.data.node.items.nodes[] | {id, n:.content.number, t:.fieldValueByName.title}') ||
     fail "unexpected answer"
