@@ -25,6 +25,7 @@ The documentation is an Obsidian vault in `docs/`. It was written in the team's 
 | `drone/tests/{sitl,hil,vectors,ros,tools}/` | SITL tests, HIL bench tests, golden test vectors shared by C++ and Python, ROS integration tests, bench tool unit tests |
 | `drone/tools/bench/` | Bench tools (no ROS): `seame.py`, `esp_at.py`, `msp_check.py`, `fc_cli.py`, `ground_link.py` … (`README.md`, `COMMANDS.md`). Root `scripts/` keeps only repo tooling (`sync-labels.sh`) |
 | `.claude/agents/` | Claude Code subagents (`docs-reviewer`: read-only docs review; `docs-code-snippets`: adds commit-pinned code excerpts to notes and checks them for drift) |
+| `.claude/skills/` | Claude Code skills for repeated procedures: `new-issue` (issue form, labels, blocked-by, Planning block, board fields), `new-sprint` (add Sprint iterations safely, carry-over, plan weeks → issues), `new-adr` (dated ADR update or new/superseding ADR + Decision Register), `incident-report` (crash/fault/test-session issues, Safety Rules #12) |
 
 ## Where to look in the docs
 
@@ -32,7 +33,7 @@ Paths are relative to `docs/`. Start at `PraticalPlan/00 Start/Home.md` (map of 
 
 | Need | File |
 |---|---|
-| What we do this week / sprint | `PraticalPlan/01 Plan/Study Plan v2.md` (Sprint 0 + Module 1, by week and track) |
+| What we do this week / sprint | `PraticalPlan/01 Plan/Study Plan v3.md` (Module 2, Sprint 5–9, by week). Module 1 (Sprint 0–4): `Study Plan v2.md` |
 | Long-term plan (Modules 2–3) | `PraticalPlan/01 Plan/Roadmap to April 2027.md` |
 | Who owns what (tracks A–E) | `PraticalPlan/01 Plan/Team Tracks.md` |
 | Rituals (stand-up, demos, weekly checklist) | `PraticalPlan/01 Plan/Weekly Rituals.md`, `Dailys.md` |
@@ -116,24 +117,12 @@ Golden vectors: once committed, `drone/tests/vectors/*.json` are the source of t
 - Each issue gets one `type:` label (task/bug/incident/test/spike/docs/chore), one `track:` label (A flight-safety, B embedded-link, C ground-ros2, D ci-test, E sim-gestures, shared; a second track for cross-track tasks is an open decision, `Open Questions.md` §2 Process) and one priority label (`P0 🔴`/`P1 🟠`/`P2 🟡`). Flags: `safety-critical`, `deliverable`, `stretch`, `blocked`, `needs-instructor`, `props-off`, `in-cage-flight`.
 - Board: GitHub Project #111 "Team1 ROSRangers Board", https://github.com/orgs/SEAME-pt/projects/111 (project node id `PVT_kwDOCx6Z1M4Bm4OL`).
   - Status: Backlog → Todo (this sprint) → In Progress → In Review → Done, plus Blocked.
-  - Fields: Sprint (2-week iterations: Sprint 0 = 7–18 Oct 2026, Sprint 1 from 19 Oct, … Sprint 4 ends 13 Dec), Phase (Development Plan 1–6), Requirement (text).
+  - Fields: Sprint (2-week iterations), Phase (Development Plan 1–6), Requirement (text).
+  - Module 1: Sprint 0 = 2026-10-07 → 10-18, Sprint 1–4 from 2026-10-19, Sprint 4 ends 2026-12-13.
+  - Module 2 (2026-12-14 → 2027-02-26): Sprint 5 = 12-14 → 12-20 (1 week), Christmas break 2026-12-21 → 2027-01-03, Sprint 6 from 01-04, Sprint 7 from 01-18, Sprint 8 from 02-01 (Carnival break 2027-02-08 → 02-12 inside it), Sprint 9 = 02-15 → 02-26.
   - Automations: auto-add from the repo, item added → Backlog, PR linked → In Review, closed → Done, auto-archive.
-  - New sprint: add the next iterations to the Sprint field (Module 2 starts 14 Dec), then turn the next Study Plan weeks into issues with the issue forms.
-- When you create an issue, also do this in the same step:
-  1. Find what it depends on and what depends on it (`gh issue list`, the Study Plan week). Set the GitHub relations with `gh api graphql -f query='mutation{addBlockedBy(input:{issueId:"<blocked node id>",blockingIssueId:"<blocker node id>"}){issue{number}}}'` (node id: `gh issue view N --json id -q .id`). One call per pair; GitHub shows it on both issues.
-  2. Add the `blocked` label while any blocker is open (and to an existing issue the new one blocks).
-  3. End the description with this block, and add the matching `Blocked by #new` / `Blocks #new` line to each existing issue you linked (`gh issue edit N --body-file`):
-     ```
-     ### Planning
-
-     - Sprint: Sprint 2 (2–15 Nov 2026)
-     - Phase: 2
-     - Requirement: REQ-COM-001
-     - Blocked by: #102, #104
-     - Blocks: #109
-     ```
-     Write `none` for an empty line.
-  4. Set the same Sprint, Phase and Requirement fields on the board item.
+  - New sprint: use the `new-sprint` skill (changing the Sprint field can wipe existing assignments).
+- Create issues with the `new-issue` skill: issue form, one `type:` + one `track:` + one priority label, blocked-by relations (`blocked` label while a blocker is open), a `### Planning` block (Sprint, Phase, Requirement, Blocked by, Blocks; `none` when empty) at the end of the body, and the same fields on the board item.
 - `close-linked-issues.yaml` closes linked issues when a PR merges into `dev`. GitHub only does this by itself for `main`.
 
 ## CI
