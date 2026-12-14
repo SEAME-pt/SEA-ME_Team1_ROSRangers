@@ -17,14 +17,14 @@ import json
 import unittest
 
 import support  # noqa: F401  (puts the packages on sys.path)
-from mission_node.fake_inputs import FAKE_GESTURE, flight_state_json, intent_json
-from mission_node.mission_logic import KNOWN_INTENTS, MissionLogic
 
 from intent_node.gesture_filter import (
     GESTURE_TO_INTENT,
     INTENT_NEUTRAL,
     GestureFilter,
 )
+from mission_node.fake_inputs import FAKE_GESTURE, flight_state_json, intent_json
+from mission_node.mission_logic import KNOWN_INTENTS, MissionLogic
 
 DT = 0.05  # both nodes run at 20 Hz
 FISTS = "L:CLOSED_HAND+R:CLOSED_HAND"  # lock / unlock, held for 1 s
