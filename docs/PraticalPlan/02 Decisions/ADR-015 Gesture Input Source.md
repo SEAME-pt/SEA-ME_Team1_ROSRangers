@@ -45,6 +45,10 @@ The decision does not change: gestures still come from the ground webcam. How th
 - The camera must see the operator's shoulders and elbows, so the operator stands further from the webcam. Holistic is slower: 14.5 FPS measured on 2026-10-27.
 - The safety consequence above still holds: no gesture arms, disarms or overrides the pilot. Since the same change no gesture or timeout asks for a landing either; the operator gone means hover ([[04 Mission Node]] §10, waiting for a team review).
 
+### Update 2026-12-14: no gestures in Module 2
+
+Module 2 is highway maintenance inspection without gestures ([[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]], team, accepted by the facilitators). The Module 2 gesture work (trained classifier, car / arm adapter) is dropped. This ADR stays as the record of the Module 1 gesture input. The drone's video goes to the road detector.
+
 ## 4. Related pages
 
 - [[00 Gesture Pipeline|Gesture Pipeline]] · [[02 Gesture Node|Gesture Recognition Program]] · [[Safety Rules]]

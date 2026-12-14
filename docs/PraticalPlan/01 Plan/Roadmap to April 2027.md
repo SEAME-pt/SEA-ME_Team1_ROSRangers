@@ -30,8 +30,8 @@ gantt
     section Drone
     Docs, decisions, setup               :2026-10-07, 2026-10-18
     Link, failsafe, CI+HIL, position hold :2026-10-19, 2026-12-11
-    Calibration, dataset, marker detector :2026-12-14, 2027-01-15
-    VIO, sweep in SITL, trained classifier :2027-01-18, 2027-02-05
+    Calibration, road dataset, detector   :2026-12-14, 2027-01-15
+    VIO, road sweep in SITL, trained detector :2027-01-18, 2027-02-05
     Quantization, budgets, cage evidence  :2027-02-15, 2027-02-26
     Multi-agent scenario + security       :2027-03-01, 2027-04-30
 ```
@@ -47,7 +47,7 @@ Versions follow [[Dev_Strategy]] §20 (tags on `main`):
 | Version | When | Content |
 |---|---|---|
 | `v0.1.0` | 2026-12-11 | Module 1: link, failsafe, position hold, CI+HIL |
-| `v0.2.0` | 2027-02-26 | Module 2: calibration, trained and quantized gesture model, detector with target coordinates, VIO drift, inspection sweep, latency and power budget |
+| `v0.2.0` | 2027-02-26 | Module 2 (highway inspection): calibration, trained and quantized road-anomaly detector, VIO drift, inspection sweep along a road, latency and power budget. No gestures |
 | `v0.3.0` | 2027-04-30 | Module 3: multi-agent scenario, signed OTA |
 
 ## 3. Module 1 (19 Oct – 11 Dec)
@@ -56,17 +56,15 @@ See [[Study Plan v2]]. Delivered 2026-12-11 (`v0.1.0`); the cage flights (#134, 
 
 ## 4. Module 2 (14 Dec – 26 Feb) · Perception, Edge AI
 
-The plan by week and track, the deliverables with owners and due dates, and the open velocity-source question are in [[Study Plan v3]] (2026-12-14, #243). The drone evidence from seame-2.0: 3D VIO in a GPS-denied space with the drift reported, a detector or VLM pipeline on the video stream producing target coordinates, and a waypoint inspection sweep of a marked structure. The original outline:
+The plan by week and track, the deliverables with owners and due dates, and the open velocity-source question are in [[Study Plan v3]] (2026-12-14, #243). The drone evidence from seame-2.0: 3D VIO in a GPS-denied space with the drift reported, a detector or VLM pipeline on the video stream producing target coordinates, and a waypoint inspection sweep of a marked structure.
 
-
-- **Gestures as edge inference** (accepted by instructors). Grow [[02 Gesture Node|Gesture Recognition Program]] from rule-based static gestures to a **trained classifier on hand landmarks**: versioned dataset, reproducible training, model card, INT8 accuracy before/after, latency and power budget.
-- Drone camera (MS210x grabber) **detector producing target coordinates** (e.g., a marker or object) for the inspection-sweep milestone.
-- **Portability proof:** run the gesture pipeline (`intent_node` and an adapter) on a second hardware class (e.g., command the car's `cmd_vel` or the arm). See [[00 Gesture Pipeline|Gesture Pipeline]].
-- Calibration report (camera intrinsics, time offsets). VIO experiments.
+- **Highway maintenance inspection** (team, accepted by the facilitators, 2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]): a detector on the drone camera's video (MS210x grabber) flags anything on the road that should not be there, with where it is. Normal = a good road with no debris, no accident, no car stopped on the side. Both a detector trained on known classes and anomaly detection against the normal road. The sweep flies along a road mock-up (cage) or a road in the sim. The training data is to investigate ([[Open Questions]] §2).
+- **No gestures in Module 2** (2026-12-14): the trained gesture classifier and the gesture car / arm adapter are dropped. The ground nodes are changed as the inspection needs. The portability proof uses the detector's output.
+- Calibration report (camera intrinsics, time offsets). VIO.
 
 ## 5. Module 3 (1 Mar – 30 Apr) · Multi-agent
 
-- Likely scenario **A (Drone + Car)** or **E (Drone + Humanoid)**: the drone publishes target coordinates in a shared frame.
+- Likely scenario **A (Drone + Car)** or **E (Drone + Humanoid)**: the drone publishes target coordinates in a shared frame (with ADR-026: the road anomalies it finds).
 - Security package: threat model (`[[Drone Link Threat Model]]`, suggested), SROS 2, and a **signed OTA** update on the ESP (the ESP8266 core supports RSA-2048 signed updates), with a tampered one rejected. This resolves OD-23 in [[PC_to_ESP]].
 - Interface contract with the partner team, enforced by contract tests in CI.
 

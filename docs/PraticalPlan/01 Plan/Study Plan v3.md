@@ -18,7 +18,8 @@ tags: [plan]
 > - Same shape as v2: tracks A–E ([[Team Tracks]]), deliverables owned by a track, not a name, week by week, exit criteria at the end.
 > - **Simulation first.** No props-on flight until the flight cage is in the lab ([[Safety Rules]] #21, #239). Every Module 2 behaviour is built and measured in PX4 SITL + Gazebo or on recorded video first; the cage runs only what needs real flight.
 > - Status `draft` until the team reviews it at the Sprint 5 planning. Draft REQ IDs are in [[Requirements]] (REQ-SEN-002 onwards, §2).
-> - Cut order if late: the trained detector (keep the marker detector), the cage sweep (keep the SITL sweep), polish. **Never cut safety, failsafe or CI.**
+> - **Use case: highway maintenance inspection** (team, accepted by the facilitators, 2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]). The drone camera's detector flags anything on the road that should not be there: normal is a good road with no debris, no accident, no car stopped on the side. Detection uses both a model trained on known classes and anomaly detection against the normal road. **No gestures in Module 2**; the ground nodes are changed as the inspection needs.
+> - Cut order if late: the cage sweep (keep the SITL sweep), polish. **Never cut safety, failsafe or CI.**
 
 ---
 
@@ -31,7 +32,7 @@ tags: [plan]
 | Hardware | As in Module 1 ([[Hardware Inventory]]): one flying unit with the MTF-02P on UART1 and the ESP on UART4, analog camera (Ratel 2) → VT5804 VTX → MS210x USB grabber on the ground, ground laptop, HIL Pi 4 bench |
 | Not known yet | Which ground accelerator counts as the "target accelerator" (laptop GPU, or a Raspberry Pi 5 with Hailo): [[Open Questions]] §2 Module 2. The cage delivery date (#239) |
 | Flight | Only in the netted cage, once it is set up (#239). Until then props off on the bench ([[Safety Rules]] #1, #21) |
-| Safety | [[Safety Rules]] apply to every session. Gestures and perception never arm (#5). The radio and the safety pilot always win over code |
+| Safety | [[Safety Rules]] apply to every session. Perception never arms (#5). The radio and the safety pilot always win over code |
 
 ### 1.1 Sprints
 
@@ -60,14 +61,14 @@ Module 2 has 8 working weeks; the Christmas break (2026-12-21 to 2027-01-03) and
 | # | Deliverable (seame-2.0) | Our evidence | Track | Due | Requirement |
 |---|---|---|---|---|---|
 | D1 | Calibration report | Drone camera intrinsics through the grabber, camera → body extrinsics, IMU parameters, time offset video ↔ FC telemetry; the procedure and scripts in the repo | E (+B for the FC data) | draft 2027-01-15, final 2027-02-19 | REQ-SEN-002, REQ-SEN-003, REQ-SYS-003 |
-| D2 | Dataset and training pipeline | Versioned gesture-landmark dataset, reproducible training script, model card (the trained classifier that replaces `recognize()`, [[06 Final Connections and Missing Parts]] §3.4) | E | 2027-01-29 | REQ-SW-009 |
-| D3 | Quantized model | Accuracy before and after INT8, model size, frame rate on the target accelerator (gesture classifier; the detector too if it is a trained model) | E (+D for the benchmark in CI) | 2027-02-05 | REQ-SW-008 |
+| D2 | Dataset and training pipeline | Versioned road dataset (normal road, and anomalies: debris, accidents, cars stopped on the side; sources to investigate, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §4), reproducible training script, model card for the road detector | E | 2027-01-29 | REQ-SW-009 |
+| D3 | Quantized model | Accuracy before and after INT8, model size, frame rate on the target accelerator (the trained road detector and the anomaly model) | E (+D for the benchmark in CI) | 2027-02-05 | REQ-SW-008 |
 | D4 | Latency and power budget | Timestamp per stage (camera → VTX → grabber → inference → mission → controller → `flight_interface` → Wi-Fi → ESP → FC), plotted from logs like the Module 1 real-time profile; power draw of the ground compute | D (+C for the ROS timestamps) | 2027-02-19 | REQ-SW-007, REQ-PWR-002, REQ-SYS-004 |
-| D5 | Portability proof | `/gesture/intent` (or the perception output) driving a second hardware class through an adapter, differences documented ([[06 Final Connections and Missing Parts]] §3.5) | C | 2027-02-19 | REQ-SW-010 |
+| D5 | Portability proof | The road detector's output used by a second hardware class through an adapter, differences documented (the gesture adapter is dropped, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]) | C | 2027-02-19 | REQ-SW-010 |
 | D6 | Sprint demo and retrospective | 2026-12-18, 2027-01-15, 2027-01-29, 2027-02-05, 2027-02-26 | all | every sprint | n/a |
 | D7 | Drone: 3D VIO in a GPS-denied space, drift reported | VIO in PX4 SITL + Gazebo against ground truth, then on real drone video (props off, or in the cage when it exists), drift per path length | E | SITL 2027-01-29, real 2027-02-19 | REQ-NAV-003, REQ-NAV-004 |
-| D8 | Drone: detector or VLM pipeline on the video stream producing target coordinates | Perception node on the grabber video publishing timestamped target coordinates in a named frame; first a marker detector, a trained detector if time allows (§6) | E + C | 2027-02-05 | REQ-SW-006, REQ-SAF-025 |
-| D9 | Drone: waypoint inspection sweep of a marked structure | `mission_node` sweep mode over waypoints around a marked structure, in PX4 SITL first, then in the cage if the cage and a measured velocity on the drone exist (§5) | C (sweep), A (cage flight) | SITL 2027-02-05, cage 2027-02-26 | REQ-NAV-005, REQ-NAV-006, REQ-SAF-026 |
+| D8 | Drone: detector or VLM pipeline on the video stream producing target coordinates | Road-anomaly detector on the grabber video ([[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]): trained classes and anomaly detection against the normal road, publishing timestamped detections with their coordinates in a named frame | E + C | 2027-02-05 | REQ-SW-006, REQ-SAF-025 |
+| D9 | Drone: waypoint inspection sweep of a marked structure | `mission_node` sweep mode over waypoints along a road mock-up, in PX4 SITL first, then in the cage if the cage and a measured velocity on the drone exist (§5) | C (sweep), A (cage flight) | SITL 2027-02-05, cage 2027-02-26 | REQ-NAV-005, REQ-NAV-006, REQ-SAF-026 |
 
 Module 1 work that is still open moves here (§3). Release `v0.2.0` on `main` at the end ([[Roadmap to April 2027]] §2).
 
@@ -98,15 +99,15 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | All | Review this plan and the draft REQs. Read the seame-2.0 Module 2 README. Create the Sprint 5 and 6 issues from §4 with the issue forms. Ask the instructors the Module 2 questions in [[Open Questions]] §2 |
 | A | Chase the cage date (#239); prepare the cage session plan for #134 → #201 → #240 so they run the first week the cage is there |
 | B | Read which FC data the ground can get for VIO and the time offset: IMU and attitude over MSP through the ESP, at what rate, with which timestamps (no firmware change yet, a bench read) |
-| C | Design note for the perception topic (target coordinates: message, frame, timestamp, staleness) and the sweep mode in `mission_node` |
+| C | Design note for the detections topic (class or anomaly, coordinates, frame, timestamp, staleness), the sweep mode in `mission_node`, and what changes in the ground nodes now that gestures are gone |
 | D | CI place for perception: a package skeleton with one real test, so the job does not fail empty; how to store the dataset (versioned, not in Git if large) |
-| E | Grab frames from the MS210x grabber on the ground in ROS 2 (a camera node), record a first bag of the drone video, props off |
+| E | Grab frames from the MS210x grabber on the ground in ROS 2 (a camera node), record a first bag of the drone video, props off. Investigate the training data for the road detector (public road datasets, captures of a road mock-up, the sim; [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §4) |
 
 ### 4.2 Week 2 · 4–8 Jan · Calibration and the velocity question
 
 | Track | Practice |
 |---|---|
-| E | Calibrate the drone camera through the grabber (checkerboard, intrinsics, reprojection error). Start the gesture dataset (capture script, labels, version tag) |
+| E | Calibrate the drone camera through the grabber (checkerboard, intrinsics, reprojection error). Start the road dataset from the week 1 investigation (capture script, labels, version tag) |
 | B | Measure the video ↔ FC telemetry time offset on the bench (an LED or a tilt seen by both), props off |
 | C | Perception node skeleton: subscribes to the camera, publishes target coordinates with a timestamp and a frame. Write the velocity-source options (§5) as a proposed ADR |
 | D | Timestamp logging per stage, the plot script from the Module 1 real-time profile reused for D4 |
@@ -118,7 +119,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | Track | Practice |
 |---|---|
 | E | VIO in PX4 SITL + Gazebo: add a camera to the simulated drone, run a VIO package on it, compare with Gazebo ground truth. Calibration report draft (D1) |
-| C + E | Marker detector on the drone video (markers on the structure), target coordinates out. Stale or missing detection → no target (REQ-SAF-025) |
+| C + E | First road detector on recorded video: anomaly detection against the normal-road reference, detections with coordinates out. Stale or missing detection → no detection (REQ-SAF-025) |
 | C | `mission_node` sweep mode in SITL: a list of waypoints, hold at each, never outside the cage bounds (REQ-SAF-026) |
 | D | Tests for the perception node and the sweep mode in CI; coverage gate on the new packages (REQ-SW-003) |
 | A | Cage flights from §3 if possible |
@@ -129,8 +130,8 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 
 | Track | Practice |
 |---|---|
-| E | Train the gesture-landmark classifier (reproducible script, fixed seed, dataset hash), model card. Same output names as `recognize()`, so `intent_node` does not change |
-| C | Sweep in SITL uses the detector's target coordinates (the sweep finds and frames the marked structure in Gazebo) |
+| E | Train the road detector on the known classes (debris, accident, car stopped on the side): reproducible script, fixed seed, dataset hash, model card |
+| C | Sweep in SITL along a road in Gazebo with anomalies placed on it; the detector flags them |
 | B | The FC data agreed in §5 reaches the ground at the needed rate (firmware or ground change, behind tests; a protocol change needs an ADR) |
 | D | Dataset and model versioning in CI (the training script runs on a small subset; the model card is checked) |
 | A | Cage flights from §3 if possible; props-off rehearsal of the sweep's takeover (SD) |
@@ -140,7 +141,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | Track | Practice |
 |---|---|
 | E | VIO drift in SITL reported (REQ-NAV-003). VIO on recorded real drone video (props off, drone carried along a taped path) |
-| E + C | The trained classifier replaces `recognize()` behind a parameter; the rule-based one stays as a fallback |
+| E + C | Trained detector and anomaly detection combined in the perception node, each one switchable by a parameter |
 | C | Sweep in SITL passes REQ-NAV-005 3 of 3 |
 | D | First end-to-end latency plot (D4) in SITL and on recorded video |
 
@@ -151,7 +152,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | Track | Practice |
 |---|---|
 | E | INT8 quantization: accuracy before and after, size, frame rate on the target accelerator (D3) |
-| C + E | Detector pipeline final on the drone video (D8); trained detector only if the marker detector is done |
+| C + E | Road detector final on the drone video, both parts (D8) |
 | C | Portability adapter started with the partner team's platform (D5) |
 | D | Power draw of the ground compute measured (REQ-PWR-002); benchmark job for the quantized model |
 | A | If the cage and the velocity source exist: props-off then cage rehearsal of the sweep at low limits, pilot on SA and SD |
@@ -199,11 +200,11 @@ The waypoint sweep (D9) needs a position on the real drone, so Module 2 has to a
 | Risk | Effect | Response |
 |---|---|---|
 | The cage is late (#239) | No flight evidence for D7 (real), D9 (cage), and the Module 1 carry-over | Everything is built and measured in SITL and on recorded video first; real VIO drift measured props off with the drone carried along a taped path. Ask the instructors whether SITL evidence is accepted for the drone demos |
-| Analog video is noisy and has latency | Poor calibration, VIO drift, slow detection loop | Measure it in D1 and D4 early (week 2); markers big and high-contrast |
+| Analog video is noisy and has latency | Poor calibration, VIO drift, slow detection loop | Measure it in D1 and D4 early (week 2); road anomalies on the mock-up big and high-contrast |
 | No answer on the velocity source by 2027-01-08 | No closed-loop sweep on the drone | Fall back to option 1 for the cage; the SITL sweep still meets D9 |
 | Target accelerator unclear | D3 measured on the wrong board | Ask in week 1; measure on the laptop GPU meanwhile |
 | Portability needs another team's platform | D5 waits on a partner | Ask a partner team in week 2; a simulated car or arm as fallback, documented |
-| Marker detector may not count as a "detector pipeline" | D8 judged incomplete | Ask in week 1; a trained detector is the stretch in week 6 |
+| No suitable training data for road anomalies | The trained part of D8 is weak | Investigate in week 1; anomaly detection needs only normal-road images, so it carries D8 if the trained part is late |
 | Short sprints (5 and 8 are one week) | Less done than in a 2-week sprint | Plan one-week scope for them |
 
 ---
@@ -217,7 +218,7 @@ The waypoint sweep (D9) needs a position on the real drone, so Module 2 has to a
 - [ ] Latency per stage and power draw published against the budget (D4, REQ-SW-007, REQ-PWR-002, REQ-SYS-004).
 - [ ] Portability proof run and documented (D5, REQ-SW-010).
 - [ ] VIO drift reported in SITL and on the real drone (D7, REQ-NAV-003, REQ-NAV-004).
-- [ ] Target coordinates from the drone video (D8, REQ-SW-006).
+- [ ] Road anomalies with their coordinates from the drone video (D8, REQ-SW-006).
 - [ ] Waypoint inspection sweep in SITL; in the cage if the cage and the velocity source exist (D9, REQ-NAV-005, REQ-NAV-006).
 - [ ] Velocity-source decision recorded (§5).
 - [ ] Module 1 carry-over flown or rescheduled with a reason (§3).
@@ -237,12 +238,13 @@ Requirement IDs are listed in [[Requirements]]. See also [[Weekly Rituals]].
 | **Time offset** | The delay between when a video frame and an FC measurement of the same moment reach the ground. |
 | **INT8 quantization** | Storing a model's weights and activations as 8-bit integers to run faster on an accelerator; accuracy is measured before and after. |
 | **Model card** | A short document of a trained model: data, training, accuracy, limits. |
-| **Detector** | A program that finds objects (here markers on a structure) in an image and gives their position. |
+| **Detector** | A program that finds objects in an image and gives their position; here what should not be on the road. |
+| **Anomaly detection** | Flagging what differs from the normal road, without a class for every possible object. |
 | **VLM** | Vision-language model: a model that answers questions about an image in text. |
 | **Accelerator** | Hardware that runs neural networks fast: a GPU or a Hailo chip. |
 | **Hailo** | An AI accelerator chip, available as an add-on board for the Raspberry Pi 5. |
-| **Portability proof** | The same perception or gesture pipeline running on a second hardware class (car, arm or humanoid). |
-| **Inspection sweep** | A flight through a list of waypoints around a structure, framing it with the camera. |
+| **Portability proof** | The same perception pipeline used on a second hardware class (car, arm or humanoid). |
+| **Inspection sweep** | A flight through a list of waypoints along a road (mock-up or sim), looking at it with the camera. |
 | **Waypoint** | A target position the drone flies to and holds. |
 | **Measured velocity** | The velocity the drone really has, on `/estimate/velocity`: from PX4 in the simulation; on the real drone nothing publishes it yet (§5). |
 | **MS210x** | The USB video grabber that turns the 5.8 GHz analog video into a webcam on the ground. |

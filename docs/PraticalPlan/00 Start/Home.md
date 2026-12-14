@@ -24,7 +24,7 @@ tags:
 > - Done since 2026-10-20: ELRS link restored on 4.1.0 CE_LBT (2026-10-21, [[ADR-023 ELRS Firmware Version and Regulatory Domain|ADR-023]]). Failsafe with the TX off, with a video (2026-10-22, #22). Pi 4 HIL runner registered (2026-10-22, #48). `gesture_node` and `intent_node` in `dev` (#78). Betaflight SITL MSP tests in CI (#85, #87).
 > - Open: the first 4.5.1 hover (#23), the link-loss tests, being redone after hardware problems (#30), incident #69, the HIL runner setup (#48) and the HIL-without-spare-hardware spike (#61). Tasks live on the board, not here.
 > - All decisions are **accepted** as ADRs (ADR-001 to ADR-025). See [[Decision Register]].
-> - Project: **gesture control** with MediaPipe, accepted by instructors as our Module 2 "edge inference in the loop".
+> - Project: **gesture control** with MediaPipe, accepted by instructors as our Module 2 "edge inference in the loop". *2026-12-14: replaced by highway inspection, see the Module 2 box below.*
 
 > [!info] Since then (2026-11-09)
 > - Since 2026-10-28 the FC runs Betaflight **2026.6.2** ([[ADR-014 Betaflight Version|ADR-014]] update 2026-10-30).
@@ -34,6 +34,7 @@ tags:
 > [!info] Module 2 (2026-12-14)
 > - Module 1 ended 2026-12-11 with `v0.1.0`. **Module 2 (Perception, Edge AI & Spatial Computing) runs 2026-12-14 to 2027-02-26**: plan in [[Study Plan v3]], draft REQs in [[Requirements]].
 > - Props-on flights wait for the flight cage (#239, [[Safety Rules]] #21).
+> - Use case decided and accepted by the facilitators: **highway maintenance inspection**. A detector on the drone camera's video flags anything on the road that should not be there (debris, accidents, cars stopped on the side). Gestures are dropped for Module 2; the ground nodes are changed as needed ([[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]).
 
 ---
 
@@ -42,7 +43,7 @@ tags:
 | Area | Notes |
 |---|---|
 | Plan | [[Study Plan v3]] (Module 2) · [[Study Plan v2]] (Sprint 0 and Module 1) · [[Roadmap to April 2027]] · [[Team Tracks]] · [[Requirements]] · [[Weekly Rituals]] · [[Dailys]] |
-| Decisions | [[Decision Register]] (ADR-001 to ADR-025, all accepted; ADR-010 and ADR-012 with conditions) |
+| Decisions | [[Decision Register]] (ADR-001 to ADR-026, all accepted; ADR-010 and ADR-012 with conditions) |
 | Architecture | [[Architecture Document]] · [[System Overview]] · [[Protocol Spec v0]] · [[Protocol Library Messages]] · [[ESP Link State Machine]] · [[MSP Cheat Sheet]] · [[Betaflight Setup]] · [[Wiring and Pinout]] · [[PX4 SITL Setup]] |
 | CI/CD | [[CI-CD Overview]] · [[Repository Layout]] · [[GitHub Actions Starter]] · [[Testing Strategy]] · [[HIL Runner]] |
 | Hardware | [[Hardware Inventory]] · [[Safety Rules]] · [[Battery Log]] · [[ESP Bench Test Plan]] · [[Radio Link Tests]] · [[Height Sensor Study]] |

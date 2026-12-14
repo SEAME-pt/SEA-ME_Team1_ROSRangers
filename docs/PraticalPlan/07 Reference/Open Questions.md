@@ -23,7 +23,7 @@ tags:
 | 2 | Baro present? | **Yes, DPS310 detected.** `status` 2026-10-13/14: `I2C:1`, `BARO=DPS310`, 0 I2C errors. ALTHOLD is possible if it fits the 2026.6.2 build → [[ADR-014 Betaflight Version\|ADR-014]] |
 | 3 | ESP board? | ESP → [[ADR-012 ESP UART Pins\|ADR-012]] |
 | 4 | Upgrade Betaflight? | **Yes** → [[ADR-014 Betaflight Version\|ADR-014]] |
-| 5 | Gestures OK for Module 2? | Yes → [[00 Gesture Pipeline\|Gesture Pipeline]] |
+| 5 | Gestures OK for Module 2? | Yes → [[00 Gesture Pipeline\|Gesture Pipeline]]. *2026-12-14: no gestures in Module 2, highway inspection instead ([[ADR-026 Module 2 Use Case Highway Inspection\|ADR-026]]).* |
 | 6 | GitFlow mandatory? | No → the team's [[Dev_Strategy]] model ([[ADR-017 Branching Model\|ADR-017]]) |
 | 7 | HIL runners? | Pis/Arduinos available, concept new → [[HIL Runner]] |
 | 8 | Ground OS? | Linux → [[ADR-018 Ground OS and ROS 2\|ADR-018]] |
@@ -91,12 +91,20 @@ Not discussed at the Protocol Spec v0 review for lack of time (#97). Decided in 
 
 ### Module 2 (2026-12-14, [[Study Plan v3]])
 - [ ] **Instructors:** which board is the "target accelerator" for the quantized model: the ground laptop GPU, or a Raspberry Pi 5 with a Hailo board? Does the lab have a Hailo board for us?
-- [ ] **Instructors:** does a classical marker detector (for example ArUco) count as the drone's "detector pipeline", or must it be a trained model or a VLM?
+- [x] **Instructors:** does a classical marker detector (for example ArUco) count as the drone's "detector pipeline"? → Moot: the facilitators accepted highway inspection with a trained detector plus anomaly detection (2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]).
 - [ ] **Instructors:** if the cage (#239) is late, is SITL and recorded-video evidence accepted for the drone demos (VIO drift, inspection sweep)?
 - [ ] **Instructors / other teams:** which team and platform for the portability proof, and is their simulation acceptable as a fallback?
 - [ ] **Check:** does Betaflight 2026.6.2 send its own velocity or position estimate over MSP (option 2 of [[Study Plan v3]] §5)? Does it forward the MTF-02P flow to the ground (option 4)? Not checked.
 - [ ] **Check (bench, props off):** at what rate does the FC IMU / attitude reach the ground through the ESP, and with what delay against the analog video (needed for VIO, REQ-SEN-003)?
 - [ ] **Team, decide by 2027-01-08:** the source of the measured velocity on the real drone for `controller_node` ([[ADR-025 flight_interface Ground Node|ADR-025]] F1, F29; [[Study Plan v3]] §5).
+
+### Module 2: highway inspection (2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]])
+- [x] Facilitators: is highway maintenance inspection accepted as the Module 2 use case? → Yes (2026-12-14), without gestures
+- [x] Approach: anomaly detection, a detector trained on known classes, or both? → Both (team, 2026-12-14)
+- [x] What is "normal"? → A good road: no debris, no accident, no car stopped on the side (team, 2026-12-14)
+- [ ] Training data: to investigate (public road datasets, captures of a road mock-up, the sim), and the edge budget (latency, INT8).
+- [ ] What flies the drone along the road without gestures, and which ground nodes change how.
+- [ ] ROS 2 topic and message for detections.
 
 ### MTF-02P (2026-11-24)
 - [x] **Which FC UART** for the MTF-02P? → **UART1**, the only free one (team, 2026-11-24). Recorded in the [[ADR-011 FC UART Allocation|ADR-011]] update 2026-11-24; the ESP loses its spare / fallback port.
