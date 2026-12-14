@@ -11,17 +11,13 @@ Board: Project #111, node `PVT_kwDOCx6Z1M4Bm4OL`, Sprint field `PVTIF_lADOCx6Z1M
 
 `updateProjectV2Field` replaces the whole iteration list. An old iteration you do not pass back (with its `id`) is deleted, and every item in it loses its Sprint value. Save a snapshot, archived items included:
 
+Run from the repo root:
+
 ```bash
-snap() { cursor=""; while :; do  # prints one JSON line per item
-  args=(-f query='query($c:String){node(id:"PVT_kwDOCx6Z1M4Bm4OL"){... on ProjectV2{items(first:100,after:$c,archivedStates:[ARCHIVED,NOT_ARCHIVED]){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{number} ... on PullRequest{number}} fieldValueByName(name:"Sprint"){... on ProjectV2ItemFieldIterationValue{iterationId title}}}}}}}')
-  [ -n "$cursor" ] && args+=(-f c="$cursor")
-  r=$(gh api graphql "${args[@]}") || { echo "snap: query failed, snapshot incomplete" >&2; return 1; }
-  echo "$r" | jq -c '.data.node.items.nodes[] | {id, n:.content.number, t:.fieldValueByName.title}'
-  [ "$(echo "$r" | jq -r .data.node.items.pageInfo.hasNextPage)" = true ] || break
-  cursor=$(echo "$r" | jq -r .data.node.items.pageInfo.endCursor); done; }
-# exit ends the shell on purpose: step 2 must never run on a partial snapshot
-snap > before.jsonl || { echo 'STOP: snapshot incomplete, rerun snap before changing the Sprint field' >&2; exit 1; }
+.claude/skills/new-sprint/board_snapshot.sh > before.jsonl || echo 'STOP: snapshot incomplete'
 ```
+
+If it prints STOP, do not go on to step 2: run it again, and tell the user if it keeps failing. The script prints nothing and exits 1 when any page fails, the answer has no items list, or the board returns no items.
 
 ## 2. Add the iterations
 
@@ -37,11 +33,11 @@ A gap between iterations (a break) is fine: give each iteration its own `startDa
 ## 3. Verify
 
 ```bash
-snap > after.jsonl || { echo 'STOP: verify snapshot incomplete, rerun snap; do not restore anything yet' >&2; exit 1; }
+.claude/skills/new-sprint/board_snapshot.sh > after.jsonl || echo 'STOP: snapshot incomplete'
 diff <(jq -r '"\(.id) \(.t)"' before.jsonl | sort) <(jq -r '"\(.id) \(.t)"' after.jsonl | sort)
 ```
 
-No line may change. If one did, put the old values back (`updateProjectV2ItemFieldValue`) and tell the user.
+If it printed STOP, run it again and do not restore anything from this diff. Otherwise no line may change. If one did, put the old values back (`updateProjectV2ItemFieldValue`) and tell the user.
 
 ## 4. Carry-over and new issues
 
