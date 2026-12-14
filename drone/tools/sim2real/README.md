@@ -1,6 +1,6 @@
 # sim2real: the sim-to-real command sequence (#244)
 
-The Module 1 sim-to-real report ([Sim-to-Real Report](../../../docs/PraticalPlan/03%20Architecture/Sim-to-Real%20Report.md)) sends one fixed command sequence through every run and compares what reaches the FC.
+The Module 1 sim-to-real report ([Sim-to-Real Report](../../../docs/03%20Architecture/Sim-to-Real%20Report.md)) sends one fixed command sequence through every run and compares what reaches the FC.
 
 | File | What |
 |---|---|
@@ -20,7 +20,7 @@ python3 drone/tools/sim2real/analyze.py results/sim2real/bf_sitl_<date>.csv --pl
 
 Unit tests: `drone/tests/tools/test_sim2real.py` (`pytest drone/tests/tools`).
 
-Run 3 on the drone (props off, FC disarmed with SA off, safety pilot at the radio, SD in the ground-control position; #236 is set up since 2026-12-02; its `diff all` and the ADR-010 entry are still to come). Decided on #244: the sequence goes through `ground_link.py`. It complies with REQ-SAF-023 as written: the operator sends the ESP ARM (`a`), and `p` never does. [Safety Rules](../../../docs/PraticalPlan/05%20Hardware/Safety%20Rules.md) #14 and #18 apply.
+Run 3 on the drone (props off, FC disarmed with SA off, safety pilot at the radio, SD in the ground-control position; #236 is set up since 2026-12-02; its `diff all` and the ADR-010 entry are still to come). Decided on #244: the sequence goes through `ground_link.py`. It complies with REQ-SAF-023 as written: the operator sends the ESP ARM (`a`), and `p` never does. [Safety Rules](../../../docs/05%20Hardware/Safety%20Rules.md) #14 and #18 apply.
 
 ```bash
 python3 drone/tools/bench/msp_check.py --usb rc --rate 50 --log reads.csv   # terminal 1: the FC over USB

@@ -25,32 +25,33 @@ The documentation is an Obsidian vault in `docs/`. It was written in the team's 
 | `drone/tests/{sitl,hil,vectors,ros,tools}/` | SITL tests, HIL bench tests, golden test vectors shared by C++ and Python, ROS integration tests, bench tool unit tests |
 | `drone/tools/bench/` | Bench tools (no ROS): `seame.py`, `esp_at.py`, `msp_check.py`, `fc_cli.py`, `ground_link.py` … (`README.md`, `COMMANDS.md`). Root `scripts/` keeps only repo tooling (`sync-labels.sh`) |
 | `.claude/agents/` | Claude Code subagents (`docs-reviewer`: read-only docs review; `docs-code-snippets`: adds commit-pinned code excerpts to notes and checks them for drift) |
+| `.claude/skills/` | Claude Code skills for repeated procedures: `new-issue` (issue form, labels, blocked-by, Planning block, board fields), `new-sprint` (add Sprint iterations safely, carry-over, plan weeks → issues), `new-adr` (dated ADR update or new/superseding ADR + Decision Register), `incident-report` (crash/fault/test-session issues, Safety Rules #12) |
 
 ## Where to look in the docs
 
-Paths are relative to `docs/`. Start at `PraticalPlan/00 Start/Home.md` (map of everything).
+Paths are relative to `docs/`. Start at `00 Start/Home.md` (map of everything).
 
 | Need | File |
 |---|---|
-| What we do this week / sprint | `PraticalPlan/01 Plan/Study Plan v2.md` (Sprint 0 + Module 1, by week and track) |
-| Long-term plan (Modules 2–3) | `PraticalPlan/01 Plan/Roadmap to April 2027.md` |
-| Who owns what (tracks A–E) | `PraticalPlan/01 Plan/Team Tracks.md` |
-| Rituals (stand-up, demos, weekly checklist) | `PraticalPlan/01 Plan/Weekly Rituals.md`, `Dailys.md` |
-| Requirements (REQ IDs) | `PraticalPlan/01 Plan/Requirements.md` |
-| Decisions | `PraticalPlan/02 Decisions/Decision Register.md`. `ADR-0NN *.md` are the accepted decisions (index below). |
-| Architecture, protocol, wiring | `PraticalPlan/03 Architecture/` |
-| Wire format, message fields | `PraticalPlan/03 Architecture/Protocol Spec v0.md`, `Protocol Library Messages.md` |
-| CI/CD, repo layout, HIL | `PraticalPlan/04 CI-CD/` (`Testing Strategy.md`, `Repository Layout.md`) |
-| Gesture → intent → mission → flight_interface | `PraticalPlan/06 Gestures/00 Gesture Pipeline.md`, then one note per node |
-| Checked facts and their sources (hardware, Betaflight) | `PraticalPlan/07 Reference/Verified Facts and Sources.md` |
-| Safety rules (read before any hardware task) | `PraticalPlan/05 Hardware/Safety Rules.md` |
-| Bench tests (ESP-S1-xx, Stage 2) | `PraticalPlan/05 Hardware/ESP Bench Test Plan.md` |
-| Open questions for instructors / physical checks | `PraticalPlan/07 Reference/Open Questions.md` |
-| Dev process (Git, PRs, REQ IDs, issues) | `Dev_Strategy.md`, `Git Learning/` |
-| Phases 1–6 | `Development_Plan.md` |
-| Old material (don't use as a source) | `Outdated/` |
+| What we do this week / sprint | `01 Plan/Study Plan v3.md` (Module 2, Sprint 5–9, by week). Module 1 (Sprint 0–4): `Study Plan v2.md` |
+| Long-term plan (Modules 2–3) | `01 Plan/Roadmap to April 2027.md` |
+| Who owns what (tracks A–E) | `01 Plan/Team Tracks.md` |
+| Rituals (stand-up, demos, weekly checklist) | `01 Plan/Weekly Rituals.md`, `Dailys.md` |
+| Requirements (REQ IDs) | `01 Plan/Requirements.md` |
+| Decisions | `02 Decisions/Decision Register.md`. `ADR-0NN *.md` are the accepted decisions (index below). |
+| Architecture, protocol, wiring | `03 Architecture/` |
+| Wire format, message fields | `03 Architecture/Protocol Spec v0.md`, `Protocol Library Messages.md` |
+| CI/CD, repo layout, HIL | `04 CI-CD/` (`Testing Strategy.md`, `Repository Layout.md`) |
+| Gesture → intent → mission → flight_interface | `06 Gestures/00 Gesture Pipeline.md`, then one note per node |
+| Checked facts and their sources (hardware, Betaflight) | `07 Reference/Verified Facts and Sources.md` |
+| Safety rules (read before any hardware task) | `05 Hardware/Safety Rules.md` |
+| Bench tests (ESP-S1-xx, Stage 2) | `05 Hardware/ESP Bench Test Plan.md` |
+| Open questions for instructors / physical checks | `07 Reference/Open Questions.md` |
+| Dev process (Git, PRs, REQ IDs, issues) | `09 Process/Dev Strategy.md`, `09 Process/Git Learning/` |
+| Phases 1–6 | `01 Plan/Development Plan.md` |
+| Old material (don't use as a source) | `Archive/` |
 
-`To Do.md` is legacy. **Tasks live in GitHub Issues and the project board**, not in the docs.
+`Archive/To Do.md` is legacy. **Tasks live in GitHub Issues and the project board**, not in the docs.
 
 ### ADR index (which ADR governs what)
 
@@ -60,7 +61,7 @@ Paths are relative to `docs/`. Start at `PraticalPlan/00 Start/Home.md` (map of 
 | Link, session, failsafe | 004 250 ms ESP failsafe, 005 TCP session, 006 SoftAP / WPA2 / static IPs, 008 state over UDP, events over TCP |
 | ESP ↔ FC | 009 UART + MSP allow-list, 010 MSP Override with staged masks, 011 ESP on FC UART4, 012 ESP UART0 pins, 013 wiring and power, 021 ESP soldered (no connector), 024 OTA rules |
 | FC and radio | 014 Betaflight 2026.6.2, 023 ELRS 4.1.0 |
-| Ground and sim | 015 webcam gestures, 016 flow sensor and height, 018 Ubuntu 24.04 + Jazzy, 019 PX4 + Betaflight SITL, 025 `flight_interface` safety rules |
+| Ground and sim | 015 webcam gestures, 016 flow sensor and height, 018 Ubuntu 24.04 + Jazzy, 019 PX4 + Betaflight SITL, 025 `flight_interface` safety rules, 026 Module 2 use cases: highway inspection (road-anomaly detector) and follow and record (person detector), no gestures in Module 2 |
 | Process and CI | 017 branching, 020 HIL runner on a Pi, 022 CI gates and lint rules |
 
 ## Build and test
@@ -105,8 +106,8 @@ Golden vectors: once committed, `drone/tests/vectors/*.json` are the source of t
 - Branch from `dev`: `feature/<issue>-<topic>` or `bugfix/<issue>-<topic>`. Every branch has an issue, and every feature goes through a PR into `dev`.
 - PR into `dev` using `.github/pull_request_template.md`. Put `Closes #N` in the description, or `Refs #N` if the issue must stay open (for example a spike that still needs bench results).
 - Feature → `dev`: squash merge. `dev` → `main`: merge commit + tag (`v0.1.0` at Module 1 end).
-- Reviewers come from outside the author's track (`PraticalPlan/01 Plan/Team Tracks.md` §2): 1 approving review on PRs into `dev`, 2 on `dev` → `main` (ADR-017, 2026-10-20).
-- Requirement IDs: `REQ-<SYS|NAV|SEN|COM|CTL|SAF|PWR|SW|HW>-NNN` (`Dev_Strategy.md` §15).
+- Reviewers come from outside the author's track (`01 Plan/Team Tracks.md` §2): 1 approving review on PRs into `dev`, 2 on `dev` → `main` (ADR-017, 2026-10-20).
+- Requirement IDs: `REQ-<SYS|NAV|SEN|COM|CTL|SAF|PWR|SW|HW>-NNN` (`Dev Strategy.md` §15).
 - Commit messages: short imperative subject (`Add issue templates and label set`).
 
 ## Issues and board
@@ -116,24 +117,12 @@ Golden vectors: once committed, `drone/tests/vectors/*.json` are the source of t
 - Each issue gets one `type:` label (task/bug/incident/test/spike/docs/chore), one `track:` label (A flight-safety, B embedded-link, C ground-ros2, D ci-test, E sim-gestures, shared; a second track for cross-track tasks is an open decision, `Open Questions.md` §2 Process) and one priority label (`P0 🔴`/`P1 🟠`/`P2 🟡`). Flags: `safety-critical`, `deliverable`, `stretch`, `blocked`, `needs-instructor`, `props-off`, `in-cage-flight`.
 - Board: GitHub Project #111 "Team1 ROSRangers Board", https://github.com/orgs/SEAME-pt/projects/111 (project node id `PVT_kwDOCx6Z1M4Bm4OL`).
   - Status: Backlog → Todo (this sprint) → In Progress → In Review → Done, plus Blocked.
-  - Fields: Sprint (2-week iterations: Sprint 0 = 7–18 Oct 2026, Sprint 1 from 19 Oct, … Sprint 4 ends 13 Dec), Phase (Development Plan 1–6), Requirement (text).
+  - Fields: Sprint (2-week iterations), Phase (Development Plan 1–6), Requirement (text).
+  - Module 1: Sprint 0 = 2026-10-07 → 10-18, Sprint 1–4 from 2026-10-19, Sprint 4 ends 2026-12-13.
+  - Module 2 (2026-12-14 → 2027-02-26): Sprint 5 = 12-14 → 12-20 (1 week), Christmas break 2026-12-21 → 2027-01-03, Sprint 6 from 01-04, Sprint 7 from 01-18, Sprint 8 from 02-01 (Carnival break 2027-02-08 → 02-12 inside it), Sprint 9 = 02-15 → 02-26.
   - Automations: auto-add from the repo, item added → Backlog, PR linked → In Review, closed → Done, auto-archive.
-  - New sprint: add the next iterations to the Sprint field (Module 2 starts 14 Dec), then turn the next Study Plan weeks into issues with the issue forms.
-- When you create an issue, also do this in the same step:
-  1. Find what it depends on and what depends on it (`gh issue list`, the Study Plan week). Set the GitHub relations with `gh api graphql -f query='mutation{addBlockedBy(input:{issueId:"<blocked node id>",blockingIssueId:"<blocker node id>"}){issue{number}}}'` (node id: `gh issue view N --json id -q .id`). One call per pair; GitHub shows it on both issues.
-  2. Add the `blocked` label while any blocker is open (and to an existing issue the new one blocks).
-  3. End the description with this block, and add the matching `Blocked by #new` / `Blocks #new` line to each existing issue you linked (`gh issue edit N --body-file`):
-     ```
-     ### Planning
-
-     - Sprint: Sprint 2 (2–15 Nov 2026)
-     - Phase: 2
-     - Requirement: REQ-COM-001
-     - Blocked by: #102, #104
-     - Blocks: #109
-     ```
-     Write `none` for an empty line.
-  4. Set the same Sprint, Phase and Requirement fields on the board item.
+  - New sprint: use the `new-sprint` skill (changing the Sprint field can wipe existing assignments).
+- Create issues with the `new-issue` skill: issue form, one `type:` + one `track:` + one priority label, blocked-by relations (`blocked` label while a blocker is open), a `### Planning` block (Sprint, Phase, Requirement, Blocked by, Blocks; `none` when empty) at the end of the body, and the same fields on the board item.
 - `close-linked-issues.yaml` closes linked issues when a PR merges into `dev`. GitHub only does this by itself for `main`.
 
 ## CI
@@ -160,4 +149,4 @@ Golden vectors: once committed, `drone/tests/vectors/*.json` are the source of t
 
 ## Safety
 
-Hardware work follows `docs/PraticalPlan/05 Hardware/Safety Rules.md`: props off on the bench, the radio and the safety pilot always win over code, gestures never arm. Every crash, incident or fault is filed with the Incident form (Safety Rules #12). Never cut `safety-critical` work.
+Hardware work follows `docs/05 Hardware/Safety Rules.md`: props off on the bench, the radio and the safety pilot always win over code, gestures never arm. Every crash, incident or fault is filed with the Incident form (Safety Rules #12). Never cut `safety-critical` work.

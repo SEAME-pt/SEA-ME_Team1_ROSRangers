@@ -5,7 +5,7 @@ replies itself; the flight_interface ESP backend gets the same values inside
 STATE, which the gateway copies from its own MSP polls (state_attitude() and
 state_analog() turn them back into the decode() dicts below).
 
-The protocol choices (docs/PraticalPlan/03 Architecture/Architecture Document.md,
+The protocol choices (docs/03 Architecture/Architecture Document.md,
 "/fc/attitude and /fc/battery", pending team confirmation):
 - angles in radians, REP-103 signs: roll + right side down, pitch + nose down,
   yaw + counter-clockwise seen from above;
