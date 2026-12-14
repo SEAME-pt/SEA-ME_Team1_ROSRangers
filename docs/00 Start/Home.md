@@ -35,6 +35,7 @@ tags:
 > - Module 1 ended 2026-12-11 with `v0.1.0`. **Module 2 (Perception, Edge AI & Spatial Computing) runs 2026-12-14 to 2027-02-26**: plan in [[Study Plan v3]], draft REQs in [[Requirements]].
 > - Props-on flights wait for the flight cage (#239, [[Safety Rules]] #21).
 > - Use case decided and accepted by the facilitators: **highway maintenance inspection**. A detector on the drone camera's video flags anything on the road that should not be there (debris, accidents, cars stopped on the side). Gestures are dropped for Module 2; the ground nodes are changed as needed ([[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]).
+> - **Second use case** (2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.1): **follow and record**. The drone follows a person and records them, with a person detector on the same drone video.
 
 ---
 
