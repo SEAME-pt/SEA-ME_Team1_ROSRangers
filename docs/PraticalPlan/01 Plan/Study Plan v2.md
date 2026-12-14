@@ -3,7 +3,7 @@ title: Study Plan v2 — Sprint 0 and Module 1
 type: plan
 date: 2026-10-15
 updated: 2026-12-14
-status: active
+status: done
 version: 2.1
 project: SEA autonomous drone
 covers: Sprint 0 (7–18 Oct 2026) + Module 1 (19 Oct – 11 Dec 2026)

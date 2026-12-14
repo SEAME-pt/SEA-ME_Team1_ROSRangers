@@ -31,8 +31,9 @@ gantt
     Docs, decisions, setup               :2026-10-07, 2026-10-18
     Link, failsafe, CI+HIL, position hold :2026-10-19, 2026-12-11
     Calibration, road dataset, detector   :2026-12-14, 2027-01-15
-    VIO, road sweep in SITL, trained detector :2027-01-18, 2027-02-05
-    Quantization, budgets, cage evidence  :2027-02-15, 2027-02-26
+    VIO in SITL, road sweep in SITL, trained detector :2027-01-18, 2027-01-29
+    Quantization (INT8), integration      :2027-02-01, 2027-02-05
+    VIO drift on the drone, budgets, cage evidence :2027-02-15, 2027-02-26
     Multi-agent scenario + security       :2027-03-01, 2027-04-30
 ```
 

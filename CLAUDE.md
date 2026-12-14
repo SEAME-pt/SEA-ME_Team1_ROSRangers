@@ -32,7 +32,8 @@ Paths are relative to `docs/`. Start at `PraticalPlan/00 Start/Home.md` (map of 
 
 | Need | File |
 |---|---|
-| What we do this week / sprint | `PraticalPlan/01 Plan/Study Plan v2.md` (Sprint 0 + Module 1, by week and track) |
+| What we do this week / sprint | `PraticalPlan/01 Plan/Study Plan v3.md` (Module 2, by week and track) |
+| Module 1 record (Sprint 0 + Module 1) | `PraticalPlan/01 Plan/Study Plan v2.md` |
 | Long-term plan (Modules 2–3) | `PraticalPlan/01 Plan/Roadmap to April 2027.md` |
 | Who owns what (tracks A–E) | `PraticalPlan/01 Plan/Team Tracks.md` |
 | Rituals (stand-up, demos, weekly checklist) | `PraticalPlan/01 Plan/Weekly Rituals.md`, `Dailys.md` |
@@ -116,9 +117,9 @@ Golden vectors: once committed, `drone/tests/vectors/*.json` are the source of t
 - Each issue gets one `type:` label (task/bug/incident/test/spike/docs/chore), one `track:` label (A flight-safety, B embedded-link, C ground-ros2, D ci-test, E sim-gestures, shared; a second track for cross-track tasks is an open decision, `Open Questions.md` §2 Process) and one priority label (`P0 🔴`/`P1 🟠`/`P2 🟡`). Flags: `safety-critical`, `deliverable`, `stretch`, `blocked`, `needs-instructor`, `props-off`, `in-cage-flight`.
 - Board: GitHub Project #111 "Team1 ROSRangers Board", https://github.com/orgs/SEAME-pt/projects/111 (project node id `PVT_kwDOCx6Z1M4Bm4OL`).
   - Status: Backlog → Todo (this sprint) → In Progress → In Review → Done, plus Blocked.
-  - Fields: Sprint (2-week iterations: Sprint 0 = 7–18 Oct 2026, Sprint 1 from 19 Oct, … Sprint 4 ends 13 Dec), Phase (Development Plan 1–6), Requirement (text).
+  - Fields: Sprint (Module 1: 2-week iterations, Sprint 0 = 7–18 Oct 2026, Sprint 1 from 19 Oct, … Sprint 4 ends 13 Dec; Module 2: Sprints 5–9, not all 2 weeks long (Sprint 5 = 14–20 Dec 2026), dates in `Study Plan v3.md` §1.1), Phase (Development Plan 1–6), Requirement (text).
   - Automations: auto-add from the repo, item added → Backlog, PR linked → In Review, closed → Done, auto-archive.
-  - New sprint: add the next iterations to the Sprint field (Module 2 starts 14 Dec), then turn the next Study Plan weeks into issues with the issue forms.
+  - New sprint: add the next iterations to the Sprint field (dates from the current Study Plan §1.1), then turn the next Study Plan weeks into issues with the issue forms.
 - When you create an issue, also do this in the same step:
   1. Find what it depends on and what depends on it (`gh issue list`, the Study Plan week). Set the GitHub relations with `gh api graphql -f query='mutation{addBlockedBy(input:{issueId:"<blocked node id>",blockingIssueId:"<blocker node id>"}){issue{number}}}'` (node id: `gh issue view N --json id -q .id`). One call per pair; GitHub shows it on both issues.
   2. Add the `blocked` label while any blocker is open (and to an existing issue the new one blocks).

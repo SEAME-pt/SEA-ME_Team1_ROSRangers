@@ -114,7 +114,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | A | Cage flights from §3 if the cage is there; otherwise props-off checks for them |
 | All | **Decide the velocity source (§5) by 2027-01-08** at the Wednesday decision review |
 
-### 4.3 Week 3 · 11–15 Jan · Marker detector and VIO in SITL · *Sprint 6 demo Fri*
+### 4.3 Week 3 · 11–15 Jan · Road detector and VIO in SITL · *Sprint 6 demo Fri*
 
 | Track | Practice |
 |---|---|
@@ -136,7 +136,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | D | Dataset and model versioning in CI (the training script runs on a small subset; the model card is checked) |
 | A | Cage flights from §3 if possible; props-off rehearsal of the sweep's takeover (SD) |
 
-### 4.5 Week 5 · 25–29 Jan · VIO drift and the classifier in the loop · *Sprint 7 demo Fri*
+### 4.5 Week 5 · 25–29 Jan · VIO drift and the detector in the loop · *Sprint 7 demo Fri*
 
 | Track | Practice |
 |---|---|

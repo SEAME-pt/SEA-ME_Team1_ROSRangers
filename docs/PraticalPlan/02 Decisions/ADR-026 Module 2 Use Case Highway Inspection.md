@@ -49,7 +49,7 @@ Tracked in [[Open Questions]] §2 "Module 2: highway inspection".
 
 - Training data: to investigate (drone camera recordings of the mock-up, the sim, public road datasets), and the model's edge budget (latency, INT8).
 - What flies the drone over the road now that gestures are gone (for example a scripted sweep in `mission_node`), and which node changes how.
-- The ROS 2 topic and message for detections, and the requirement IDs (REQ-SEN or REQ-NAV).
+- The ROS 2 topic and message for detections. The requirements are drafted in [[Requirements]]: REQ-SW-006 (detections out), REQ-SAF-025 (perception never arms; stale detection → no target), REQ-SAF-026 (sweep stays inside the bounds).
 
 Decided on 2026-12-14 (answers to the first version of this list): the facilitators accept the use case; both approaches; "normal" as in §2.
 
