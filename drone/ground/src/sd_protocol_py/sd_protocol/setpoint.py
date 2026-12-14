@@ -9,6 +9,10 @@ RC_MIN = 1000
 RC_MID = 1500
 RC_MAX = 2000
 
+# SETPOINT.flags (spec v1.7, #236). The other bits are reserved: sent as 0, ignored.
+SETPOINT_FLAG_HOLD = 0x01  # ESP: AUX3 (index 6) 2000 us = ALTHOLD + POS HOLD on
+AUX3_INDEX = 6
+
 # mode, roll, pitch, yaw_rate, throttle, flags
 _SETPOINT = struct.Struct("<BhhhhB")
 
@@ -20,7 +24,7 @@ class Setpoint:
     pitch: int  # -1000..1000
     yaw_rate: int  # -1000..1000
     throttle: int  # 0..1000
-    flags: int = 0  # reserved in v0: sent as 0, ignored (spec §3)
+    flags: int = 0  # bit 0 SETPOINT_FLAG_HOLD; bits 1-7 reserved (sent as 0, ignored)
 
 
 def encode_setpoint(sp: Setpoint) -> bytes:
@@ -54,13 +58,18 @@ def setpoint_to_rc(sp: Setpoint) -> list[int]:
     """Clamps and maps to MSP_SET_RAW_RC channels in AETR order.
 
     [roll, pitch, throttle, yaw, aux1..aux4]: -1000..1000 -> 1000..2000 us,
-    throttle 0..1000 -> 1000..2000 us, aux always 1500 (never driven by the
-    ground). `mode` is not used here: deciding what a neutral or stale setpoint
-    sends is the link state machine's job (#102).
+    throttle 0..1000 -> 1000..2000 us, aux 1500, except AUX3 (index 6) at
+    2000 us when flags has SETPOINT_FLAG_HOLD (spec v1.7, #236). The other
+    flag bits are ignored. `mode` is not used here: deciding what a neutral or
+    stale setpoint sends is the link state machine's job (#102).
     """
-    return [
+    channels = [
         _axis_to_us(sp.roll),
         _axis_to_us(sp.pitch),
         RC_MIN + _clamp(sp.throttle, 0, 1000),
         _axis_to_us(sp.yaw_rate),
     ] + [RC_MID] * (RC_CHANNELS - 4)
+    hold_on = (sp.flags & SETPOINT_FLAG_HOLD) != 0
+    if hold_on:
+        channels[AUX3_INDEX] = RC_MAX
+    return channels

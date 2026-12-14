@@ -7,10 +7,12 @@ from sd_protocol import (
     EVENT_MIN_SIZE,
     EVENT_TEXT_MAX,
     FC_HEALTH_SIZE,
+    FC_TELEMETRY_SIZE,
     FW_VERSION_SIZE,
     HELLO_ACK_SIZE,
     HELLO_SIZE,
     NONCE_SIZE,
+    RANGE_NONE,
     STATE_SIZE,
     AckResult,
     ByeReason,
@@ -21,6 +23,8 @@ from sd_protocol import (
     Event,
     EventCode,
     FcHealth,
+    FcMode,
+    FcTelemetry,
     Hello,
     HelloAck,
     MsgType,
@@ -32,6 +36,7 @@ from sd_protocol import (
     decode_config_kv,
     decode_event,
     decode_fc_health,
+    decode_fc_telemetry,
     decode_hello,
     decode_hello_ack,
     decode_state,
@@ -40,6 +45,7 @@ from sd_protocol import (
     encode_config_kv,
     encode_event,
     encode_fc_health,
+    encode_fc_telemetry,
     encode_hello,
     encode_hello_ack,
     encode_state,
@@ -66,6 +72,7 @@ def test_code_values_match_the_cpp():
         0x0102,
         0x0103,
         0x0104,
+        0x0105,
         0x0201,
         0x0202,
     ]
@@ -252,3 +259,71 @@ def test_fc_health_codes_and_direction():
     assert transport_of(MsgType.FC_HEALTH) is Transport.UDP
     assert receives(Role.GROUND, MsgType.FC_HEALTH)
     assert not receives(Role.ESP, MsgType.FC_HEALTH)
+
+
+# FC_TELEMETRY (0x82, spec v1.7, #236): bytes written by hand from the spec
+# table, little-endian, so an offset mistake shows up here.
+FC_TELEMETRY_REF = FcTelemetry(
+    range_cm=100,
+    alt_cm=98,
+    vario_cms=-5,
+    rc=(1500, 1500, 1500, 1500, 1900, 1500, 2000, 1000),
+    motor=(1100, 1120, 1080, 1090),
+    debug=(-1, 0, 300, -300),
+    amperage_ca=1234,
+    mah_drawn=56,
+    modes=0x1F,
+    max_age_ms=40,
+)
+FC_TELEMETRY_BYTES = bytes(
+    [0x64, 0x00,                          # range_cm 100
+     0x62, 0x00, 0x00, 0x00,              # alt_cm 98
+     0xFB, 0xFF,                          # vario_cms -5
+     0xDC, 0x05, 0xDC, 0x05, 0xDC, 0x05, 0xDC, 0x05,  # rc[0..3] 1500
+     0x6C, 0x07, 0xDC, 0x05, 0xD0, 0x07, 0xE8, 0x03,  # rc[4..7] 1900 1500 2000 1000
+     0x4C, 0x04, 0x60, 0x04, 0x38, 0x04, 0x42, 0x04,  # motor 1100 1120 1080 1090
+     0xFF, 0xFF, 0x00, 0x00, 0x2C, 0x01, 0xD4, 0xFE,  # debug -1 0 300 -300
+     0xD2, 0x04,                          # amperage_ca 1234
+     0x38, 0x00,                          # mah_drawn 56
+     0x1F, 0x00,                          # modes, reserved
+     0x28, 0x00]                          # max_age_ms 40
+)  # fmt: skip
+
+
+def test_fc_telemetry_bytes_and_round_trip():
+    assert len(FC_TELEMETRY_BYTES) == FC_TELEMETRY_SIZE == 48
+    assert encode_fc_telemetry(FC_TELEMETRY_REF) == FC_TELEMETRY_BYTES
+    assert decode_fc_telemetry(FC_TELEMETRY_BYTES) == FC_TELEMETRY_REF
+    assert decode_fc_telemetry(FC_TELEMETRY_BYTES[:-1]) is None
+    assert decode_fc_telemetry(FC_TELEMETRY_BYTES + b"\0") is None
+
+
+def test_fc_telemetry_reserved_byte_ignored():
+    with_reserved = bytearray(FC_TELEMETRY_BYTES)
+    with_reserved[45] = 0xAA
+    assert decode_fc_telemetry(bytes(with_reserved)) == FC_TELEMETRY_REF
+
+
+def test_fc_telemetry_nothing_received_yet():
+    empty = FcTelemetry(RANGE_NONE, 0, 0, (0,) * 8, (0,) * 4, (0,) * 4, 0, 0, 0, 0xFFFF)
+    payload = encode_fc_telemetry(empty)
+    assert payload[:2] == b"\xff\xff"
+    assert payload[-2:] == b"\xff\xff"
+    assert decode_fc_telemetry(payload) == empty
+
+
+@pytest.mark.parametrize("field", ["rc", "motor", "debug"])
+def test_fc_telemetry_wrong_array_length_refused(field):
+    values = getattr(FC_TELEMETRY_REF, field)
+    bad = FcTelemetry(**{**FC_TELEMETRY_REF.__dict__, field: values[:-1]})
+    with pytest.raises(ValueError):
+        encode_fc_telemetry(bad)
+
+
+def test_fc_telemetry_codes_and_direction():
+    assert MsgType.FC_TELEMETRY == 0x82
+    assert transport_of(MsgType.FC_TELEMETRY) is Transport.UDP
+    assert receives(Role.GROUND, MsgType.FC_TELEMETRY)
+    assert not receives(Role.ESP, MsgType.FC_TELEMETRY)
+    assert [int(m) for m in FcMode] == [1, 2, 4, 8, 16, 32]
+    assert FcMode.ARMED | FcMode.MSP_OVERRIDE == 0x11

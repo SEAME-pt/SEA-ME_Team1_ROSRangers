@@ -69,6 +69,7 @@ const std::map<std::string, sd::MsgType> kTypes = {
     {"SETPOINT", sd::MsgType::kSetpoint},
     {"STATE", sd::MsgType::kState},
     {"FC_HEALTH", sd::MsgType::kFcHealth},
+    {"FC_TELEMETRY", sd::MsgType::kFcTelemetry},
 };
 
 // README §5 reject reasons.
@@ -261,6 +262,27 @@ Bytes encode_payload(const json &f) {
                          get<std::uint32_t>(f, "rc_sent"),
                          get<std::uint32_t>(f, "rc_replaced")};
     n = sd::encode_fc_health(m, buf, sizeof(buf));
+  } else if (type == "FC_TELEMETRY") {
+    sd::FcTelemetry m{};
+    m.range_cm = get<std::int16_t>(f, "range_cm");
+    m.alt_cm = get<std::int32_t>(f, "alt_cm");
+    m.vario_cms = get<std::int16_t>(f, "vario_cms");
+    const auto rc = f.at("rc").get<std::vector<std::uint16_t>>();
+    const auto motor = f.at("motor").get<std::vector<std::uint16_t>>();
+    const auto debug = f.at("debug").get<std::vector<std::int16_t>>();
+    EXPECT_EQ(rc.size(), sd::kFcTelemetryRc);
+    EXPECT_EQ(motor.size(), sd::kFcTelemetryMotors);
+    EXPECT_EQ(debug.size(), sd::kFcTelemetryDebug);
+    std::copy_n(rc.begin(), std::min(rc.size(), sd::kFcTelemetryRc), m.rc);
+    std::copy_n(motor.begin(), std::min(motor.size(), sd::kFcTelemetryMotors),
+                m.motor);
+    std::copy_n(debug.begin(), std::min(debug.size(), sd::kFcTelemetryDebug),
+                m.debug);
+    m.amperage_ca = get<std::int16_t>(f, "amperage_ca");
+    m.mah_drawn = get<std::uint16_t>(f, "mah_drawn");
+    m.modes = get<std::uint8_t>(f, "modes");
+    m.max_age_ms = get<std::uint16_t>(f, "max_age_ms");
+    n = sd::encode_fc_telemetry(m, buf, sizeof(buf));
   } else if (type != "RESUME_REQUEST") {
     ADD_FAILURE() << "unknown type " << type;
   }
@@ -354,6 +376,21 @@ json decode_payload(const std::string &type, const std::uint8_t *p,
     f["unexpected"] = m.unexpected;
     f["rc_sent"] = m.rc_sent;
     f["rc_replaced"] = m.rc_replaced;
+  } else if (type == "FC_TELEMETRY") {
+    sd::FcTelemetry m{};
+    ok = sd::decode_fc_telemetry(p, len, m);
+    f["range_cm"] = m.range_cm;
+    f["alt_cm"] = m.alt_cm;
+    f["vario_cms"] = m.vario_cms;
+    f["rc"] = std::vector<std::uint16_t>(m.rc, m.rc + sd::kFcTelemetryRc);
+    f["motor"] =
+        std::vector<std::uint16_t>(m.motor, m.motor + sd::kFcTelemetryMotors);
+    f["debug"] =
+        std::vector<std::int16_t>(m.debug, m.debug + sd::kFcTelemetryDebug);
+    f["amperage_ca"] = m.amperage_ca;
+    f["mah_drawn"] = m.mah_drawn;
+    f["modes"] = m.modes;
+    f["max_age_ms"] = m.max_age_ms;
   }
   EXPECT_TRUE(ok) << "payload of " << type << " not decoded";
   return f;

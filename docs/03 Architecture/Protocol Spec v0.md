@@ -2,9 +2,9 @@
 title: Protocol Spec v0 (Ground ↔ ESP)
 type: interface-spec
 status: accepted
-version: 1.6.4
+version: 1.7
 date: 2026-10-12
-updated: 2026-12-07
+updated: 2026-12-10
 project: SEA autonomous drone
 aliases:
   - Communication Message Specification
@@ -16,7 +16,7 @@ tags:
 
 # Protocol Spec v0 (Ground ↔ ESP)
 
-> [!success] Status: ACCEPTED v1.6.3 (v1.6.3: the late bound confirmed, #219; v1.6: `override_active` values, #176; v1.5: the late check, #204). v1.0 was frozen at the design review of 2026-11-03 (Guilherme, Bruno, Paulo; GitHub #97). Changes from now on go through a dated entry in §8 or an ADR. The items left open by the review were decided on 2026-11-05 (GitHub #142, §7.5); one key per direction was added the same day (#150, §1). The counter reporting left open in §7.5 was decided on 2026-11-16 (#149).
+> [!success] Status: ACCEPTED v1.7 (v1.7: `FC_TELEMETRY`, the `HOLD` flag and the hold failsafe, #236, draft until reviewed; v1.6.3: the late bound confirmed, #219; v1.6: `override_active` values, #176; v1.5: the late check, #204). v1.0 was frozen at the design review of 2026-11-03 (Guilherme, Bruno, Paulo; GitHub #97). Changes from now on go through a dated entry in §8 or an ADR. The items left open by the review were decided on 2026-11-05 (GitHub #142, §7.5); one key per direction was added the same day (#150, §1). The counter reporting left open in §7.5 was decided on 2026-11-16 (#149).
 > Implements [[ADR-001 Message Categories|ADR-001]], [[ADR-002 Message Integrity|ADR-002]], [[ADR-003 Sequence Acceptance|ADR-003]], [[ADR-005 TCP Session|ADR-005]] and [[ADR-008 Telemetry Transport|ADR-008]]. This is the "Communication Message Specification" suggested in [[PC_to_ESP]] (OD-02, OD-03, OD-08, OD-19). All integers are little-endian.
 
 ---
@@ -69,7 +69,7 @@ Every later message is tagged with the key of its direction (2026-11-05, #150): 
 
 A type that arrives on the other transport is rejected as `reject:wrong_transport`, with its own counter, counted in `rx_rejected`, after the type check and before rule 3. Both transports use the same direction keys and count `seq` apart, so without this check a frame captured on one transport could be replayed on the other (added 2026-11-05, #99).
 
-Each side also accepts only the types the **other** side sends (2026-11-05, #152): the ESP receives `SETPOINT`, `ARM_CONTROL_REQUEST`, `RESUME_REQUEST`, `BYE`, `CONFIG_GET` and `CONFIG_SET`; the ground receives `STATE`, `FC_HEALTH` (v1.4), `ARM_CONTROL_ACK`, `RESUME_ACK`, `BYE`, `CONFIG_ACK` and `EVENT`. Any other type is `reject:wrong_direction`, with its own counter, counted in `rx_rejected`, after the transport check. The direction keys (§1) already refuse a node's own frames; this check still does if both ends got the keys wrong, except for `BYE`, which both sides send: a reflected `BYE` can then end the session (never inject control). The direction keys stop it.
+Each side also accepts only the types the **other** side sends (2026-11-05, #152): the ESP receives `SETPOINT`, `ARM_CONTROL_REQUEST`, `RESUME_REQUEST`, `BYE`, `CONFIG_GET` and `CONFIG_SET`; the ground receives `STATE`, `FC_HEALTH` (v1.4), `FC_TELEMETRY` (v1.7), `ARM_CONTROL_ACK`, `RESUME_ACK`, `BYE`, `CONFIG_ACK` and `EVENT`. Any other type is `reject:wrong_direction`, with its own counter, counted in `rx_rejected`, after the transport check. The direction keys (§1) already refuse a node's own frames; this check still does if both ends got the keys wrong, except for `BYE`, which both sides send: a reflected `BYE` can then end the session (never inject control). The direction keys stop it.
 
 ## 3. Messages v0
 
@@ -85,9 +85,10 @@ Each side also accepts only the types the **other** side sends (2026-11-05, #152
 | 0x20 / 0x21 | CONFIG_GET / CONFIG_SET | 5 | key u8, value i32 (ignored in `CONFIG_GET`, sent as 0). Keys in §7.3. `CONFIG_SET` is rejected while control is enabled (OD-16) |
 | 0x22 | CONFIG_ACK | 6 | key u8, result u8 (§3.1), value i32 (the current value; after a refused `CONFIG_SET`, the unchanged one; 0 when there is no value, for example an unknown key). Reply to `CONFIG_GET` and `CONFIG_SET` |
 | 0x40 | EVENT | 2–66 | code u16 (§3.1), text[≤64] |
-| 0x60 | SETPOINT | 10 | mode u8 (0 neutral, 1 attitude), roll i16, pitch i16, yaw_rate i16 (−1000..1000), throttle i16 (0..1000), flags u8 (reserved in v0: sent as 0, ignored) |
+| 0x60 | SETPOINT | 10 | mode u8 (0 neutral, 1 attitude), roll i16, pitch i16, yaw_rate i16 (−1000..1000), throttle i16 (0..1000), flags u8 (bit 0 `HOLD` since v1.7, 2026-12-10, #236; bits 1–7 reserved: sent as 0, ignored) |
 | 0x80 | STATE | 28 | esp_state u8 (§3.1), override_active u8, last_ctrl_seq u32, last_ctrl_t_send_us u32, roll i16 (0.1°), pitch i16 (0.1°), heading u16 (°), vbat u16 (0.01 V), flow_x i16, flow_y i16, flow_quality u8, flow_status u8, rx_rejected u16, msp_errors u16 |
 | 0x81 | FC_HEALTH | 42 | fc_alive u8, armed u8 (0, 1, `0xFF` unknown), arming_disable_flags u32, status_age_ms u16, attitude_age_ms u16, analog_age_ms u16, reply_age_ms u16, requests u32, replies u32, timeouts u32, bad_checksum u16, too_long u16, error_replies u16, unexpected u16, rc_sent u32, rc_replaced u32. ESP → ground at 5 Hz (added 2026-11-10, v1.4, #179) |
+| 0x82 | FC_TELEMETRY | 48 | range_cm i16, alt_cm i32, vario_cms i16, rc[8] u16, motor[4] u16, debug[4] i16, amperage_ca i16, mah_drawn u16, modes u8, reserved u8, max_age_ms u16 (fields below). ESP → ground at 10 Hz (added 2026-12-10, v1.7, #236) |
 
 Bytes is the payload size (`EVENT`: 2 + text length, text ≤ 64). A payload of any other size is rejected as `reject:bad_payload_size`, a type not in this table as `reject:bad_type`. Each has its own counter and counts in `rx_rejected`. Both are checked after §4 rule 2 and before rule 3, in the order of §4 (type → transport → direction → size → `mode` → `seq`), so they change no state (REQ-COM-001, REQ-COM-004).
 
@@ -117,6 +118,26 @@ Source: [`drone/lib/protocol/include/sd/frame.hpp` L20–35](https://github.com/
 `flow_status` uses the codes from [[ThoneFlow]] §8.1 (`OK`, `LOW_QUALITY`, `INVALID_FRAME`, `STALE`, `NO_DATA`). "No data" is never sent as zero motion (VAL-01). **2026-11-09 (#102 PR 2, to confirm with the ThoneFlow work):** ThoneFlow §8.1 names the codes but gives no numbers; the gateway numbers them in that order, **0** `OK`, **1** `LOW_QUALITY`, **2** `INVALID_FRAME`, **3** `STALE`, **4** `NO_DATA`, and sends 4 while no flow sensor is fitted (never 0, which would read as valid zero motion).
 
 `FC_HEALTH` (2026-11-10, v1.4, #179, team decision D3) is the ESP↔FC link as the ESP sees it. `fc_alive` is 1 while an FC reply to one of the ESP's requests came less than 250 ms ago (an error reply counts; a reply nobody asked for does not). `armed` is 0 or 1 from an `MSP_STATUS` under 500 ms old, else `0xFF`; `arming_disable_flags` come from the same fresh status, else 0. `rc_sent` counts the `MSP_SET_RAW_RC` frames written to the FC UART since boot. Ages are ms since the value arrived, saturated at `0xFFFE`; `0xFFFF` means never received or expired (10 s), so an unknown value never looks like a reading. The counters are the ESP's own since boot; the u16 ones saturate at 65535. `rc_replaced` counts RC frames overwritten by a newer one before they were sent (the UART budget, #123). It shares the UDP `seq` with `STATE` (one counter per transport, §1).
+
+`SETPOINT.flags` bit 0 is `HOLD` (2026-12-10, v1.7, #236, owner decision: PC take-off and hold). When it is set, the ESP puts AUX3 (channel index 6) at 2000 µs, which turns on Betaflight ALTHOLD and POS HOLD (both on AUX3, 1700–2100 µs); when it is clear, AUX3 is 1500 µs (both off). With `HOLD` on, Betaflight reads the throttle channel as a climb rate: 1500 µs holds the height, higher climbs, lower descends (`alt_hold_deadband` 40). Bits 1–7 stay reserved: sent as 0, ignored. A neutral setpoint (`mode` 0, or zero values and flags 0) sends AUX3 at 1500 µs. **Stale or lost with `HOLD`** ([[ADR-004 ESP Failsafe|ADR-004]] §2.7): when the last accepted `SETPOINT` is `mode` 1 with `HOLD`, the ESP sends the hold output (sticks 1500 µs, throttle 1500 µs, AUX3 2000 µs) instead of neutral, both while it is stale (`T_fresh` to `T_loss`) and after it leaves `STREAMING` (link loss, `BYE` or a session switch), until a new session's ARM OK or RESUME; the pilot takes over with SD.
+
+`FC_TELEMETRY` (2026-12-10, v1.7, #236) is what the FC measures and flies with, as the ESP last read it over MSP. It is sent at 10 Hz while a session is open (the same rule as `FC_HEALTH`) and shares the UDP `seq` with `STATE`. All fields little-endian:
+
+| Offset | Type | Field | Meaning | MSP source |
+|---|---|---|---|---|
+| 0 | i16 | range_cm | Rangefinder height, cm; −1 = no reading | `MSP_SONAR_ALTITUDE` (58): i32 cm, clamped to i16 |
+| 2 | i32 | alt_cm | FC altitude estimate, cm | `MSP_ALTITUDE` (109): i32 cm |
+| 6 | i16 | vario_cms | Vertical speed, cm/s | `MSP_ALTITUDE` (109): the i16 after the altitude |
+| 8 | 8 × u16 | rc[0..7] | The channels the FC is using, µs (Betaflight's internal order: roll, pitch, yaw, throttle, then AUX1–4; checked on the drone 2026-12-10. The ESP's own RC output is AETR) | `MSP_RC` (105): the first 8 |
+| 24 | 4 × u16 | motor[0..3] | Motor outputs | `MSP_MOTOR` (104): the first 4 |
+| 32 | 4 × i16 | debug[0..3] | Betaflight debug values (the `debug_mode` set on the FC) | `MSP_DEBUG` (254): the first 4 |
+| 40 | i16 | amperage_ca | Current, 0.01 A | `MSP_ANALOG` (110): i16 at offset 5 |
+| 42 | u16 | mah_drawn | Charge used, mAh | `MSP_ANALOG` (110): u16 at offset 1 |
+| 44 | u8 | modes | bit 0 ARMED, bit 1 ANGLE, bit 2 ALTHOLD, bit 3 POSHOLD, bit 4 MSP OVERRIDE, bit 5 FAILSAFE (box 27); bits 6–7 0 | `MSP_STATUS` flight-mode flags mapped through the `MSP_BOXIDS` list (as `override_active`) |
+| 45 | u8 | reserved | Sent as 0, ignored | – |
+| 46 | u16 | max_age_ms | Age of the oldest value above, ms, saturated at `0xFFFE`; `0xFFFF` = some value never received | – |
+
+Before a value is received: `range_cm` −1, the others 0, `max_age_ms` `0xFFFF`. The ESP polls `MSP_SONAR_ALTITUDE`, `MSP_MOTOR`, `MSP_ALTITUDE`, `MSP_DEBUG` and `MSP_RC` at 10 Hz each; 58, 104, 109 and 254 are added to the MSP allow-list as read-only requests with no payload. A ground before v1.7 rejects `FC_TELEMETRY` as `bad_type`, and nothing else changes.
 
 Every TCP request has its own reply: `HELLO` → `HELLO_ACK`, `ARM_CONTROL_REQUEST` → `ARM_CONTROL_ACK`, `RESUME_REQUEST` → `RESUME_ACK`, `CONFIG_GET` / `CONFIG_SET` → `CONFIG_ACK`. `BYE` ends the session and gets no reply. `EVENT` is sent by the ESP on its own.
 
@@ -179,7 +200,7 @@ Info and Safety keys are both read-only from the ground, but they get separate c
 | Range | Subsystem | v0 codes |
 |---|---|---|
 | `0x00xx` | System (boot, watchdog, memory) | defined with the gateway firmware (#101) |
-| `0x01xx` | Link | `0x0101` setpoint stale (`T_fresh` expired, neutral sticks), `0x0102` `LINK_FAILSAFE` entered, `0x0103` resumed, `0x0104` failsafe output active (a new session starts while the [[ADR-004 ESP Failsafe\|ADR-004]] output still runs; added 2026-11-09, #102) |
+| `0x01xx` | Link | `0x0101` setpoint stale (`T_fresh` expired, neutral sticks; the hold output with `HOLD`, v1.7), `0x0102` `LINK_FAILSAFE` entered, `0x0103` resumed, `0x0104` failsafe output active (a new session starts while the [[ADR-004 ESP Failsafe\|ADR-004]] output still runs; added 2026-11-09, #102), `0x0105` hold failsafe (the ESP left `STREAMING`, by link loss, `BYE` or a session switch, while the last SETPOINT had `HOLD`: the ESP keeps sending the hold output, sticks centred, throttle 1500 µs, AUX3 2000, until the pilot flips SD or a new ARM OK; added 2026-12-10, v1.7, #236) |
 | `0x02xx` | FC / MSP | `0x0201` FC link lost (no FC reply for 250 ms), `0x0202` FC link restored (after 250 ms of replies with no timeout since 2026-11-13, v1.4.1, #188; before that, the first reply); added 2026-11-10, v1.4, #179 D1. Sent to the current session on each change; a ground that connects later reads `FC_HEALTH` |
 
 ## 4. Receive rules
@@ -222,8 +243,9 @@ Source: [`drone/lib/protocol/include/sd/frame.hpp` L46–54](https://github.com/
 | Channel | Source | Neutral |
 |---|---|---|
 | roll, pitch, yaw | SETPOINT, clamped | 1500 |
-| throttle | SETPOINT (only used when masked, mask 15) | 1000 |
-| aux1..aux4 | **never driven by the ground**. The ESP sends 1500. These channels are never in the mask. | 1500 |
+| throttle | SETPOINT (only used when masked: mask 15, mask 111 since v1.7) | 1000 |
+| aux1, aux2, aux4 | **never driven by the ground**. The ESP sends 1500. aux1 (arm, SA) and aux4 (MSP OVERRIDE, SD) are never in the mask, so the radio alone arms and takes over. Since v1.7 aux2 is in mask 111 and stays at 1500 (ANGLE on, 1300–2100 µs) | 1500 |
+| aux3 | Until v1.6: 1500, not in the mask. Since v1.7 (owner decision 2026-12-10, #236: PC take-off and hold, mask 111 = roll, pitch, throttle, yaw, aux2, aux3): `SETPOINT.flags` bit 0 `HOLD`, 2000 µs when set (ALTHOLD + POS HOLD on), 1500 µs when clear (§3) | 1500 |
 
 Clamps apply on the ground **and** on the ESP, the last point under team control (FC-08).
 
@@ -237,14 +259,14 @@ Stored in `drone/tests/vectors/*.json` in the software repo (format in `drone/te
 
 | Group | Cases | Proves |
 |---|---|---|
-| 1 Valid frames | One per message type in §3 | Both sides encode and decode the same bytes |
+| 1 Valid frames | One per message type in §3 (`FC_TELEMETRY`: `fc_telemetry_holding`, `fc_telemetry_nothing_received`, v1.7) | Both sides encode and decode the same bytes |
 | 2 HMAC | Tag with the PSK (`HELLO`) and with each direction key; a reflected frame (sealed for the other direction); one flipped payload bit; one flipped tag bit | Any changed bit, and any reflection, is rejected |
 | 3 Header | Wrong magic, wrong version, `payload_len` > 256, length mismatch, truncated frame; unknown type (`bad_type`) and wrong payload size for the type (`bad_payload_size`, added 2026-11-05) | Garbage is rejected before it is read (§4 rule 1, §3 sizes) |
 | 4 Session | Wrong `session_id`; `session_id` 0 outside `HELLO` | Other sessions are rejected (§4 rule 2) |
 | 5 Sequence | In order, duplicate, older, gap (accepted, counted), `seq` 0, `seq ≥ 2^31` | Anti-replay ([[ADR-003 Sequence Acceptance\|ADR-003]]) |
-| 6 Clamps and mapping | −1000 / 0 / +1000 → 1000 / 1500 / 2000 µs, out of range clamped, throttle 0..1000, aux always 1500, `mode` 2 rejected (`reject:bad_mode`) and then a valid `SETPOINT` with the same `seq` accepted | The RC channels sent to the FC (§4–5) |
+| 6 Clamps and mapping | −1000 / 0 / +1000 → 1000 / 1500 / 2000 µs, out of range clamped, throttle 0..1000, aux 1500 with flags 0, `HOLD` → aux3 2000 µs (`hold_flag_aux3_high`, v1.7), `mode` 2 rejected (`reject:bad_mode`) and then a valid `SETPOINT` with the same `seq` accepted | The RC channels sent to the FC (§4–5) |
 | 7 Configuration (added 2026-11-05) | One `CONFIG_ACK` encoding per result 0–5 | Config replies (§3.1). The check order (state first) and the replies per key group need the ESP state and key table, so they are tested in the link state machine (#102), not in the shared vectors |
-| 8 Reserved bits and transports (added 2026-11-05) | Header `flags` bit 0 set and `SETPOINT.flags` ≠ 0 are accepted and ignored; TCP and UDP `seq` counted apart; `HELLO_ACK` tagged with the PSK; a frame on the wrong transport or from the wrong side refused | The 2026-11-05 decisions (§7.5, §2) |
+| 8 Reserved bits and transports (added 2026-11-05) | Header `flags` bit 0 set and `SETPOINT.flags` ≠ 0 are accepted (since v1.7 bit 0 is `HOLD`, bits 1–7 ignored); TCP and UDP `seq` counted apart; `HELLO_ACK` tagged with the PSK; a frame on the wrong transport or from the wrong side refused | The 2026-11-05 decisions (§7.5, §2) |
 | 9 Handshake (added 2026-11-05, #152) | The ESP accepts `HELLO`, the ground `HELLO_ACK`; each refuses the other's frame and any other PSK-tagged type; wrong `session_id` and seq ≠ 1 refused | The pre-session rule (§1) |
 
 For example, group 3 `wrong_magic` is the reference `SETPOINT` with `SE` instead of `SD`. The bytes read: magic `53 45`, version `01`, type `60`, flags `00`, reserved `00`, `payload_len` `0a 00` (10), `session_id` `78 56 34 12`, `seq` `07 00 00 00`, `t_send_us` `e8 03 00 00`, then 10 payload bytes and the 8-byte tag. The tag is recomputed, so the magic is the only fault:
@@ -356,7 +378,7 @@ Left open by the review for lack of time, decided in writing on #142. Applied in
 | Header `flags` bit 0 "ack requested" | Removed in v0: reserved, sent as 0, ignored. Every request already has its own reply (§3) |
 | `result`, `BYE.reason`, `EVENT.code` values | §3.1. Event codes grouped by range, never reused |
 | `STATE.esp_state` values | 0 BOOT, 1 NO_SESSION, 2 SESSION_IDLE, 3 STREAMING, 4 LINK_FAILSAFE. A stale setpoint is an event, not a state |
-| `SETPOINT.flags` | Reserved in v0: sent as 0, ignored |
+| `SETPOINT.flags` | Reserved in v0: sent as 0, ignored. **2026-12-10 (v1.7, #236):** bit 0 is `HOLD` (§3); bits 1–7 stay reserved |
 | Key that tags `HELLO_ACK` | The PSK (§1, ADR-002 entry of 2026-11-05) |
 | `seq` | One counter per sender, per session, per transport, from 1. `HELLO` and `HELLO_ACK` use 1. Only `seq > last seen` on that transport is accepted (§4 rule 3, ADR-003 entry of 2026-11-05) |
 | Range limits (REQ-COM-002) | §4 clamps are the v0 range check; `mode` other than 0 or 1 rejected (`bad_mode`) before the sequence check, so it changes no state; max tilt stays in Betaflight (`angle_limit`) (§4 rule 4) |
@@ -398,6 +420,7 @@ Only `rx_rejected` wraps. The u16 counters of `FC_HEALTH` (§3) keep saturating 
 | 2026-11-20 | 1.6.2 | No wire change. Glossary: `LINK_FAILSAFE` is left through `RESUME_REQUEST`, a confirmed new session or a `BYE`, as in [[ESP Link State Machine]] §1 and §1.1 (it said "only `RESUME_REQUEST`"). Code excerpts from `frame.hpp` and `3_header.json` added in §1, §3 and §6 (#214). |
 | 2026-11-25 | 1.6.3 | No wire change. The late bound of 200 ms (§4 rule 3a) is **confirmed**, no longer provisional (#219, safety pilot BrunoBMFT). ESP-S1-09 re-run with the real `t_send_us`, 3 cage runs: in normal traffic nothing was refused (worst lateness 78 ms); one ~400 ms Wi-Fi stall delivered only frames 215–456 ms late, which were refused and caused one link failsafe at every bound from 100 to 250 ms. The criterion is stated as: "No extra failsafe from refusing frames younger than the bound. A stall that only delivers frames older than the bound counts as a link loss, and the failsafe it causes is expected." `kLateBoundMs` unchanged. |
 | 2026-12-07 | 1.6.4 | No wire change. Yaw sign of `SETPOINT.yaw_rate` written down (§5): + = stick right = clockwise seen from above; a future ROS → SETPOINT mapping in the ESP backend flips the REP-103 sign and pins it with a unit test. Agreed on #244 (ThiagoTEP, Dot99, BrunoBMFT). |
+| 2026-12-10 | 1.7 | Owner decision 2026-12-10, #236: PC take-off and hold, mask 111. New message `FC_TELEMETRY` (0x82, UDP, ESP → ground, 10 Hz, 48 bytes, §3): rangefinder height, FC altitude and vario, the RC channels the FC uses, motors, debug values, current, mAh, flight modes and the oldest value's age. `SETPOINT.flags` bit 0 `HOLD` (was reserved, §3, §5, §7.5): AUX3 2000 µs = Betaflight ALTHOLD + POS HOLD. Same `SETPOINT` size; a v1.6 ESP ignores `HOLD`, and a v1.6 ground rejects `FC_TELEMETRY` as `bad_type`. Vectors `fc_telemetry_holding`, `fc_telemetry_nothing_received` (§6, group 1) and `hold_flag_aux3_high` (group 6). |
 
 ## 9. Glossary
 
@@ -405,6 +428,8 @@ Only `rx_rejected` wraps. The u16 counters of `FC_HEALTH` (§3) keep saturating 
 | --- | --- |
 | **ADR** | Architecture Decision Record: a documented decision and its rationale. |
 | **FC_HEALTH** | Telemetry message 0x81 (v1.4, #179): the ESP↔FC link as the ESP sees it, at 5 Hz: FC alive, armed, arming flags, value ages, request/reply counts, RC frames sent and replaced. |
+| **FC_TELEMETRY** | Telemetry message 0x82 (v1.7, #236): what the FC measures and flies with, at 10 Hz: rangefinder height, altitude estimate, vario, RC channels in use, motors, debug values, current, mAh, flight modes, oldest value's age. |
+| **HOLD flag** | `SETPOINT.flags` bit 0 (v1.7, #236): the ESP puts AUX3 at 2000 µs, so Betaflight holds the height (ALTHOLD) and the position (POS HOLD); the throttle channel becomes a climb rate around 1500 µs. |
 | **FC alive** | An FC reply to one of the ESP's requests came less than 250 ms ago; otherwise the FC is lost (EVENT 0x0201). |
 | **FC** | Flight Controller: on this project the OddityRC F7 AIO (STM32F722, Betaflight target `ODDITYRCF7AIO`) of the 2.5" drone. It stabilises the aircraft and takes MSP from the ESP on UART4. |
 | **TCP** | Transmission Control Protocol: reliable, ordered, connection-oriented transport. |

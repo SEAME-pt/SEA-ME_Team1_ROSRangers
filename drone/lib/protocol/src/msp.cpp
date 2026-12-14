@@ -15,6 +15,10 @@ bool allowed(std::uint8_t cmd) {
   case kAttitude:
   case kAnalog:
   case kBoxIds:
+  case kSonarAltitude:
+  case kMotor:
+  case kAltitude:
+  case kDebug:
   case kSetRawRc:
     return true;
   default:
@@ -153,7 +157,56 @@ bool decode_analog(const Reply &reply, Analog &out) {
   if (reply.error || reply.cmd != kAnalog || reply.len < 9) {
     return false;
   }
+  out.mah_drawn = get_u16(reply.payload + 1);
+  out.amperage_ca = get_i16(reply.payload + 5);
   out.vbat = get_u16(reply.payload + 7);
+  return true;
+}
+
+bool decode_rangefinder(const Reply &reply, Rangefinder &out) {
+  if (reply.error || reply.cmd != kSonarAltitude || reply.len < 4) {
+    return false;
+  }
+  out.range_cm = get_i32(reply.payload);
+  return true;
+}
+
+bool decode_altitude(const Reply &reply, Altitude &out) {
+  if (reply.error || reply.cmd != kAltitude || reply.len < 6) {
+    return false;
+  }
+  out.alt_cm = get_i32(reply.payload);
+  out.vario_cms = get_i16(reply.payload + 4);
+  return true;
+}
+
+bool decode_rc(const Reply &reply, RcChannels &out) {
+  if (reply.error || reply.cmd != kRc || reply.len < 2 * kRcChannels) {
+    return false;
+  }
+  for (std::size_t i = 0; i < kRcChannels; ++i) {
+    out.channels[i] = get_u16(reply.payload + 2 * i);
+  }
+  return true;
+}
+
+bool decode_motors(const Reply &reply, Motors &out) {
+  if (reply.error || reply.cmd != kMotor || reply.len < 2 * kMotors) {
+    return false;
+  }
+  for (std::size_t i = 0; i < kMotors; ++i) {
+    out.motor[i] = get_u16(reply.payload + 2 * i);
+  }
+  return true;
+}
+
+bool decode_debug(const Reply &reply, Debug &out) {
+  if (reply.error || reply.cmd != kDebug || reply.len != kDebugReplySize) {
+    return false;
+  }
+  for (std::size_t i = 0; i < kDebugValues; ++i) {
+    out.value[i] = get_i16(reply.payload + 2 * i);
+  }
   return true;
 }
 

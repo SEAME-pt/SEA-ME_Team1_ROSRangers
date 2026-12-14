@@ -190,6 +190,8 @@ Converts −1000..1000 to the 1000..2000 µs channel values Betaflight expects. 
 | `SetpointToRc.ThrottleMap` | Throttle 0 → 1000, 1000 → 2000, −50 → 1000, 1200 → 2000 | Throttle is clamped too |
 | `SetpointToRc.AuxAlwaysNeutral` | Channels 5–8 are always 1500, whatever the sticks | The ground can never flip the arm or mode switches (gestures never arm) |
 | `SetpointToRc.AxisOrderIsAetr` | Checks each value lands on the right channel: roll, pitch, throttle, yaw | Swapped channels would make the drone fly the wrong way |
+| `SetpointToRc.HoldFlagDrivesAux3Only` | SETPOINT.flags bit 0 (HOLD) puts AUX3 (channel 6) at 2000 µs; without it 1500. Reserved bits alone change nothing; AUX1, AUX2 and AUX4 stay 1500 | HOLD turns on Betaflight ALTHOLD + POS HOLD (#236); the arm switch (SA) and the takeover switch (SD) are never driven by the ground |
+| `SetpointToRc.NeutralIsUnchanged` | The zero setpoint gives sticks 1500, throttle 1000 and every aux 1500 | Adding HOLD did not change the neutral output |
 
 ## Golden vectors: examples shared with the Python twin
 Fixed examples in `drone/tests/vectors/*.json`, made by `generate.py` in that folder. The Python ground code (#100) checks the same files. If both pass, the PC and the drone agree byte for byte. Each vector's "does" line is the `description` in its JSON. The rows named after a file give the "why" for that file's vectors.
@@ -217,6 +219,7 @@ The ESP speaks MSP v1 to the FC over the UART (ADR-009). It may only send the co
 | `Msp.EncodeRefusesBadArguments` | Null buffers, a too-small buffer, a too-long payload are refused | A bad call writes nothing |
 | `Msp.SetRawRcOnlyThroughTheTypedEncoder` | `encode_request` refuses MSP_SET_RAW_RC with every payload length 0–64; only `encode_set_raw_rc` builds it, always with 8 channels | The one write command on the allow-list cannot be built with an arbitrary payload |
 | `Msp.SetRawRcBytes` | 8 channels become a 16-byte little-endian payload with the right checksum | The RC frame #102 will send is right |
+| `Msp.TelemetryPollRequestBytes` | MSP_SONAR_ALTITUDE (58), MSP_MOTOR (104), MSP_ALTITUDE (109) and MSP_DEBUG (254) build 6-byte read requests with the right checksum | The four FC_TELEMETRY polls (#236) are read-only and on the allow-list |
 
 ## MspParser and MspDecode: reading the FC's replies
 | Test | What it does | Why it matters |
@@ -228,6 +231,12 @@ The ESP speaks MSP v1 to the FC over the UART (ADR-009). It may only send the co
 | `MspDecode.StatusArmedAndArmingFlags` | MSP_STATUS laid out as Betaflight 2026.6.2 writes it: armed bit and arming-disable flags, with 0 to 3 extra mode bytes; a cut reply is refused | The ESP knows if the drone is armed (failsafe, ADR-024 gate) |
 | `MspDecode.StatusModeFlagsIncludeTheExtraBytes` | MSP_STATUS with one extra mode byte: `mode_active()` reads bits 0–39 across the 4 flag bytes and the extra byte, and is false for a bit the FC did not send | MSP OVERRIDE can sit past bit 31 on an FC with many modes (#176) |
 | `MspDecode.AnalogTakesTheCentivoltField` | MSP_ANALOG gives 1110 = 11.10 V from its last field; an old 7-byte reply is refused | The battery voltage has the unit STATE needs |
+| `MspDecode.AnalogTakesCurrentAndMah` | MSP_ANALOG also gives mAh drawn (offset 1) and current in 0.01 A (offset 5, signed) | FC_TELEMETRY shows the battery current and use (#236) |
+| `MspDecode.Rangefinder` | MSP_SONAR_ALTITUDE gives the height in cm (i32), -1 when out of range; a short, error or other-command reply is refused | The height the PC take-off and hold works from (#236) |
+| `MspDecode.Altitude` | MSP_ALTITUDE gives the altitude estimate (i32 cm) and vario (i16 cm/s); extra bytes are ignored, a short reply refused | The FC's own height estimate, next to the rangefinder |
+| `MspDecode.RcTakesTheFirstEightOfEighteen` | MSP_RC with 18 channels: the first 8 are read; under 8 channels is refused | Shows what the FC really uses: the ESP's channels or the radio's |
+| `MspDecode.MotorsTakeTheFirstFour` | MSP_MOTOR: the first 4 of 8 motor values; short or error replies refused | Motor outputs show POS HOLD and ALTHOLD reacting |
+| `MspDecode.DebugTakesTheFirstFourSigned` | MSP_DEBUG: the first 4 signed values of the 16-byte reply (8 x i16); any other length is refused and nothing changes | Only the Betaflight 2026.6 format is trusted |
 
 ## FcLink: the scheduler that owns the FC UART (#101)
 | Test | What it does | Why it matters |
@@ -352,6 +361,20 @@ The ESP speaks MSP v1 to the FC over the UART (ADR-009). It may only send the co
 | `LinkTest.ConfigSetChecksStateFirstThenTheKey` | CONFIG_SET while streaming: result 5 for any key; then unknown 1, read-only 2, safety 3, out of range 4 (never clamped), OK | The check order of spec §3.1 |
 | `LinkTest.StateCarriesTheLinkFieldsAndTheFcView` | STATE has the link state, last control seq, rejected count and the FC values; seq counts up | What the ground sees |
 | `LinkTest.EspFramesAreAcceptedByTheGroundReceiver` | Every TCP frame the ESP sent passes a ground-side Receiver | Both ends agree on keys, seq and direction |
+| `LinkTest.FcTelemetryGoesToTheSessionAndSharesTheUdpSeq` | FC_TELEMETRY goes only to an open session, takes the next UDP seq after FC_HEALTH, and the ground's Receiver accepts it | The new message travels like the other telemetry (#236) |
+| `LinkTest.HoldFlagReachesTheFcOnlyInAnAttitudeSetpoint` | HOLD in a mode 1 setpoint gives AUX3 2000; in a mode 0 setpoint neutral; a stale HOLD setpoint gives the hold output (throttle 1500) | HOLD only acts when the ground really flies |
+| `LinkTest.HoldFailsafeHoldsUntilThePilotTakesOver` | Link loss after a HOLD setpoint: sticks centred, throttle 1500, AUX3 2000 at 1 s, 1 min and 1 h; state LINK_FAILSAFE; EVENT 0x0105 once | At 1 m a throttle cut drops the drone: it holds until the pilot flips SD (#236) |
+| `LinkTest.FailsafeWithoutHoldIsUnchanged` | Link loss without HOLD: neutral 1 s, then no RC; no hold event | The ADR-004 output stays as it was |
+| `LinkTest.ANeutralSetpointWithHoldIsNoHoldFailsafe` | A mode 0 setpoint with HOLD before the loss gives the ADR-004 output | HOLD was not in force on the FC, so there is nothing to hold |
+| `LinkTest.ByeWithHoldAlsoHolds` | BYE while flying with HOLD starts the hold output | Every way of leaving control holds |
+| `LinkTest.ANewSessionsArmKeepsHoldingUntilItsFirstAttitudeSetpoint` | A new session during a hold is told (events) and the hold goes on; its ARM OK keeps the hold output through mode 0 setpoints until the first mode 1 setpoint, which is followed | ARM OK never cuts the throttle of a drone that is holding |
+| `LinkTest.ResumeWhileHoldingKeepsHoldingUntilAnAttitudeSetpoint` | RESUME after a hold failsafe: hold output until the first mode 1 setpoint, which is followed | RESUME never cuts the throttle either (safety review) |
+| `LinkTest.APendingHoldLostAgainIsAHoldFailsafe` | After RESUME, no mode 1 setpoint and T_loss: the hold failsafe again, still holding at 60 s | A pending hold is never lost by a second link loss |
+| `LinkTest.ASessionSwitchFromStreamingWithHoldHolds` | A new session confirmed while flying with HOLD: the hold output, the new ground is told | A session switch is a loss of control too |
+| `LinkTest.AStaleHoldSetpointHoldsUntilTLoss` | A HOLD setpoint older than T_fresh but before T_loss gives the hold output, then the hold failsafe | With HOLD the ESP never sends a throttle cut, even for 100 ms |
+| `LinkTest.AStaleSetpointWithoutHoldIsNeutral` | A stale setpoint without HOLD, or mode 0 with HOLD, gives neutral | Unchanged behaviour without HOLD |
+| `LinkTest.DisarmEndsTheHoldFailsafe` | Unknown or armed keeps the hold; disarmed ends it: neutral 1 s from then, then no RC; arming again does not bring it back | Once the drone is down the hold stops by itself |
+| `LinkTest.DisarmEndsAPendingHoldAndAStaleHold` | A disarmed FC gets neutral for a stale HOLD setpoint, no hold failsafe at link loss, and a pending hold ends | On the bench (disarmed) HOLD never keeps sending throttle 1500 |
 
 ## OtaLock / OtaGate: the ADR-024 OTA gate and upload lock (#102)
 
@@ -370,6 +393,31 @@ A fake FC answers like Betaflight: MSP_STATUS, and MSP_SET_ARMING_DISABLED setti
 | `OtaGate.OpenOnlyWithNoSessionAndAFreshDisarmedStatus` | Closed in BOOT; open in NO_SESSION with a disarmed status younger than 500 ms; closed at 500 ms | ADR-024 D2 |
 | `OtaGate.ClosedWhenArmedOrUnknown` | No status yet, or an armed status: closed | An unknown arm state refuses OTA |
 | `OtaGate.ClosedWhileASessionIsOpen` | SESSION_IDLE: closed; after the session ends (NO_SESSION): open again | No update while a ground session is open |
+
+## FcTelemetry: the FC_TELEMETRY message (0x82, spec v1.7, #236)
+What the FC flies with, 48 bytes at 10 Hz, for the PC take-off and hold.
+
+| Test | What it does | Why it matters |
+|---|---|---|
+| `FcTelemetry.BytesAndRoundTrip` | Encodes a full FC_TELEMETRY and compares all 48 bytes (reserved byte 0), decodes it back, ignores the reserved byte, refuses wrong sizes and null pointers | The Python ground must read exactly these bytes |
+| `FcTelemetry.ModeBitsMatchTheContract` | ARMED 0x01, ANGLE 0x02, ALTHOLD 0x04, POSHOLD 0x08, OVERRIDE 0x10, FAILSAFE 0x20; range -1 = no reading | The mode lights on the ground page mean the same on both sides |
+| `FcTelemetry.ReceiveChecks` | Type 0x82 with 48 bytes is accepted, other sizes refused; UDP; the ground receives it, the ESP never | The receive rules of spec §2 cover the new type |
+
+## FcLinkTelemetry: the FC_TELEMETRY values in FcLink (#236)
+The five new polls (10 Hz each), their values and ages, and the mode bits from the box list.
+
+| Test | What it does | Why it matters |
+|---|---|---|
+| `FcLinkTelemetry.PollsEachValueAt10Hz` | In 1 s: 10 each of MSP_SONAR_ALTITUDE, MSP_ALTITUDE, MSP_RC, MSP_MOTOR, MSP_DEBUG; start-up order unchanged; no timeouts | The values are fresh enough for 10 Hz telemetry, and the old polls go first |
+| `FcLinkTelemetry.NothingReceivedYet` | Before any reply: range -1, everything else 0, max_age_ms 0xFFFF | A value never read never looks like a reading |
+| `FcLinkTelemetry.TelemetryValuesAndTheOldestAge` | Every field comes from its reply; max_age_ms is the oldest value's age, saturated at 0xFFFE | The ground sees how old the telemetry is |
+| `FcLinkTelemetry.RangeOutOfI16IsClampedAndNegativeIsUnknown` | Range -1 and -2 give -1; 40000 cm gives 32767 | A failed sensor reads as "no reading", never as a height |
+| `FcLinkTelemetry.ValuesAreForgottenAfter10Seconds` | After 10 s of FC silence the new values are forgotten: range -1, max_age_ms 0xFFFF, modes 0 | Old values never look fresh after a long silence |
+| `FcLinkTelemetry.AShortReplyIsNotAValue` | An MSP_RC reply under 8 channels is counted as unexpected and not used | A broken reply never becomes telemetry |
+| `FcLinkTelemetry.ADebugReplyOfAnotherLengthIsRefused` | An 18-byte MSP_DEBUG reply is refused and counted | Only the expected Betaflight format is used |
+| `FcLinkTelemetry.ModeBitsFollowTheBoxList` | Before the box list only ARMED; then ANGLE, ALTHOLD, POSHOLD, OVERRIDE, FAILSAFE at the positions MSP_BOXIDS gives; without the OVERRIDE box its bit stays 0 | Mode lights come from the FC's own box order, like override_active |
+| `FcLinkTelemetry.BoxesOnTwoPages` | Page 0 full without OVERRIDE: page 1 is read; ALTHOLD, POSHOLD from page 0 and OVERRIDE (box 35) from page 1 are all right | Long box lists work |
+| `FcLinkTelemetry.AFullPageWithEveryBoxIsTheWholeList` | A full page 0 with all five boxes: page 1 is not asked for | No extra request when the list is already complete |
 
 ## FcHealth: the FC_HEALTH message (0x81, spec v1.4, #179)
 

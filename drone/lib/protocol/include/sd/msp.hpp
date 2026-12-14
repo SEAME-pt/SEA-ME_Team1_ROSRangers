@@ -17,14 +17,21 @@ namespace msp {
 
 // Command IDs (MSP Cheat Sheet §3).
 constexpr std::uint8_t kApiVersion = 1;
+// Read-only, for FC_TELEMETRY (#236): rangefinder height (i32 cm).
+constexpr std::uint8_t kSonarAltitude = 58;
 constexpr std::uint8_t kStatus = 101;
+constexpr std::uint8_t kMotor = 104; // read-only: motor outputs (#236)
 constexpr std::uint8_t kRc = 105;
 constexpr std::uint8_t kAttitude = 108;
+// Read-only (#236): altitude estimate (i32 cm), then vario (i16 cm/s).
+constexpr std::uint8_t kAltitude = 109;
 constexpr std::uint8_t kAnalog = 110;
 // Read-only, ESP-originated (#176): the FC's active boxes as permanent IDs,
 // 32 per page (optional u8 page in the request, default 0).
 constexpr std::uint8_t kBoxIds = 119;
 constexpr std::uint8_t kSetRawRc = 200;
+// Read-only (#236): Betaflight's debug[] values (debug_mode set on the FC).
+constexpr std::uint8_t kDebug = 254;
 // ESP-originated only (ADR-024 upload lock): never allowed(), never built
 // from network data. Only encode_set_arming_disabled() builds it.
 constexpr std::uint8_t kSetArmingDisabled = 99;
@@ -36,8 +43,9 @@ constexpr std::size_t kRcChannels = 8;
 
 // The commands the ESP may send (MSP Cheat Sheet, gateway allow-list):
 // MSP_API_VERSION, MSP_STATUS, MSP_RC, MSP_ATTITUDE, MSP_ANALOG, MSP_BOXIDS
-// (#176) and MSP_SET_RAW_RC. Every other command is refused, every MSP_SET_*
-// but 200 too.
+// (#176), MSP_SONAR_ALTITUDE, MSP_MOTOR, MSP_ALTITUDE, MSP_DEBUG (#236, all
+// read-only) and MSP_SET_RAW_RC. Every other command is refused, every
+// MSP_SET_* but 200 too.
 bool allowed(std::uint8_t cmd);
 
 // Builds a read request into `out`. Returns its size, or 0 if `cmd` is not
@@ -113,10 +121,45 @@ struct Attitude {
   std::uint16_t heading;
 };
 
-// MSP_ANALOG: battery voltage in 0.01 V (the last field, Betaflight 4.x and
-// 2026.x; the first byte is the legacy 0.1 V value).
+// MSP_ANALOG: u8 legacy 0.1 V, u16 mAh drawn, u16 RSSI, i16 current in
+// 0.01 A, u16 battery voltage in 0.01 V (Betaflight 4.x and 2026.x).
 struct Analog {
   std::uint16_t vbat;
+  std::uint16_t mah_drawn;
+  std::int16_t amperage_ca; // 0.01 A
+};
+
+// MSP_SONAR_ALTITUDE: the rangefinder's latest height in cm. Betaflight sends
+// a negative value when it has no reading (-1 out of range, -2 hardware
+// failure).
+struct Rangefinder {
+  std::int32_t range_cm;
+};
+
+// MSP_ALTITUDE: the FC's altitude estimate and vertical speed.
+struct Altitude {
+  std::int32_t alt_cm;
+  std::int16_t vario_cms;
+};
+
+// MSP_RC: the channels the FC uses (us), the first kRcChannels of them.
+struct RcChannels {
+  std::uint16_t channels[kRcChannels];
+};
+
+// MSP_MOTOR: the first kMotors motor outputs (Betaflight sends 8).
+constexpr std::size_t kMotors = 4;
+struct Motors {
+  std::uint16_t motor[kMotors];
+};
+
+// MSP_DEBUG: the first kDebugValues of Betaflight's debug[]. Betaflight
+// sends DEBUG16_VALUE_COUNT (8) i16 values, 16 bytes; any other length is
+// refused (not checked on 2026.6.2 hardware yet, #236).
+constexpr std::size_t kDebugValues = 4;
+constexpr std::size_t kDebugReplySize = 16;
+struct Debug {
+  std::int16_t value[kDebugValues];
 };
 
 // MSP_STATUS: the ARM state is bit 0 of the flight mode flags (BOXARM is always
@@ -134,8 +177,12 @@ struct Status {
 // Box `index` (its position in MSP_BOXIDS) is on. False if the FC sent no bit
 // for it.
 bool mode_active(const Status &s, std::size_t index);
-// Betaflight's permanent box ID of MSP OVERRIDE (msp_box.c). It is in the box
-// list only when msp_override_channels_mask is not 0 (#176).
+// Betaflight's permanent box IDs (msp_box.c). MSP OVERRIDE is in the box list
+// only when msp_override_channels_mask is not 0 (#176).
+constexpr std::uint8_t kBoxAngle = 1;
+constexpr std::uint8_t kBoxAltHold = 3;
+constexpr std::uint8_t kBoxPosHold = 11;
+constexpr std::uint8_t kBoxFailsafe = 27;
 constexpr std::uint8_t kBoxMspOverride = 50;
 constexpr std::size_t kBoxesPerPage = 32;
 constexpr std::uint32_t kArmingDisabledMsp = 1U << 16;
@@ -145,6 +192,11 @@ constexpr std::uint32_t kArmingDisabledMsp = 1U << 16;
 bool decode_attitude(const Reply &reply, Attitude &out);
 bool decode_analog(const Reply &reply, Analog &out);
 bool decode_status(const Reply &reply, Status &out);
+bool decode_rangefinder(const Reply &reply, Rangefinder &out);
+bool decode_altitude(const Reply &reply, Altitude &out);
+bool decode_rc(const Reply &reply, RcChannels &out);
+bool decode_motors(const Reply &reply, Motors &out);
+bool decode_debug(const Reply &reply, Debug &out);
 
 } // namespace msp
 } // namespace sd

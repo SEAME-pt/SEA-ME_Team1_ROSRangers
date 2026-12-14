@@ -53,6 +53,12 @@ void setpoint_to_rc(const Setpoint &sp, std::uint16_t channels[kRcChannels]) {
   for (std::size_t i = 4; i < kRcChannels; ++i) {
     channels[i] = kRcMid;
   }
+  const bool hold = (sp.flags & kSetpointFlagHold) != 0;
+  if (hold) {
+    channels[kRcHoldChannel] = kRcHoldOn;
+  } else {
+    channels[kRcHoldChannel] = kRcHoldOff;
+  }
 }
 
 } // namespace sd

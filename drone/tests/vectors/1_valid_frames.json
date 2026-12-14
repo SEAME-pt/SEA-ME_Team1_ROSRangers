@@ -280,5 +280,93 @@
     "bytes": "5344018100002a00785634122b000000f8a7000000ff00000000fffffeff94260401c0d40100b6d401000a000000010000000200030060ea00001100000050f8c0b74f2d3aff",
     "expect": "accept",
     "note": "Spec v1.4 (#179): ages in ms, 0xFFFE saturated, 0xFFFF never received or expired; armed 0xFF = unknown."
+  },
+  {
+    "name": "fc_telemetry_holding",
+    "description": "FC_TELEMETRY while holding 1 m: armed, angle, althold, poshold and override on; negative vario and debug values included",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "fields": {
+      "type": "FC_TELEMETRY",
+      "flags": 0,
+      "session_id": 305419896,
+      "seq": 44,
+      "t_send_us": 44000,
+      "range_cm": 100,
+      "alt_cm": 98,
+      "vario_cms": -5,
+      "rc": [
+        1500,
+        1500,
+        1500,
+        1500,
+        1900,
+        1500,
+        2000,
+        1000
+      ],
+      "motor": [
+        1100,
+        1120,
+        1080,
+        1090
+      ],
+      "debug": [
+        -1,
+        0,
+        300,
+        -300
+      ],
+      "amperage_ca": 1234,
+      "mah_drawn": 56,
+      "modes": 31,
+      "max_age_ms": 40
+    },
+    "bytes": "5344018200003000785634122c000000e0ab0000640062000000fbffdc05dc05dc05dc056c07dc05d007e8034c04600438044204ffff00002c01d4fed20438001f0028007e14369a37970a12",
+    "expect": "accept",
+    "note": "Spec v1.7 (#236): 48 bytes, offset 45 reserved (sent as 0, not a field here). modes bits: 0 ARMED, 1 ANGLE, 2 ALTHOLD, 3 POSHOLD, 4 MSP OVERRIDE, 5 FAILSAFE."
+  },
+  {
+    "name": "fc_telemetry_nothing_received",
+    "description": "FC_TELEMETRY before the FC answered: range_cm -1 (no reading), every other value 0, max_age_ms 0xFFFF (some value never received)",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "fields": {
+      "type": "FC_TELEMETRY",
+      "flags": 0,
+      "session_id": 305419896,
+      "seq": 45,
+      "t_send_us": 45000,
+      "range_cm": -1,
+      "alt_cm": 0,
+      "vario_cms": 0,
+      "rc": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "motor": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "debug": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "amperage_ca": 0,
+      "mah_drawn": 0,
+      "modes": 0,
+      "max_age_ms": 65535
+    },
+    "bytes": "5344018200003000785634122d000000c8af0000ffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ffff7d23dbf3aaed1c47",
+    "expect": "accept",
+    "note": "Spec v1.7 (#236): max_age_ms saturates at 0xFFFE; 0xFFFF = some value never received."
   }
 ]

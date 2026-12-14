@@ -112,8 +112,8 @@ struct Ground {
   }
 
   Bytes setpoint(std::uint8_t mode, std::int16_t roll = 0,
-                 std::int16_t throttle = 0) {
-    sd::Setpoint sp{mode, roll, 0, 0, throttle, 0};
+                 std::int16_t throttle = 0, std::uint8_t flags = 0) {
+    sd::Setpoint sp{mode, roll, 0, 0, throttle, flags};
     Bytes p(sd::kSetpointSize);
     sd::encode_setpoint(sp, p.data(), p.size());
     return seal(MsgType::kSetpoint, p, ++seq_udp);
@@ -1454,4 +1454,351 @@ TEST(LateLinkTest, LinkKeepsTheDriftClockGoingForAnHour) {
   const Bytes arm = l.g.tcp(MsgType::kArmControlRequest, u8(kMask));
   l.link.on_tcp_frame(0, arm.data(), arm.size(), arrive);
   EXPECT_EQ(l.link.state(), EspState::kStreaming);
+}
+
+// #236, spec v1.7: SETPOINT.flags HOLD reaches the FC as AUX3 high only in
+// an attitude setpoint; a neutral (mode 0) one keeps AUX3 at 1500.
+TEST_F(LinkTest, HoldFlagReachesTheFcOnlyInAnAttitudeSetpoint) {
+  Ground g;
+  stream(g);
+  ASSERT_EQ(udp(g.setpoint(1, 0, 500, sd::kSetpointFlagHold), 20),
+            sd::RxResult::kAccepted);
+  ASSERT_TRUE(link.fc_output(20, ch));
+  EXPECT_EQ(ch[sd::kRcHoldChannel], sd::kRcHoldOn);
+  EXPECT_EQ(ch[2], 1500); // throttle centre: hold the height
+  // A neutral (mode 0) setpoint with HOLD set: neutral, HOLD off.
+  ASSERT_EQ(udp(g.setpoint(0, 0, 500, sd::kSetpointFlagHold), 40),
+            sd::RxResult::kAccepted);
+  ASSERT_TRUE(link.fc_output(40, ch));
+  EXPECT_TRUE(is_neutral(ch));
+  // Fresh HOLD again, then stale: the hold output, never a throttle cut
+  // (AStaleHoldSetpointHoldsUntilTLoss).
+  ASSERT_EQ(udp(g.setpoint(1, 0, 700, sd::kSetpointFlagHold), 60),
+            sd::RxResult::kAccepted);
+  ASSERT_TRUE(link.fc_output(60, ch));
+  EXPECT_EQ(ch[sd::kRcHoldChannel], sd::kRcHoldOn);
+  EXPECT_EQ(ch[2], 1700);
+  ASSERT_TRUE(link.fc_output(60 + sd::kTFreshMs, ch));
+  EXPECT_EQ(ch[sd::kRcHoldChannel], sd::kRcHoldOn);
+  EXPECT_EQ(ch[2], 1500);
+}
+
+TEST_F(LinkTest, FcTelemetryGoesToTheSessionAndSharesTheUdpSeq) {
+  link.boot_done(0);
+  link.send_fc_telemetry(0, sd::FcTelemetry{});
+  EXPECT_TRUE(io.udp.empty()); // no session: nothing
+  Ground g;
+  ASSERT_TRUE(handshake(g, 0, 0));
+  link.send_fc_health(10, sd::FcHealth{});
+  sd::FcTelemetry m{};
+  m.range_cm = 100;
+  m.modes = sd::kModeAltHold;
+  link.send_fc_telemetry(20, m);
+  ASSERT_EQ(io.udp.size(), 2U);
+  sd::Frame f{};
+  ASSERT_TRUE(g.open(io.udp.back(), f));
+  EXPECT_EQ(f.header.type, static_cast<std::uint8_t>(MsgType::kFcTelemetry));
+  EXPECT_EQ(f.header.seq, 2U); // after FC_HEALTH's 1: one seq per transport
+  sd::FcTelemetry back{};
+  ASSERT_TRUE(sd::decode_fc_telemetry(f.payload, f.header.payload_len, back));
+  EXPECT_EQ(back.range_cm, 100);
+  EXPECT_EQ(back.modes, sd::kModeAltHold);
+  // The ground's Receiver accepts it (type, size, direction).
+  sd::Receiver rx(sd::Role::kGround, sd::Transport::kUdp);
+  ASSERT_TRUE(rx.start_session(g.session, g.keys.esp_to_ground));
+  EXPECT_TRUE(sd::is_accepted(
+      rx.receive(io.udp.back().data(), io.udp.back().size(), f)));
+}
+
+// --- #236: hold failsafe (software owner, 2026-12-10)
+// ---------------------------------------------------------------
+
+namespace {
+
+// The hold output: sticks centred, throttle 1500 us, AUX3 2000 us.
+bool is_hold(const std::uint16_t ch[sd::kRcChannels]) {
+  return ch[0] == 1500 && ch[1] == 1500 && ch[2] == 1500 && ch[3] == 1500 &&
+         ch[4] == 1500 && ch[5] == 1500 && ch[6] == 2000 && ch[7] == 1500;
+}
+
+} // namespace
+
+TEST_F(LinkTest, HoldFailsafeHoldsUntilThePilotTakesOver) {
+  Ground g;
+  stream(g);
+  // Climbing with HOLD (throttle 700 -> 1700 us) when the link goes.
+  ASSERT_EQ(udp(g.setpoint(1, 0, 700, sd::kSetpointFlagHold), 20),
+            sd::RxResult::kAccepted);
+  link.tick(270); // T_loss after the last setpoint
+  ASSERT_EQ(link.state(), EspState::kLinkFailsafe);
+  EXPECT_TRUE(link.failsafe_active());
+  EXPECT_TRUE(link.hold_failsafe());
+  // Hold, not the climb: throttle centre, for as long as the failsafe lasts.
+  // No cut after 1 s, no RC stop, also after a minute and an hour.
+  for (const std::uint32_t t : {270U, 1269U, 1270U, 5000U, 60000U, 3600000U}) {
+    ASSERT_TRUE(link.fc_output(t, ch)) << t;
+    EXPECT_TRUE(is_hold(ch)) << t;
+  }
+  EXPECT_EQ(link.state(), EspState::kLinkFailsafe); // STATE says so
+  EXPECT_EQ(events(g, sd::EventCode::kLinkFailsafeEntered), 1);
+  EXPECT_EQ(events(g, sd::EventCode::kHoldFailsafe), 1);
+}
+
+TEST_F(LinkTest, FailsafeWithoutHoldIsUnchanged) {
+  Ground g;
+  stream(g);
+  ASSERT_EQ(udp(g.setpoint(1, 0, 700), 20), sd::RxResult::kAccepted);
+  link.tick(270);
+  ASSERT_EQ(link.state(), EspState::kLinkFailsafe);
+  EXPECT_FALSE(link.hold_failsafe());
+  ASSERT_TRUE(link.fc_output(1269, ch));
+  EXPECT_TRUE(is_neutral(ch)); // throttle cut, AUX3 1500
+  EXPECT_FALSE(link.fc_output(1270, ch));
+  EXPECT_FALSE(link.fc_output(60000, ch));
+  EXPECT_EQ(events(g, sd::EventCode::kHoldFailsafe), 0);
+}
+
+TEST_F(LinkTest, ANeutralSetpointWithHoldIsNoHoldFailsafe) {
+  // HOLD was not in force on the FC (mode 0 sends neutral): ADR-004 output.
+  Ground g;
+  stream(g);
+  ASSERT_EQ(udp(g.setpoint(0, 0, 500, sd::kSetpointFlagHold), 20),
+            sd::RxResult::kAccepted);
+  link.tick(270);
+  ASSERT_EQ(link.state(), EspState::kLinkFailsafe);
+  EXPECT_FALSE(link.hold_failsafe());
+  ASSERT_TRUE(link.fc_output(300, ch));
+  EXPECT_TRUE(is_neutral(ch));
+  EXPECT_FALSE(link.fc_output(1270, ch));
+}
+
+TEST_F(LinkTest, ByeWithHoldAlsoHolds) {
+  Ground g;
+  stream(g);
+  ASSERT_EQ(udp(g.setpoint(1, 0, 500, sd::kSetpointFlagHold), 20),
+            sd::RxResult::kAccepted);
+  tcp(0, g.tcp(MsgType::kBye, u8(0)), 30);
+  EXPECT_EQ(link.state(), EspState::kNoSession);
+  EXPECT_TRUE(link.hold_failsafe());
+  ASSERT_TRUE(link.fc_output(60000, ch));
+  EXPECT_TRUE(is_hold(ch));
+}
+
+TEST_F(LinkTest, ANewSessionsArmKeepsHoldingUntilItsFirstAttitudeSetpoint) {
+  Ground g;
+  stream(g);
+  ASSERT_EQ(udp(g.setpoint(1, 0, 500, sd::kSetpointFlagHold), 20),
+            sd::RxResult::kAccepted);
+  link.tick(270);
+  ASSERT_TRUE(link.hold_failsafe());
+  // A new ground connects and confirms its session: the output keeps
+  // holding, and the new ground is told (FAILSAFE_OUTPUT_ACTIVE + HOLD).
+  Ground g2(0x33);
+  ASSERT_TRUE(handshake(g2, 1, 1000));
+  tcp(1, g2.tcp(MsgType::kConfigGet, config_kv(0x01, 0)), 1010); // confirms
+  ASSERT_EQ(link.session_id(), g2.session);
+  EXPECT_EQ(link.state(), EspState::kSessionIdle);
+  EXPECT_TRUE(link.hold_failsafe());
+  EXPECT_GE(events(g2, sd::EventCode::kHoldFailsafe), 1);
+  ASSERT_TRUE(link.fc_output(5000, ch));
+  EXPECT_TRUE(is_hold(ch));
+  // Its ARM OK ends the failsafe, but not the hold: the hold output until
+  // its first mode 1 setpoint, never a throttle cut. Mode 0 keeps it.
+  tcp(1, g2.tcp(MsgType::kArmControlRequest, u8(kMask)), 5010);
+  ASSERT_EQ(link.state(), EspState::kStreaming);
+  EXPECT_FALSE(link.failsafe_active());
+  EXPECT_FALSE(link.hold_failsafe());
+  EXPECT_TRUE(link.hold_pending());
+  ASSERT_TRUE(link.fc_output(5020, ch));
+  EXPECT_TRUE(is_hold(ch));
+  ASSERT_EQ(udp(g2.setpoint(0), 5025), sd::RxResult::kAccepted);
+  ASSERT_TRUE(link.fc_output(5025, ch));
+  EXPECT_TRUE(is_hold(ch));
+  EXPECT_TRUE(link.hold_pending());
+  // The first mode 1 setpoint (here without HOLD) is followed.
+  ASSERT_EQ(udp(g2.setpoint(1, 1000, 500), 5030), sd::RxResult::kAccepted);
+  EXPECT_FALSE(link.hold_pending());
+  ASSERT_TRUE(link.fc_output(5030, ch));
+  EXPECT_EQ(ch[0], 2000);
+  EXPECT_EQ(ch[sd::kRcHoldChannel], sd::kRcHoldOff);
+  // A later link loss without HOLD is the ADR-004 output again.
+  link.tick(5280);
+  ASSERT_EQ(link.state(), EspState::kLinkFailsafe);
+  EXPECT_FALSE(link.hold_failsafe());
+  EXPECT_FALSE(link.fc_output(6280, ch));
+}
+
+// #236: between T_fresh and T_loss a stale HOLD setpoint sends the hold
+// output, never the throttle cut; without HOLD it is neutral as before.
+TEST_F(LinkTest, AStaleHoldSetpointHoldsUntilTLoss) {
+  Ground g;
+  stream(g);
+  ASSERT_EQ(udp(g.setpoint(1, 300, 700, sd::kSetpointFlagHold), 20),
+            sd::RxResult::kAccepted);
+  ASSERT_TRUE(link.fc_output(20 + sd::kTFreshMs - 1, ch));
+  EXPECT_EQ(ch[0], 1650); // still fresh: the setpoint itself
+  for (const std::uint32_t t : {20 + sd::kTFreshMs, 20 + sd::kTLossMs - 1}) {
+    ASSERT_TRUE(link.fc_output(t, ch)) << t;
+    EXPECT_EQ(link.state(), EspState::kStreaming) << t;
+    EXPECT_TRUE(is_hold(ch)) << t; // centred, throttle 1500, AUX3 2000
+  }
+  ASSERT_TRUE(link.fc_output(20 + sd::kTLossMs, ch)); // T_loss: failsafe
+  EXPECT_EQ(link.state(), EspState::kLinkFailsafe);
+  EXPECT_TRUE(is_hold(ch));
+}
+
+TEST_F(LinkTest, AStaleSetpointWithoutHoldIsNeutral) {
+  Ground g;
+  stream(g);
+  ASSERT_EQ(udp(g.setpoint(1, 300, 700), 20), sd::RxResult::kAccepted);
+  for (const std::uint32_t t : {20 + sd::kTFreshMs, 20 + sd::kTLossMs - 1}) {
+    ASSERT_TRUE(link.fc_output(t, ch)) << t;
+    EXPECT_EQ(link.state(), EspState::kStreaming) << t;
+    EXPECT_TRUE(is_neutral(ch)) << t;
+  }
+  // A stale mode 0 setpoint with HOLD is neutral too.
+  ASSERT_EQ(udp(g.setpoint(0, 0, 500, sd::kSetpointFlagHold), 300),
+            sd::RxResult::kAccepted);
+  ASSERT_TRUE(link.fc_output(300 + sd::kTFreshMs, ch));
+  EXPECT_TRUE(is_neutral(ch));
+}
+
+// #236 (safety review): RESUME during a hold failsafe never cuts the throttle.
+TEST_F(LinkTest, ResumeWhileHoldingKeepsHoldingUntilAnAttitudeSetpoint) {
+  Ground g;
+  stream(g);
+  ASSERT_EQ(udp(g.setpoint(1, 0, 500, sd::kSetpointFlagHold), 20),
+            sd::RxResult::kAccepted);
+  link.tick(270);
+  ASSERT_TRUE(link.hold_failsafe());
+  // The ground is back and streams neutral (mode 0) for RESUME: still hold.
+  for (std::uint32_t t = 300; t <= 900; t += 20) {
+    ASSERT_EQ(udp(g.setpoint(0), t), sd::RxResult::kAccepted);
+    ASSERT_TRUE(link.fc_output(t, ch));
+    EXPECT_TRUE(is_hold(ch)) << t;
+  }
+  tcp(0, g.tcp(MsgType::kResumeRequest), 905);
+  ASSERT_EQ(last_ack(g, MsgType::kResumeAck),
+            static_cast<std::uint8_t>(sd::AckResult::kOk));
+  ASSERT_EQ(link.state(), EspState::kStreaming);
+  EXPECT_FALSE(link.failsafe_active());
+  EXPECT_TRUE(link.hold_pending());
+  // Before the fix: neutral here, a throttle cut at 1 m.
+  ASSERT_TRUE(link.fc_output(905, ch));
+  EXPECT_TRUE(is_hold(ch));
+  ASSERT_EQ(udp(g.setpoint(0), 920), sd::RxResult::kAccepted);
+  ASSERT_TRUE(link.fc_output(920, ch));
+  EXPECT_TRUE(is_hold(ch));
+  // The first mode 1 setpoint with HOLD (climb, 1600 us) is followed.
+  ASSERT_EQ(udp(g.setpoint(1, 0, 600, sd::kSetpointFlagHold), 940),
+            sd::RxResult::kAccepted);
+  EXPECT_FALSE(link.hold_pending());
+  ASSERT_TRUE(link.fc_output(940, ch));
+  EXPECT_EQ(ch[2], 1600);
+  EXPECT_EQ(ch[sd::kRcHoldChannel], sd::kRcHoldOn);
+}
+
+TEST_F(LinkTest, APendingHoldLostAgainIsAHoldFailsafe) {
+  Ground g;
+  stream(g);
+  ASSERT_EQ(udp(g.setpoint(1, 0, 500, sd::kSetpointFlagHold), 20),
+            sd::RxResult::kAccepted);
+  link.tick(270);
+  for (std::uint32_t t = 300; t <= 900; t += 20) {
+    ASSERT_EQ(udp(g.setpoint(0), t), sd::RxResult::kAccepted);
+  }
+  tcp(0, g.tcp(MsgType::kResumeRequest), 905);
+  ASSERT_TRUE(link.hold_pending());
+  // No attitude setpoint follows: T_loss -> the hold failsafe again.
+  link.tick(905 + sd::kTLossMs);
+  ASSERT_EQ(link.state(), EspState::kLinkFailsafe);
+  EXPECT_TRUE(link.hold_failsafe());
+  EXPECT_FALSE(link.hold_pending());
+  ASSERT_TRUE(link.fc_output(60000, ch));
+  EXPECT_TRUE(is_hold(ch));
+}
+
+TEST_F(LinkTest, ASessionSwitchFromStreamingWithHoldHolds) {
+  Ground g;
+  stream(g);
+  for (std::uint32_t t = 20; t < 600; t += 20) {
+    ASSERT_EQ(udp(g.setpoint(1, 0, 500, sd::kSetpointFlagHold), t),
+              sd::RxResult::kAccepted);
+  }
+  Ground g2(0x33);
+  ASSERT_TRUE(handshake(g2, 1, 600));
+  tcp(1, g2.tcp(MsgType::kConfigGet, config_kv(0x01, 0)), 610); // confirms
+  ASSERT_EQ(link.session_id(), g2.session);
+  EXPECT_EQ(link.state(), EspState::kSessionIdle);
+  EXPECT_TRUE(link.hold_failsafe());
+  EXPECT_GE(events(g2, sd::EventCode::kHoldFailsafe), 1);
+  for (const std::uint32_t t : {610U, 2000U, 60000U}) {
+    ASSERT_TRUE(link.fc_output(t, ch)) << t;
+    EXPECT_TRUE(is_hold(ch)) << t;
+  }
+}
+
+TEST_F(LinkTest, DisarmEndsTheHoldFailsafe) {
+  Ground g;
+  stream(g);
+  ASSERT_EQ(udp(g.setpoint(1, 0, 500, sd::kSetpointFlagHold), 20),
+            sd::RxResult::kAccepted);
+  link.tick(270);
+  ASSERT_TRUE(link.hold_failsafe());
+  // Unknown (no fresh MSP_STATUS) or armed: the hold goes on.
+  link.set_fc_armed(sd::kArmedUnknown, 1000);
+  link.set_fc_armed(1, 2000);
+  EXPECT_TRUE(link.hold_failsafe());
+  ASSERT_TRUE(link.fc_output(2000, ch));
+  EXPECT_TRUE(is_hold(ch));
+  // The pilot landed and disarmed: the ADR-004 output from now on.
+  link.set_fc_armed(0, 5000);
+  EXPECT_TRUE(link.failsafe_active());
+  EXPECT_FALSE(link.hold_failsafe());
+  ASSERT_TRUE(link.fc_output(5000, ch));
+  EXPECT_TRUE(is_neutral(ch));
+  ASSERT_TRUE(link.fc_output(5999, ch));
+  EXPECT_TRUE(is_neutral(ch));
+  EXPECT_FALSE(link.fc_output(6000, ch));
+  // Armed again: the hold does not come back.
+  link.set_fc_armed(1, 7000);
+  EXPECT_FALSE(link.hold_failsafe());
+  EXPECT_FALSE(link.fc_output(60000, ch));
+}
+
+TEST_F(LinkTest, DisarmEndsAPendingHoldAndAStaleHold) {
+  Ground g;
+  stream(g);
+  ASSERT_EQ(udp(g.setpoint(1, 0, 500, sd::kSetpointFlagHold), 20),
+            sd::RxResult::kAccepted);
+  // Disarmed (bench, props off): a stale HOLD setpoint is neutral ...
+  link.set_fc_armed(0, 200);
+  ASSERT_TRUE(link.fc_output(200, ch));
+  EXPECT_TRUE(is_neutral(ch));
+  // ... and the link loss is the ADR-004 output, not a hold.
+  link.tick(270);
+  ASSERT_EQ(link.state(), EspState::kLinkFailsafe);
+  EXPECT_FALSE(link.hold_failsafe());
+  EXPECT_EQ(events(g, sd::EventCode::kHoldFailsafe), 0);
+
+  // A pending hold ends on disarm too.
+  Ground g2(0x33);
+  link.set_fc_armed(1, 1000);
+  ASSERT_TRUE(handshake(g2, 1, 1000));
+  tcp(1, g2.tcp(MsgType::kConfigGet, config_kv(0x01, 0)), 1010);
+  tcp(1, g2.tcp(MsgType::kArmControlRequest, u8(kMask)), 1020);
+  ASSERT_EQ(link.state(), EspState::kStreaming);
+  ASSERT_EQ(udp(g2.setpoint(1, 0, 500, sd::kSetpointFlagHold), 1030),
+            sd::RxResult::kAccepted);
+  link.tick(1030 + sd::kTLossMs);
+  ASSERT_TRUE(link.hold_failsafe());
+  Ground g3(0x44);
+  ASSERT_TRUE(handshake(g3, 0, 2000));
+  tcp(0, g3.tcp(MsgType::kConfigGet, config_kv(0x01, 0)), 2010);
+  tcp(0, g3.tcp(MsgType::kArmControlRequest, u8(kMask)), 2020);
+  ASSERT_TRUE(link.hold_pending());
+  link.set_fc_armed(0, 2030);
+  EXPECT_FALSE(link.hold_pending());
+  ASSERT_TRUE(link.fc_output(2030, ch));
+  EXPECT_TRUE(is_neutral(ch));
 }

@@ -221,6 +221,61 @@ bool decode_fc_health(const std::uint8_t *payload, std::size_t len,
   return true;
 }
 
+std::size_t encode_fc_telemetry(const FcTelemetry &m, std::uint8_t *out,
+                                std::size_t out_cap) {
+  if (out == nullptr || out_cap < kFcTelemetrySize) {
+    return 0;
+  }
+  constexpr std::size_t kRcAt = 8;
+  constexpr std::size_t kMotorAt = 24;
+  constexpr std::size_t kDebugAt = 32;
+  put_i16(out, m.range_cm);
+  put_i32(out + 2, m.alt_cm);
+  put_i16(out + 6, m.vario_cms);
+  for (std::size_t i = 0; i < kFcTelemetryRc; ++i) {
+    put_u16(out + kRcAt + 2 * i, m.rc[i]);
+  }
+  for (std::size_t i = 0; i < kFcTelemetryMotors; ++i) {
+    put_u16(out + kMotorAt + 2 * i, m.motor[i]);
+  }
+  for (std::size_t i = 0; i < kFcTelemetryDebug; ++i) {
+    put_i16(out + kDebugAt + 2 * i, m.debug[i]);
+  }
+  put_i16(out + 40, m.amperage_ca);
+  put_u16(out + 42, m.mah_drawn);
+  out[44] = m.modes;
+  out[45] = 0; // reserved
+  put_u16(out + 46, m.max_age_ms);
+  return kFcTelemetrySize;
+}
+
+bool decode_fc_telemetry(const std::uint8_t *payload, std::size_t len,
+                         FcTelemetry &out) {
+  if (payload == nullptr || len != kFcTelemetrySize) {
+    return false;
+  }
+  constexpr std::size_t kRcAt = 8;
+  constexpr std::size_t kMotorAt = 24;
+  constexpr std::size_t kDebugAt = 32;
+  out.range_cm = get_i16(payload);
+  out.alt_cm = get_i32(payload + 2);
+  out.vario_cms = get_i16(payload + 6);
+  for (std::size_t i = 0; i < kFcTelemetryRc; ++i) {
+    out.rc[i] = get_u16(payload + kRcAt + 2 * i);
+  }
+  for (std::size_t i = 0; i < kFcTelemetryMotors; ++i) {
+    out.motor[i] = get_u16(payload + kMotorAt + 2 * i);
+  }
+  for (std::size_t i = 0; i < kFcTelemetryDebug; ++i) {
+    out.debug[i] = get_i16(payload + kDebugAt + 2 * i);
+  }
+  out.amperage_ca = get_i16(payload + 40);
+  out.mah_drawn = get_u16(payload + 42);
+  out.modes = payload[44]; // byte 45 reserved: ignored
+  out.max_age_ms = get_u16(payload + 46);
+  return true;
+}
+
 PayloadCheck check_payload(std::uint8_t type, const std::uint8_t *payload,
                            std::size_t len) {
   std::size_t min = 0;
@@ -260,6 +315,9 @@ PayloadCheck check_payload(std::uint8_t type, const std::uint8_t *payload,
   case MsgType::kFcHealth:
     min = max = kFcHealthSize;
     break;
+  case MsgType::kFcTelemetry:
+    min = max = kFcTelemetrySize;
+    break;
   default:
     return PayloadCheck::kUnknownType;
   }
@@ -282,6 +340,7 @@ bool receives(Role role, std::uint8_t type) {
     return role == Role::kEsp;
   case MsgType::kState:
   case MsgType::kFcHealth:
+  case MsgType::kFcTelemetry:
   case MsgType::kArmControlAck:
   case MsgType::kResumeAck:
   case MsgType::kConfigAck:

@@ -222,6 +222,11 @@ bool Link::fc_output(std::uint32_t now_ms,
   if (state_ == EspState::kBoot) {
     return false;
   }
+  if (fs_active_ && fs_hold_) {
+    // #236: keep the height until the pilot takes over (SD) or ARM OK.
+    setpoint_to_rc(kHoldFailsafeSetpoint, channels);
+    return true;
+  }
   if (fs_active_) {
     // Latched, so a clock that wraps (2^32 ms) never restarts the neutral.
     if (config_.failsafe_output == FailsafeOutput::kNeutralThenStop &&
@@ -243,6 +248,17 @@ bool Link::fc_output(std::uint32_t now_ms,
   if (state_ == EspState::kStreaming && have_sp_ &&
       now_ms - last_sp_ms_ < kTFreshMs && last_sp_.mode == 1) {
     setpoint_to_rc(last_sp_, channels);
+    return true;
+  }
+  // #236 (owner's rule: with HOLD, never a throttle cut from the ESP): a
+  // stale attitude setpoint with HOLD, between T_fresh and T_loss, and a
+  // pending hold (after ARM OK / RESUME ended a hold failsafe, until the
+  // first mode 1 setpoint) send the hold output, not neutral. Not once the FC
+  // reports disarmed. Otherwise neutral, as before.
+  const bool fc_disarmed = fc_armed_ == 0;
+  const bool keep_hold = last_hold() || hold_pending_;
+  if (state_ == EspState::kStreaming && keep_hold && !fc_disarmed) {
+    setpoint_to_rc(kHoldFailsafeSetpoint, channels);
     return true;
   }
   neutral(channels);
@@ -283,6 +299,14 @@ void Link::send_fc_health(std::uint32_t now_ms, const FcHealth &health) {
   send_udp_in(MsgType::kFcHealth, payload, n, now_ms);
 }
 
+void Link::send_fc_telemetry(std::uint32_t now_ms,
+                             const FcTelemetry &telemetry) {
+  advance(now_ms);
+  std::uint8_t payload[kFcTelemetrySize];
+  const std::size_t n = encode_fc_telemetry(telemetry, payload, sizeof payload);
+  send_udp_in(MsgType::kFcTelemetry, payload, n, now_ms);
+}
+
 void Link::set_fc_alive(bool alive, std::uint32_t now_ms) {
   advance(now_ms);
   if (alive == fc_alive_) {
@@ -296,7 +320,8 @@ void Link::set_fc_alive(bool alive, std::uint32_t now_ms) {
 }
 
 // One UDP frame to the current session, with its sending key and the UDP
-// seq (STATE and FC_HEALTH share it: seq counts per transport, spec §1).
+// seq (STATE, FC_HEALTH and FC_TELEMETRY share it: seq counts per transport,
+// spec §1).
 void Link::send_udp_in(MsgType type, const std::uint8_t *payload,
                        std::size_t len, std::uint32_t now_ms) {
   Session &s = cur();
@@ -481,6 +506,9 @@ void Link::tell_failsafe_output(std::uint32_t now_ms) {
   if (fs_active_) {
     send_event(EventCode::kFailsafeOutputActive, now_ms);
   }
+  if (fs_active_ && fs_hold_) {
+    send_event(EventCode::kHoldFailsafe, now_ms); // #236: and it holds
+  }
 }
 
 // BYE from the ground, or SESSION_IDLE with no TCP and no UDP.
@@ -500,17 +528,49 @@ void Link::end_current(std::uint32_t now_ms) {
 
 void Link::enter_failsafe(std::uint32_t now_ms) {
   state_ = EspState::kLinkFailsafe;
-  start_failsafe_output(now_ms);
   neutral_run_ = false;
   ++counters_.failsafe_entered;
   send_event(EventCode::kLinkFailsafeEntered, now_ms);
+  start_failsafe_output(now_ms); // after the event: HOLD_FAILSAFE comes second
+}
+
+bool Link::last_hold() const {
+  const bool hold_flag = (last_sp_.flags & kSetpointFlagHold) != 0;
+  return have_sp_ && last_sp_.mode == 1 && hold_flag;
+}
+
+void Link::set_fc_armed(std::uint8_t armed, std::uint32_t now_ms) {
+  advance(now_ms);
+  fc_armed_ = armed;
+  const bool disarmed = armed == 0;
+  if (!disarmed) {
+    return; // armed or unknown: a hold goes on
+  }
+  // #236: the drone is down. A hold failsafe becomes the ADR-004 output,
+  // starting now (neutral 1 s, then stop).
+  hold_pending_ = false;
+  if (fs_active_ && fs_hold_) {
+    fs_hold_ = false;
+    fs_stopped_ = false;
+    fs_since_ms_ = now_ms;
+  }
 }
 
 void Link::start_failsafe_output(std::uint32_t now_ms) {
-  if (!fs_active_) {
-    fs_active_ = true;
-    fs_stopped_ = false;
-    fs_since_ms_ = now_ms;
+  if (fs_active_) {
+    return; // already running: it keeps its timeline (and its kind)
+  }
+  fs_active_ = true;
+  fs_stopped_ = false;
+  fs_since_ms_ = now_ms;
+  // #236: the hold output only if HOLD was in force on the FC: the last
+  // accepted setpoint was an attitude setpoint with HOLD, or a hold was
+  // pending; never for an FC that reports disarmed.
+  const bool fc_disarmed = fc_armed_ == 0;
+  fs_hold_ = (last_hold() || hold_pending_) && !fc_disarmed;
+  hold_pending_ = false;
+  if (fs_hold_) {
+    send_event(EventCode::kHoldFailsafe, now_ms);
   }
 }
 
@@ -559,6 +619,11 @@ void Link::handle_setpoint(const Frame &f, std::uint32_t now_ms) {
     }
   } else {
     neutral_run_ = false;
+    // #236: the first attitude setpoint after ARM OK / RESUME takes over
+    // from a pending hold.
+    if (state_ == EspState::kStreaming) {
+      hold_pending_ = false;
+    }
   }
 }
 
@@ -576,6 +641,8 @@ void Link::handle_arm(const Frame &f, std::uint32_t now_ms) {
   } else {
     state_ = EspState::kStreaming;
     ctrl_ms_ = now_ms; // no setpoint within T_loss of ARM -> LINK_FAILSAFE
+    // #236: a hold failsafe goes on as a pending hold, no throttle cut.
+    hold_pending_ = fs_active_ && fs_hold_;
     fs_active_ = false;
     stale_reported_ = false;
     // Sticks sent while control was off never reach the FC: only setpoints
@@ -607,6 +674,8 @@ void Link::handle_resume(std::uint32_t now_ms) {
   if (result == AckResult::kOk) {
     state_ = EspState::kStreaming;
     ctrl_ms_ = now_ms;
+    // #236: a hold failsafe goes on as a pending hold, no throttle cut.
+    hold_pending_ = fs_active_ && fs_hold_;
     fs_active_ = false;
     stale_reported_ = false;
     send_event(EventCode::kLinkResumed, now_ms);

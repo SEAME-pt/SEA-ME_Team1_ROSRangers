@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "sd/messages.hpp"
 #include "sd/msp.hpp"
 
 namespace sd {
@@ -28,6 +29,24 @@ constexpr std::uint32_t kApiVersionPeriodMs = 1000;
 // configuration, so 1 Hz is enough; it is also forgotten after kFcLostMs of
 // silence (a reboot), so an old list is never matched with a new STATUS.
 constexpr std::uint32_t kBoxIdsPeriodMs = 1000;
+// FC_TELEMETRY (#236): rangefinder, motors, altitude estimate, the RC the FC
+// uses and debug[], 10 Hz each, the rate FC_TELEMETRY is sent at.
+constexpr std::uint32_t kRangePeriodMs = 100;
+constexpr std::uint32_t kMotorPeriodMs = 100;
+constexpr std::uint32_t kAltitudePeriodMs = 100;
+constexpr std::uint32_t kRcReadPeriodMs = 100; // MSP_RC, not MSP_SET_RAW_RC
+constexpr std::uint32_t kDebugPeriodMs = 100;
+// MSP poll budget (#252, #236). The FC's MSP port is served once per SERIAL
+// task pass: serial_update_rate_hz = 500 on the drone (diff_all 2026-12-09),
+// so an exchange takes about 0.5 ms (request) + up to 2 ms (the next pass) +
+// up to 4 ms (the longest reply, MSP_RC with 18 channels, 42 bytes at
+// 115200 baud): ~3-6 ms. Per second: RC 50 + attitude 25 + status 5 +
+// analog 5 + API version 1 + box list 1 + the five 10 Hz polls 50 = 137
+// exchanges, worst case 137 * 6 ms = ~0.82 s of the UART's second, and
+// ~4 kB/s each way of its 11.5 kB/s. RC still goes ahead of every poll. At
+// the default 100 Hz (an exchange ~19 ms, #252) only ~52 fit: RC takes most
+// slots, the urgent status and box list keep override_state() known, and the
+// other polls get the slots left in turn (most overdue first).
 // override_state() needs an MSP_STATUS younger than this (polled at 5 Hz).
 constexpr std::uint32_t kOverrideStatusMaxAgeMs = 500;
 // #252: Betaflight answers MSP once per SERIAL task pass (100 Hz by default),
@@ -63,8 +82,8 @@ constexpr std::uint32_t kDrainMs = kReplyTimeoutMs;
 // can never look fresh again when millis() wraps after 49.7 days.
 constexpr std::uint32_t kMaxValueAgeMs = 10000;
 // The FC counts as lost when no reply to a request came for this long (#179,
-// proposal D1). A healthy FC answers ~85 times a second (an RC ack every
-// 20 ms plus the polls), so this is ~20 missed replies in a row.
+// proposal D1). A healthy FC answers ~137 times a second (an RC ack every
+// 20 ms plus the polls, #236), so this is over 20 missed replies in a row.
 constexpr std::uint32_t kFcLostMs = 250;
 // #188 (BrunoBMFT, review of #183): the FC counts as back only after replies
 // without a timeout for this long, so a half-answering FC cannot flap
@@ -79,8 +98,9 @@ constexpr std::uint32_t kRcStableMs = 1000;
 constexpr std::uint32_t kRcMaxGapMs = 100;
 
 // The latest value of each poll and when it arrived (`*_ms`). A value never
-// received has `has_*` false.
-struct FcTelemetry {
+// received has `has_*` false. (Named FcValues since #236: FcTelemetry is the
+// FC_TELEMETRY message, messages.hpp.)
+struct FcValues {
   bool has_attitude;
   std::uint32_t attitude_ms;
   msp::Attitude attitude;
@@ -94,6 +114,22 @@ struct FcTelemetry {
   std::uint32_t api_version_ms;
   std::uint8_t api_major; // 1.46 on 4.5.1
   std::uint8_t api_minor;
+  // #236, for FC_TELEMETRY
+  bool has_range;
+  std::uint32_t range_ms;
+  msp::Rangefinder range;
+  bool has_altitude;
+  std::uint32_t altitude_ms;
+  msp::Altitude altitude;
+  bool has_rc;
+  std::uint32_t rc_ms;
+  msp::RcChannels rc;
+  bool has_motors;
+  std::uint32_t motors_ms;
+  msp::Motors motors;
+  bool has_debug;
+  std::uint32_t debug_ms;
+  msp::Debug debug;
 };
 
 // STATE.override_active (spec §3.1, #176). Only kOn means the FC takes the
@@ -162,7 +198,7 @@ public:
   // Feed every byte read from the UART.
   void on_byte(std::uint8_t byte, std::uint32_t now_ms);
 
-  const FcTelemetry &telemetry() const { return telemetry_; }
+  const FcValues &telemetry() const { return telemetry_; }
   const FcCounters &counters() const { return counters_; }
 
   // True if an MSP_STATUS arrived less than `max_age_ms` ago. The OTA gate of
@@ -174,7 +210,16 @@ public:
   // The box list was read: override_box() is the position of MSP OVERRIDE in
   // it, or -1 if the FC does not have that box.
   bool has_boxes() const { return has_boxes_; }
-  int override_box() const { return override_box_; }
+  int override_box() const { return box_pos_[kOverrideSlot]; }
+
+  // FC_TELEMETRY.modes (#236): kModeArmed from MSP_STATUS bit 0, the other
+  // kMode* bits from the MSP_STATUS flight mode flags at the positions the
+  // box list gives (like override_state()). A bit is 0 when its box is not in
+  // the list, the list is not read, or the status comes from before it. No
+  // freshness check: FC_TELEMETRY.max_age_ms tells how old the status is.
+  std::uint8_t modes() const;
+  // The FC_TELEMETRY payload (spec v1.7, #236) from the latest values.
+  FcTelemetry fc_telemetry(std::uint32_t now_ms) const;
 
 private:
   struct Poll {
@@ -191,6 +236,9 @@ private:
 
   void on_reply(const msp::Reply &reply, std::uint32_t now_ms);
   void on_box_ids(const msp::Reply &reply, std::uint32_t now_ms);
+  // A box's position in the list read last, from the same boot as the latest
+  // MSP_STATUS, is on.
+  bool box_on(std::size_t slot) const;
   void forget_boxes();
   void expire(std::uint32_t now_ms);
   bool any_poll_due(std::uint32_t now_ms) const;
@@ -208,7 +256,7 @@ private:
   // can be urgent again (0: at once).
   static std::uint32_t urgent_backoff_ms(std::uint8_t failures);
 
-  Poll polls_[5];
+  Poll polls_[10];
   bool rc_pending_ = false;
   bool poll_first_ = false; // an RC timed out: let one due poll go next
   std::uint16_t rc_[msp::kRcChannels] = {};
@@ -234,9 +282,20 @@ private:
   // When the current list was first read: a STATUS older than this may come
   // from before an FC reboot and is never matched with it.
   std::uint32_t boxes_since_ms_ = 0;
-  int override_box_ = -1;
+  // #236: the boxes looked up in the list (permanent IDs in fc_link.cpp, in
+  // slot order) and their positions (-1: not in the list). pending_pos_
+  // collects the pages of the list being read; box_pos_ is the last list read
+  // to its end.
+  static constexpr std::size_t kTrackedBoxes = 5;
+  static constexpr std::size_t kOverrideSlot = 0;
+  static constexpr std::size_t kAngleSlot = 1;
+  static constexpr std::size_t kAltHoldSlot = 2;
+  static constexpr std::size_t kPosHoldSlot = 3;
+  static constexpr std::size_t kFailsafeSlot = 4;
+  int box_pos_[kTrackedBoxes] = {-1, -1, -1, -1, -1};
+  int pending_pos_[kTrackedBoxes] = {-1, -1, -1, -1, -1};
   std::uint8_t box_page_ = 0; // the page the next MSP_BOXIDS asks for
-  FcTelemetry telemetry_ = {};
+  FcValues telemetry_ = {};
   FcCounters counters_ = {};
 };
 

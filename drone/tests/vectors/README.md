@@ -51,12 +51,12 @@ Optional fields:
 
 | File | Group | Vectors |
 |---|---|---|
-| `1_valid_frames.json` | 1 Valid frames | 15 |
+| `1_valid_frames.json` | 1 Valid frames | 18 |
 | `2_hmac.json` | 2 HMAC | 7 |
 | `3_header.json` | 3 Header | 9 |
 | `4_session.json` | 4 Session | 2 |
-| `5_sequence.json` | 5 Sequence | 6 |
-| `6_clamps.json` | 6 Clamps and mapping | 9 |
+| `5_sequence.json` | 5 Sequence | 10 |
+| `6_clamps.json` | 6 Clamps and mapping | 10 |
 | `7_config.json` | 7 Configuration | 6 |
 | `8_reserved_and_transports.json` | 8 Reserved bits and transports | 7 |
 | `9_handshake.json` | 9 Handshake | 8 |
@@ -85,6 +85,7 @@ Header fields are always `type`, `flags`, `session_id`, `seq`, `t_send_us`. Payl
 | EVENT | `code`, `text` (ASCII) |
 | SETPOINT | `mode`, `roll`, `pitch`, `yaw_rate`, `throttle`, `sp_flags` |
 | FC_HEALTH | `fc_alive`, `armed`, `arming_disable_flags`, `status_age_ms`, `attitude_age_ms`, `analog_age_ms`, `reply_age_ms`, `requests`, `replies`, `timeouts`, `bad_checksum`, `too_long`, `error_replies`, `unexpected`, `rc_sent`, `rc_replaced` (spec v1.4, #179) |
+| FC_TELEMETRY | `range_cm`, `alt_cm`, `vario_cms`, `rc` (list of 8), `motor` (list of 4), `debug` (list of 4), `amperage_ca`, `mah_drawn`, `modes`, `max_age_ms`. The reserved byte at offset 45 is sent as 0 and is not a field (spec v1.7, #236) |
 | STATE | `esp_state`, `override_active`, `last_ctrl_seq`, `last_ctrl_t_send_us`, `roll`, `pitch`, `heading`, `vbat`, `flow_x`, `flow_y`, `flow_quality`, `flow_status`, `rx_rejected`, `msp_errors` |
 
 Code values for results, BYE reasons, EVENT codes and `esp_state` are the ones in spec §3.1 (decided on #142, 2026-11-05).
@@ -117,7 +118,7 @@ tag      fb 70 3d 82 4f 5b 58 9e
 
 ## 3. The groups, with one example each
 
-### Group 1: Valid frames (15 vectors)
+### Group 1: Valid frames (18 vectors)
 
 One per message type, plus `bye_replaced` and `resume_ack_wrong_state` with non-zero codes. All `accept`. Vector names are `<message type>_<what is special>`:
 
@@ -137,6 +138,7 @@ One per message type, plus `bye_replaced` and `resume_ack_wrong_state` with non-
 | SETPOINT | `setpoint_attitude_basic` (the example below) |
 | STATE | `state_streaming` |
 | FC_HEALTH | `fc_health_fc_lost` (spec v1.4, #179: not alive, armed unknown, ages saturated or unknown) |
+| FC_TELEMETRY | `fc_telemetry_holding` (spec v1.7, #236: holding 1 m, modes 0x1F), `fc_telemetry_nothing_received` (range_cm −1, max_age_ms 0xFFFF) |
 
 Proves: the byte layout is the same on both sides.
 
@@ -230,9 +232,9 @@ Example: neutral setpoints with seq 1, 2, 2 (exact replay), 3:
 }
 ```
 
-### Group 6: Clamps and channel mapping, spec §4–5 (9 vectors)
+### Group 6: Clamps and channel mapping, spec §4–5 (10 vectors)
 
-`map_min` (−1000 and throttle 0 → 1000 µs), `map_center` (0 → 1500 µs), `map_max` (+1000 and throttle 1000 → 2000 µs), `clamp_over` (+1500 → 2000 µs), `clamp_under` (−32768 and throttle −50 → 1000 µs), `throttle_map` (250 → 1250 µs), `odd_values_round_toward_center` (1 and −1 → 1500 µs, 999 → 1999 µs), `aux_always_neutral` (aux1–4 always 1500 µs), and `mode_2_then_same_seq` (steps: seq 1 with mode 2 → `reject:bad_mode`, then a valid seq 1 → accept, so the refused frame used up nothing; spec §4 rule 4 as decided in #142).
+`map_min` (−1000 and throttle 0 → 1000 µs), `map_center` (0 → 1500 µs), `map_max` (+1000 and throttle 1000 → 2000 µs), `clamp_over` (+1500 → 2000 µs), `clamp_under` (−32768 and throttle −50 → 1000 µs), `throttle_map` (250 → 1250 µs), `odd_values_round_toward_center` (1 and −1 → 1500 µs, 999 → 1999 µs), `aux_always_neutral` (aux1–4 at 1500 µs with flags 0), `hold_flag_aux3_high` (SETPOINT.flags bit 0 HOLD → aux3 2000 µs, the others 1500 µs; spec v1.7, #236), and `mode_2_then_same_seq` (steps: seq 1 with mode 2 → `reject:bad_mode`, then a valid seq 1 → accept, so the refused frame used up nothing; spec §4 rule 4 as decided in #142).
 
 Proves: the ESP turns a setpoint into the right RC channels for `MSP_SET_RAW_RC` (8 channels, AETR order: roll, pitch, throttle, yaw, aux1–4), and never sends a value outside the allowed range.
 
@@ -296,7 +298,7 @@ Proves: both sides put the same number in `result` and the same `value` (current
 
 ### Group 8: Reserved bits and transports (7 vectors)
 
-- `header_flags_bit0_ignored`, `setpoint_flags_nonzero_ignored`: the reserved bits are accepted and ignored.
+- `header_flags_bit0_ignored`, `setpoint_flags_nonzero_ignored`: the reserved bits are accepted and ignored. Since spec v1.7 (2026-12-10, #236) SETPOINT.flags bit 0 is HOLD, so 0xFF also turns HOLD on (aux3, group 6); bits 1–7 stay reserved and ignored.
 - `hello_ack_signed_with_psk` (accept with the PSK) and `hello_ack_signed_with_session_key` (`reject:bad_tag` when checked with the PSK).
 - `tcp_and_udp_seq_apart` (steps): UDP 1, TCP 2, UDP 2, TCP 3 accepted, then TCP 2 again `reject:old_seq`. The TCP Receiver starts at 1 because `HELLO` used seq 1.
 - `frame_on_the_wrong_transport` (steps): an ARM_CONTROL_REQUEST accepted on TCP is `reject:wrong_transport` when replayed on UDP, and so is a SETPOINT sent on TCP. Both transports share the direction keys, so each Receiver accepts only its own types (spec §2).
