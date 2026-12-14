@@ -19,7 +19,8 @@ snap() { cursor=""; while :; do  # prints one JSON line per item
   echo "$r" | jq -c '.data.node.items.nodes[] | {id, n:.content.number, t:.fieldValueByName.title}'
   [ "$(echo "$r" | jq -r .data.node.items.pageInfo.hasNextPage)" = true ] || break
   cursor=$(echo "$r" | jq -r .data.node.items.pageInfo.endCursor); done; }
-snap > before.jsonl || echo STOP: do not change the Sprint field without a full snapshot
+# exit ends the shell on purpose: step 2 must never run on a partial snapshot
+snap > before.jsonl || { echo 'STOP: snapshot incomplete, rerun snap before changing the Sprint field' >&2; exit 1; }
 ```
 
 ## 2. Add the iterations
@@ -36,7 +37,7 @@ A gap between iterations (a break) is fine: give each iteration its own `startDa
 ## 3. Verify
 
 ```bash
-snap > after.jsonl
+snap > after.jsonl || { echo 'STOP: verify snapshot incomplete, rerun snap; do not restore anything yet' >&2; exit 1; }
 diff <(jq -r '"\(.id) \(.t)"' before.jsonl | sort) <(jq -r '"\(.id) \(.t)"' after.jsonl | sort)
 ```
 
