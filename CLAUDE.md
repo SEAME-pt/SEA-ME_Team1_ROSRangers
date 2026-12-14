@@ -24,7 +24,7 @@ The documentation is an Obsidian vault in `docs/`. Check the relevant ADR before
 | `drone/ground/src/bringup/ground_bringup/` | The modes (demo, real, sim): launch files and parameter files (`config/<mode>.yaml`), no code. The containers read the same parameter files |
 | `drone/tests/{sitl,hil,vectors,ros,tools}/` | SITL tests, HIL bench tests, golden test vectors shared by C++ and Python, ROS integration tests, bench tool unit tests |
 | `drone/tools/bench/` | Bench tools (no ROS): `seame.py`, `esp_at.py`, `msp_check.py`, `fc_cli.py`, `ground_link.py` … (`README.md`, `COMMANDS.md`). Root `scripts/` keeps only repo tooling (`sync-labels.sh`) |
-| `.claude/agents/` | Claude Code subagents: `docs-reviewer`, `docs-code-snippets` |
+| `.claude/agents/` | Claude Code subagents: `challenger`, `docs-reviewer`, `docs-code-snippets` |
 | `.claude/skills/` | Claude Code skills: `new-issue`, `new-sprint`, `new-adr`, `incident-report`. The steps live there, not in this file |
 
 ## Where to look in the docs
@@ -136,11 +136,16 @@ Golden vectors: once committed, `drone/tests/vectors/*.json` are the source of t
 
 - Write code a teammate can read at a glance: `if`/`else` with named intermediate variables, not nested or packed ternaries or chained assignments (`a = b = 0`). Shifts are fine when they read plainly and are commented (byte packing in the protocol library, `16u << octave`); replace a bit trick that needs decoding (`__builtin_clz`, packed shift-and-mask expressions) with a loop or named steps. When math is unavoidable, a comment shows it with a worked example.
 
+## Challenge every code change
+
+After any change to code, config, CI or tests, including the shell in `.claude/skills/` and `.claude/agents/` (not docs-only changes), run the `challenger` subagent before committing or calling the work done. Tell it what you changed and why, but let it read the diff itself. Answer each of its findings and questions with evidence (a test run, a grep, a file and line): fix it, or say why it is not a problem. Then tell the user what it raised and what you did about each point. If you fixed something, run it once more on the new diff; whatever it still raises goes to the user instead of another round.
+
 ## Gotchas
 
 - `Closes #N` does not close issues on PRs into `dev` by itself (see `close-linked-issues.yaml` above).
 - The sidebar "Development" links on an issue act like `Closes`. They can only be removed in the browser.
 - Use `gh` from cli.github.com, not Ubuntu's apt version (2.4 has no `gh project`/`gh label`, and `gh pr edit` breaks). Board and field changes go through `gh api graphql`. The board's view grouping and workflow targets can only be changed in the UI.
+- Skill files must not use shell positional parameters (`$1`, `$2` …): Claude Code replaces them with the skill's arguments. Use named variables.
 - Granting people access (project collaborators, repo permissions) is blocked in auto mode. Ask the user to do it in the UI.
 
 ## Safety

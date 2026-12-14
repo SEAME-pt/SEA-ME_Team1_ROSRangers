@@ -12,14 +12,14 @@ Board: Project #111, node `PVT_kwDOCx6Z1M4Bm4OL`, Sprint field `PVTIF_lADOCx6Z1M
 `updateProjectV2Field` replaces the whole iteration list. An old iteration you do not pass back (with its `id`) is deleted, and every item in it loses its Sprint value. Save a snapshot, archived items included:
 
 ```bash
-snap() { cursor=""; : > "$1"; while :; do
+snap() { cursor=""; while :; do  # prints one JSON line per item
   args=(-f query='query($c:String){node(id:"PVT_kwDOCx6Z1M4Bm4OL"){... on ProjectV2{items(first:100,after:$c,archivedStates:[ARCHIVED,NOT_ARCHIVED]){pageInfo{hasNextPage endCursor} nodes{id content{... on Issue{number} ... on PullRequest{number}} fieldValueByName(name:"Sprint"){... on ProjectV2ItemFieldIterationValue{iterationId title}}}}}}}')
   [ -n "$cursor" ] && args+=(-f c="$cursor")
   r=$(gh api graphql "${args[@]}")
-  echo "$r" | jq -c '.data.node.items.nodes[] | {id, n:.content.number, t:.fieldValueByName.title}' >> "$1"
+  echo "$r" | jq -c '.data.node.items.nodes[] | {id, n:.content.number, t:.fieldValueByName.title}'
   [ "$(echo "$r" | jq -r .data.node.items.pageInfo.hasNextPage)" = true ] || break
   cursor=$(echo "$r" | jq -r .data.node.items.pageInfo.endCursor); done; }
-snap before.jsonl
+snap > before.jsonl
 ```
 
 ## 2. Add the iterations
@@ -36,7 +36,7 @@ A gap between iterations (a break) is fine: give each iteration its own `startDa
 ## 3. Verify
 
 ```bash
-snap after.jsonl
+snap > after.jsonl
 diff <(jq -r '"\(.id) \(.t)"' before.jsonl | sort) <(jq -r '"\(.id) \(.t)"' after.jsonl | sort)
 ```
 
