@@ -190,6 +190,17 @@ Tiago - Ativar o SD no comando, fazer testes de failsafes, e fazer testes do MTF
 **Blockers**
 Paulo - Drone
 
+14/Dez - 10:00/12:20
+Definir o use caso do projecto para o Module 02, exemplos no seame.02
+Falar sobre o use case, o que podemos fazer com o que temos, outras ideas.
+Discutir ideas para uses cases
+- Segurança de propriedade privada
+- Segurança de praias
+- Manutenção das casas
+- Segurança de rodovias interiores
+- Manutenção de rodovias(auto-estradas)
+Decisão de equipa: Manutenção das auto-estradas
+Verificação das auto-estradas
 ---
 
 ## Glossary
