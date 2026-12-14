@@ -17,7 +17,7 @@ Run from the repo root. The snapshots go to `/tmp/sprint-snapshot/`, outside the
 rm -rf /tmp/sprint-snapshot && mkdir -p /tmp/sprint-snapshot && .claude/skills/new-sprint/board_snapshot.sh > /tmp/sprint-snapshot/before.jsonl || echo 'STOP: snapshot incomplete'
 ```
 
-If it prints STOP, do not go on to step 2: run it again, and tell the user if it keeps failing. The script prints nothing and exits 1 when any page fails, the answer has no items list, or the board returns no items.
+If it prints STOP, do not go on to step 2: run it again, and tell the user if it keeps failing. The script prints nothing and exits 1 when any page fails, an answer is empty, has errors, has no items list or no page information, or the board returns no items.
 
 ## 2. Add the iterations
 
