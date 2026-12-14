@@ -19,7 +19,7 @@ tags:
 
 > [!success] Status: ACCEPTED
 > - Highway inspection (§2): team, 2026-12-14; accepted by the facilitators, 2026-12-14.
-> - **Update 2026-12-14**, follow and record as a second use case (§2.1): team only, 2026-12-14; not yet asked to the facilitators (#303).
+> - **Update 2026-12-14**, follow and record as a second use case (§2.1): decided by the team, then accepted by the facilitators the same day (#303). Both use cases should be in the `v0.2.0` demo if possible.
 >
 > Still open: the training data, the detections' topic and message, what flies the drone instead of gestures, and for follow and record the person detector, the follow distance and speed limits, where the recording is stored, and the `v0.2.0` split (§4).
 

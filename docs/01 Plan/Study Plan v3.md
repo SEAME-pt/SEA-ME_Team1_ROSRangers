@@ -31,7 +31,8 @@ tags: [plan]
 | Rhythm | 5 days/week, about 8 h/day per person, as in [[Study Plan v2]] §1 |
 | Team | 4 people. Track A owner BrunoBMFT (also the safety pilot), Track D owner Dot99. B, C and E have no fixed owner ([[Team Tracks]] §1) |
 | Hardware | As in Module 1 ([[Hardware Inventory]]): one flying unit with the MTF-02P on UART1 and the ESP on UART4, analog camera (Ratel 2) → VT5804 VTX → MS210x USB grabber on the ground, ground laptop, HIL Pi 4 bench |
-| Not known yet | Which ground accelerator counts as the "target accelerator" (laptop GPU, or a Raspberry Pi 5 with Hailo): [[Open Questions]] §2 Module 2. The cage delivery date (#239) |
+| Target accelerator | The ground laptop GPU (facilitators, 2026-12-14, #303) |
+| Not known yet | The cage delivery date (#239; expected 2026-12-15). The portability partner team and platform: the team chooses, not chosen yet ([[Open Questions]] §2 Module 2) |
 | Flight | Only in the netted cage, once it is set up (#239). Until then props off on the bench ([[Safety Rules]] #1, #21) |
 | Safety | [[Safety Rules]] apply to every session. Perception never arms (#5). The radio and the safety pilot always win over code |
 
@@ -204,8 +205,7 @@ The waypoint sweep (D9) needs a position on the real drone, so Module 2 has to a
 | The cage is late (#239) | No flight evidence for D7 (real), D9 (cage), and the Module 1 carry-over | Everything is built and measured in SITL and on recorded video first; real VIO drift measured props off with the drone carried along a taped path. Ask the instructors whether SITL evidence is accepted for the drone demos |
 | Analog video is noisy and has latency | Poor calibration, VIO drift, slow detection loop | Measure it in D1 and D4 early (week 2); road anomalies on the mock-up big and high-contrast |
 | No answer on the velocity source by 2027-01-08 | No closed-loop sweep on the drone | Fall back to option 1 for the cage; the SITL sweep still meets D9 |
-| Target accelerator unclear | D3 measured on the wrong board | Ask in week 1; measure on the laptop GPU meanwhile |
-| Portability needs another team's platform | D5 waits on a partner | Ask a partner team in week 2; a simulated car or arm as fallback, documented |
+| Portability needs another team's platform | D5 waits on a partner | The partner is the team's choice (#303): pick and ask one in week 2; a simulated car or arm as fallback, documented |
 | No suitable training data for road anomalies | The trained part of D8 is weak | Investigate in week 1; anomaly detection needs only normal-road images, so it carries D8 if the trained part is late |
 | The FC IMU rate through the ESP is too low for VIO | §5 option 3 is not feasible; real VIO (D7) uses the camera with a coarse IMU or none | Week-1 bench read (§4.1 B) settles it before the 2027-01-08 decision, which does not count on option 3 until then; VIO drift still measured in SITL and on recorded video |
 | Short sprints (5 and 8 are one week) | Less done than in a 2-week sprint | Plan one-week scope for them |

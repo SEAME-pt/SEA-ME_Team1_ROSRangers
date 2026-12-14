@@ -90,10 +90,10 @@ Not discussed at the Protocol Spec v0 review for lack of time (#97). Decided in 
 - [x] ~~ThoneFlow frame rate (66 vs 25 Hz), byte order and checksum (week 3, [[ThoneFlow]] §9.2).~~ Dropped 2026-11-24: the ThoneFlow is no longer used ([[ADR-016 Flow Sensor Path|ADR-016]]).
 
 ### Module 2 (2026-12-14, [[Study Plan v3]])
-- [ ] **Instructors:** which board is the "target accelerator" for the quantized model: the ground laptop GPU, or a Raspberry Pi 5 with a Hailo board? Does the lab have a Hailo board for us?
+- [x] **Instructors:** which board is the "target accelerator" for the quantized model: the ground laptop GPU, or a Raspberry Pi 5 with a Hailo board? Does the lab have a Hailo board for us? → The ground laptop GPU (2026-12-14, #303). No Hailo board needed
 - [x] **Instructors:** does a classical marker detector (for example ArUco) count as the drone's "detector pipeline"? → Moot: the facilitators accepted highway inspection with a trained detector plus anomaly detection (2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]).
-- [ ] **Instructors:** if the cage (#239) is late, is SITL and recorded-video evidence accepted for the drone demos (VIO drift, inspection sweep)?
-- [ ] **Instructors / other teams:** which team and platform for the portability proof, and is their simulation acceptable as a fallback?
+- [ ] **Instructors:** if the cage (#239) is late, is SITL and recorded-video evidence accepted for the drone demos (VIO drift, inspection sweep)? 2026-12-14: the cage is expected on 2026-12-15 and the team sets it up then, so this only matters if that date slips.
+- [ ] **Instructors / other teams:** which team and platform for the portability proof, and is their simulation acceptable as a fallback? 2026-12-14 (#303): the choice is ours, the facilitators do not assign a partner. The team has not chosen one yet
 - [ ] **Check:** does Betaflight 2026.6.2 send its own velocity or position estimate over MSP (option 2 of [[Study Plan v3]] §5)? Does it forward the MTF-02P flow to the ground (option 4)? Not checked.
 - [ ] **Check (bench, props off):** at what rate does the FC IMU / attitude reach the ground through the ESP, and with what delay against the analog video (needed for VIO, REQ-SEN-003)?
 - [ ] **Team, decide by 2027-01-08:** the source of the measured velocity on the real drone for `controller_node` ([[ADR-025 flight_interface Ground Node|ADR-025]] F1, F29; [[Study Plan v3]] §5).
@@ -107,7 +107,7 @@ Not discussed at the Protocol Spec v0 review for lack of time (#97). Decided in 
 - [ ] ROS 2 topic and message for detections (one message for both use cases?).
 - [x] One use case or two? → Two: highway inspection and follow and record, the original use case (team, 2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.1)
 - [ ] Follow and record: person detector (pretrained or trained, #314), follow distance and speed limits (#315), where the recording is stored. The followed person stands outside the cage net or is a stand-in: [[Safety Rules]] #18 already decides it.
-- [ ] Are both use cases in the `v0.2.0` demo, or is one a stretch?
+- [x] Are both use cases accepted, and are both in the `v0.2.0` demo? → Both accepted by the facilitators for Module 2 (2026-12-14, #303). Both should be shown in the `v0.2.0` demo if possible
 
 ### MTF-02P (2026-11-24)
 - [x] **Which FC UART** for the MTF-02P? → **UART1**, the only free one (team, 2026-11-24). Recorded in the [[ADR-011 FC UART Allocation|ADR-011]] update 2026-11-24; the ESP loses its spare / fallback port.
