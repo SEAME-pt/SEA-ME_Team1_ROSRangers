@@ -98,7 +98,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 |---|---|
 | All | Review this plan and the draft REQs. Read the seame-2.0 Module 2 README. Create the Sprint 5 and 6 issues from §4 with the issue forms. Ask the instructors the Module 2 questions in [[Open Questions]] §2 |
 | A | Chase the cage date (#239); prepare the cage session plan for #134 → #201 → #240 so they run the first week the cage is there |
-| B | Read which FC data the ground can get for VIO and the time offset: IMU and attitude over MSP through the ESP, at what rate, with which timestamps (no firmware change yet, a bench read) |
+| B | Read which FC data the ground can get for VIO and the time offset: IMU and attitude over MSP through the ESP, at what rate, with which timestamps (no firmware change yet, a bench read). Today the link carries `STATE` at 25 Hz with attitude only, the ESP has one MSP request in flight (about 87 requests/s in total with the FC at 500 Hz) and Wi-Fi adds a 17–19 ms median round trip with jitter ([[Architecture Document]] §4); VIO usually needs IMU samples at hundreds of Hz with tight timestamps. **This bench read decides whether §5 option 3 is feasible; if the rate is too low, option 3 is dropped** |
 | C | Design note for the detections topic (class or anomaly, coordinates, frame, timestamp, staleness), the sweep mode in `mission_node`, and what changes in the ground nodes now that gestures are gone |
 | D | CI place for perception: a package skeleton with one real test, so the job does not fail empty; how to store the dataset (versioned, not in Git if large) |
 | E | Grab frames from the MS210x grabber on the ground in ROS 2 (a camera node), record a first bag of the drone video, props off. Investigate the training data for the road detector (public road datasets, captures of a road mock-up, the sim; [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §4) |
@@ -132,7 +132,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 |---|---|
 | E | Train the road detector on the known classes (debris, accident, car stopped on the side): reproducible script, fixed seed, dataset hash, model card |
 | C | Sweep in SITL along a road in Gazebo with anomalies placed on it; the detector flags them |
-| B | The FC data agreed in §5 reaches the ground at the needed rate (firmware or ground change, behind tests; a protocol change needs an ADR) |
+| B | The FC data agreed in §5 reaches the ground at the needed rate (firmware or ground change, behind tests; a protocol change needs an ADR). Only if week 1 showed the rate is reachable: more IMU data needs a new message or new `STATE` fields (ADR) and an ESP firmware change |
 | D | Dataset and model versioning in CI (the training script runs on a small subset; the model card is checked) |
 | A | Cage flights from §3 if possible; props-off rehearsal of the sweep's takeover (SD) |
 
@@ -188,7 +188,7 @@ The waypoint sweep (D9) needs a position on the real drone, so Module 2 has to a
 |---|---|---|---|
 | 1 | Keep F29: the sweep nudges Betaflight Position Hold with roll / pitch deflections for a time, no ground velocity loop | No new estimator; Betaflight does the hold | Waypoints are open loop; the sweep cannot correct position |
 | 2 | Read Betaflight's own velocity / position estimate over MSP and publish it on `/estimate/velocity` | Same estimate Betaflight holds with | Not checked that 2026.6.2 exposes it over MSP ([[Open Questions]] §2 Module 2) |
-| 3 | VIO on the ground (drone video + FC IMU over Wi-Fi) publishes `/estimate/velocity` and the position | Is also deliverable D7 | Analog video and Wi-Fi add latency and noise; needs the time offset (REQ-SEN-003) |
+| 3 | VIO on the ground (drone video + FC IMU over Wi-Fi) publishes `/estimate/velocity` and the position | Is also deliverable D7 | Analog video and Wi-Fi add latency and noise; needs the time offset (REQ-SEN-003). The FC IMU may not reach the ground fast enough: today `STATE` is 25 Hz, attitude only; more needs a protocol change (ADR) and ESP firmware, and may still be too slow. The week-1 bench read (§4.1 B) decides whether option 3 is feasible; if the rate is too low, option 3 is dropped |
 | 4 | The MTF-02P flow and height forwarded to the ground over MSP, the ground estimates the velocity | The sensor already works on the FC | Not checked that Betaflight forwards it; duplicates Betaflight's estimator |
 
 **Decide by 2027-01-08** (week 2). The answer is a new ADR or a dated update of ADR-025; until then the controller stays inactive on the drone, and any cage sweep waits for it.
@@ -205,6 +205,7 @@ The waypoint sweep (D9) needs a position on the real drone, so Module 2 has to a
 | Target accelerator unclear | D3 measured on the wrong board | Ask in week 1; measure on the laptop GPU meanwhile |
 | Portability needs another team's platform | D5 waits on a partner | Ask a partner team in week 2; a simulated car or arm as fallback, documented |
 | No suitable training data for road anomalies | The trained part of D8 is weak | Investigate in week 1; anomaly detection needs only normal-road images, so it carries D8 if the trained part is late |
+| The FC IMU rate through the ESP is too low for VIO | §5 option 3 is not feasible; real VIO (D7) uses the camera with a coarse IMU or none | Week-1 bench read (§4.1 B) settles it before the 2027-01-08 decision, which does not count on option 3 until then; VIO drift still measured in SITL and on recorded video |
 | Short sprints (5 and 8 are one week) | Less done than in a 2-week sprint | Plan one-week scope for them |
 
 ---
