@@ -338,10 +338,10 @@ jobs:
             }
       - run: drone/ground/tools/smoke_test.sh
         env:
-          # TEMPORARY (#334): every run saves the cache, to measure it before the merge
+          # Every run reads the cache, only pushes to dev save it
           SMOKE_COMPOSE_EXTRA: >-
             -f docker-compose.ci.yml
-            -f docker-compose.ci-save.yml
+            ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && '-f docker-compose.ci-save.yml' || '' }}
 
   esp-firmware:
     needs: [lint, check-components]
