@@ -22,7 +22,7 @@ tags:
 > - **Update 2026-12-14**, follow and record as a second use case (§2.1): decided by the team, then accepted by the facilitators the same day (#303). Both use cases should be in the `v0.2.0` demo if possible.
 > - **Update 2026-12-15**, the trained classes (§2.2): Dot99, 2026-12-15 (#309); the team confirms it by approving the PR.
 >
-> Still open: the final list of training data sources, the detections' topic and message, what flies the drone instead of gestures, and for follow and record the person detector, the follow distance and speed limits, where the recording is stored, and the `v0.2.0` split (§4).
+> Still open: the final list of training data sources, the detections' topic and message, what flies the drone instead of gestures, and for follow and record the person detector, the follow distance and speed limits, and where the recording is stored (§4).
 
 ## 1. Context
 
@@ -97,7 +97,7 @@ The drone camera is expected to look mostly forward in level flight, so straight
 >
 > **Follow and record (update 2026-12-14):** [[Safety Rules]] #18 is binding: everyone except the pilot stays outside the flight area while the drone is armed. The followed person stays outside the cage net, or the target is a stand-in (a person on recorded video, a moved picture or the simulation). Any exception needs a dated update of [[Safety Rules]] first.
 
-- Module 2 deliverable `v0.2.0` is the **road-anomaly detector** and the inspection flight, no gesture model ([[Roadmap to April 2027]] §2). *Update 2026-12-14:* plus the follow-and-record flight with its person detector (§2.1); how the work is split between the two is open (§4).
+- Module 2 deliverable `v0.2.0` is the **road-anomaly detector** and the inspection flight, no gesture model ([[Roadmap to April 2027]] §2). *Update 2026-12-14:* plus the follow-and-record flight with its person detector (§2.1); how the work is split between the two is open (§4). *Update 2026-12-15:* the work by week is approved by the team ([[Study Plan v3]] §4).
 - The detector runs on the ground PC on the grabber's video, so its latency includes the analog video link. That is acceptable: it reports, it does not control.
 - Module 3: the drone publishing road anomalies in a shared frame fits scenario A (Drone + Car) ([[Roadmap to April 2027]] §5). Not decided here.
 
