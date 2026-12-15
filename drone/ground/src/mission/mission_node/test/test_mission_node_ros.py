@@ -27,12 +27,13 @@ from unittest import mock
 try:
     import rclpy
     from geometry_msgs.msg import TwistStamped
-    from mission_node.fake_flight_state import FakeFlightState
-    from mission_node.fake_intent import FakeIntent
-    from mission_node.mission_node import MissionNode
     from rclpy.executors import SingleThreadedExecutor
     from rclpy.parameter import Parameter
     from std_msgs.msg import String
+
+    from mission_node.fake_flight_state import FakeFlightState
+    from mission_node.fake_intent import FakeIntent
+    from mission_node.mission_node import MissionNode
 except ImportError:
     if os.environ.get("REQUIRE_ROS_TESTS"):
         raise
