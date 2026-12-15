@@ -71,6 +71,9 @@ HORIZON, BEEPER and USER1 (4.5.1) were not re-entered.
 
 Configuration and every change since: `drone/config/betaflight/2026.6.2/CHANGELOG.md`.
 
+> [!note] Flashing this FC (2026-12-15)
+> DFU only starts with the **battery out**: with it in, the MTF-02P on UART1 takes over the STM32 ROM bootloader ([[ADR-014 Betaflight Version|ADR-014]] update 2026-12-15). Since 2026-12-14 the FC runs the local build `seame_min1` (proposed, same update).
+
 1. Instructor permission granted (2026-10-14, [[Open Questions]]). Save `diff all` and screenshots of every tab.
 2. Configurator → Firmware Flasher → board `ODDITYRCF7AIO`, 2026.6.2, cloud build. Include CRSF and Tramp. Try ALTHOLD only if the baro is detected. It may not fit 512 KB.
 3. Full chip erase, then re-enter the settings **by hand** using the old diff as a checklist.

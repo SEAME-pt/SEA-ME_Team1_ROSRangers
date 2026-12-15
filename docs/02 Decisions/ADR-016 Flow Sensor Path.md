@@ -3,7 +3,7 @@ title: ADR-016 — ThoneFlow-3901U Integration Path
 type: adr
 status: accepted
 date: 2026-10-12
-updated: 2026-12-03
+updated: 2026-12-15
 project: SEA autonomous drone
 aliases:
   - D16
@@ -82,6 +82,29 @@ The MTF-02P is fitted on UART1 and Betaflight 2026.6.2 reads it. Three things th
 
 Bench results: 100 cm reads 97.7–99.3 cm on the carpet and the tatami. Flow quality over the carpet is 102–117 at about 50 cm, and Betaflight needs 30. The full table and the `diff all` are in `drone/config/betaflight/2026.6.2/CHANGELOG.md` (PR #271). **Not checked yet:** that the gyro compensation removes tilt in place. It is listed on #239 for the first cage flight.
 
+### Update 2026-12-15 (proposed): height from the MTF-02P only (ThiagoTEP, #236, PR #320)
+
+> [!warning] Proposal, not accepted
+> The FC is already set this way (bench only, props off). The team and the safety pilot decide whether it stays. Until then the update 2026-11-24 (`altitude_source = RANGEFINDER_PREFER`) is the decision.
+
+**What changes.** `altitude_source = RANGEFINDER_PREFER` → **`RANGEFINDER_ONLY`**, set on 2026-12-14 16:24 (`diff_all_2026-12-14_162437.txt`). Together with the [[ADR-014 Betaflight Version|ADR-014]] update 2026-12-15 (rangefinder floor 10 → 1 cm), this makes the MTF-02P the only height source, from the floor up.
+
+**Why.**
+- The barometer drifts: +123 cm in 5 min at rest (#200), and −2 to 83 cm on the bench on 2026-12-14. Under the props it is also disturbed by prop wash (§2.4).
+- `RANGEFINDER_PREFER` still fuses the barometer into the height that ALTHOLD uses. In the 2026.6.2 source the baro's weight is R 1500 cm² against 25 cm² for the rangefinder (`position_estimator.c` L83–L84, L446, L478–L482). `RANGEFINDER_ONLY` skips the barometer (L430–L431).
+
+**MTF-02P near the floor** (2026-12-14, props off, drone held level by hand over the lab floor, MSP 58):
+
+| Real height (cm) | 0 | 2 | 5 | 8 | 10 | 15 | 20 |
+|---|---|---|---|---|---|---|---|
+| MTF-02P (cm) | 1 | 1 | 2 | 2 | 4–5 | 10 | 14 |
+
+Below about 8 cm the reading hardly changes. Near the floor it reads about 6 cm low. At 100 cm it read 100.0 (#200). **Not measured yet:** 50–150 cm with `seame_min1` over the floor surface of the flight area.
+
+**Costs.**
+- With the barometer skipped, if the MTF-02P stops answering, the FC has no height. It goes invalid 2 s after the last reading (L94, L639–L640), and ALTHOLD switches off while the height is invalid (`core.c` L1166–L1185).
+- Over a surface the sensor reads badly, the height is wrong. A white table read 4–8 cm low (2026-12-03 runs, [[MTF-02P Bench Results]]).
+
 ## 3. Consequences
 
 - The parser stays a portable library ([[ADR-007 Portable Protocol Library and Custom ESP Firmware|ADR-007]]), whichever reader wins.
@@ -108,3 +131,4 @@ Bench results: 100 cm reads 97.7–99.3 cm on the carpet and the tatami. Flow qu
 | **Flow quality** | 0–255 value the MTF-02P sends with each flow reading: how well the camera sees the floor texture. Betaflight ignores flow below `poshold_opticalflow_quality_min` (30). |
 | **Position Hold** | Betaflight 2026.6 flight mode (POS HOLD) that keeps the drone over the same spot, here from the optical flow (`poshold_position_source = OPTICALFLOW_ONLY`). |
 | **OD-xx / FC-xx / TF-xx** | Open-decision IDs in PC_to_ESP, ESP_to_FC and ThoneFlow. The Decision Register shows which ADR resolves each one. |
+| **`altitude_source`** | Betaflight setting that picks the height used by ALTHOLD: `DEFAULT`, `BARO_ONLY`, `GPS_ONLY`, `RANGEFINDER_PREFER` (rangefinder weighted higher, barometer still fused) or `RANGEFINDER_ONLY` (barometer skipped). Proposed: `RANGEFINDER_ONLY` (update 2026-12-15). |

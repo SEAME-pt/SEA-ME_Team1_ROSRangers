@@ -156,7 +156,7 @@ What Betaflight 2026.6.2 does with it [SRC 8]:
 ## 5. How it is used (accepted 2026-11-24)
 
 1. **Bench, props off ([[Safety Rules]] #1):** connect to **UART1**, the only free FC UART (chosen 2026-11-24; it was the ESP's spare / fallback port, [[ADR-011 FC UART Allocation|ADR-011]] update), set MSP, check height and flow in the Configurator Sensors tab, and measure the sensor's current on the FC 5V rail, which it shares with the ESP. Dated entries in ADR-011 and ADR-016.
-2. **Flight area, pilot plus one more person ([[Safety Rules]] #4, #15, #18):** ALTHOLD with `altitude_source = RANGEFINDER_PREFER`; compare the blackbox with the barometer-only flights (GitHub #134).
+2. **Flight area, pilot plus one more person ([[Safety Rules]] #4, #15, #18):** ALTHOLD with `altitude_source = RANGEFINDER_PREFER` (proposed change to `RANGEFINDER_ONLY`: [[ADR-016 Flow Sensor Path|ADR-016]] update 2026-12-15); compare the blackbox with the barometer-only flights (GitHub #134).
 3. **Then Position Hold** with the flow: measure drift over a fixed time and tune.
 4. Then the throttle-only MSP Override stage can be proposed again ([[ADR-010 MSP Override|ADR-010]] update 2026-11-06).
 

@@ -145,11 +145,19 @@ tags:
 - New [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]: the Module 2 application is highway maintenance inspection. The drone-camera detector looks for anything on the road that should not be there or differs from normal, instead of a placeholder marker, with both a trained detector and anomaly detection. Gestures are dropped for Module 2 ([[ADR-015 Gesture Input Source|ADR-015]] update). The facilitators accept the use case. Training data, the detections' topic and what flies the drone are open ([[Open Questions]] §2).
 - [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] updated: Module 2 has **two use cases**. The original follow-and-record use case (the drone follows a person and records them, with a person detector on the drone's video) stays next to highway inspection (ADR-026 §2.1, team). Team decision only; the facilitators are asked in #303. Still no gestures. The follow target is clamped to the flight-area bounds (draft REQ-SAF-027); the followed person stays outside the cage net or is a stand-in ([[Safety Rules]] #18, binding). New draft REQs: REQ-SW-011, REQ-NAV-007, REQ-SAF-027 (#312). Follow distance and speed (#315) and the `v0.2.0` split are open.
 
-## 17. Still open
+## 17. What changed on 2026-12-15
+
+- **Proposed, not accepted** (ThiagoTEP, #236, PR #320; the team and the safety pilot decide):
+  - [[ADR-014 Betaflight Version|ADR-014]] update 2026-12-15: the FC runs `seame_min1`, a local build of 2026.6.2 with the rangefinder floor `RANGEFINDER_MIN_ALT_CM` 10 → 1. The stock floor leaves the FC height without a measurement in the first ~15 cm. Until the team decides, the cloud build stays the decision, and the FC goes back to it if the team says no.
+  - [[ADR-016 Flow Sensor Path|ADR-016]] update 2026-12-15: `altitude_source = RANGEFINDER_ONLY` (MTF-02P only, barometer skipped) instead of `RANGEFINDER_PREFER`.
+  - Evidence for both: `drone/config/betaflight/2026.6.2/CHANGELOG.md`.
+- Fact recorded in ADR-014: DFU on this FC only works with the battery out, because the MTF-02P on UART1 (PA10) takes over the STM32 ROM bootloader.
+
+## 18. Still open
 
 See [[Open Questions]] and the remaining **Open** rows in [[PC_to_ESP]] §12, [[ESP_to_FC]] §12.2 and [[ThoneFlow]] §10.2.
 
-## 18. Glossary
+## 19. Glossary
 
 | Term | Meaning |
 | --- | --- |
