@@ -20,7 +20,7 @@ tags: [plan]
 > - Status `draft` until the team reviews it at the Sprint 5 planning. Draft REQ IDs are in [[Requirements]] (REQ-SEN-002 onwards, §2).
 > - **Use case: highway maintenance inspection** (team, accepted by the facilitators, 2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]). The drone camera's detector flags anything on the road that should not be there: normal is a good road with no debris, no accident, no car stopped on the side. Detection uses both a model trained on known classes and anomaly detection against the normal road. **No gestures in Module 2**; the ground nodes are changed as the inspection needs.
 > - **Second use case: follow and record** (team, 2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.1, D10). The drone follows a person and records them, with a person detector on the same drone video. Its work by week is in §4 (proposed 2026-12-15, for the team to agree at the Sprint 5 planning): person detector and follow limits in weeks 3–4, follow mode in SITL in weeks 5–6, the measured SITL runs in week 7.
-> - Cut order if late: the cage sweep (keep the SITL sweep), polish. **Never cut safety, failsafe or CI.**
+> - Cut order if late: the cage follow flight, the cage sweep (keep both SITL runs), polish. **Never cut safety, failsafe or CI.**
 
 ---
 
@@ -125,7 +125,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | E | VIO in PX4 SITL + Gazebo: add a camera to the simulated drone, run a VIO package on it, compare with Gazebo ground truth. Calibration report draft (D1) |
 | C + E | First road detector on recorded video: anomaly detection against the normal-road reference, detections with coordinates out. Stale or missing detection → no detection (REQ-SAF-025) |
 | C | `mission_node` sweep mode in SITL: a list of waypoints, hold at each, never outside the cage bounds (REQ-SAF-026) |
-| D + E | Follow and record (D10): start the person detector spike (#314), at least two pretrained models compared on the recorded drone video |
+| E | Follow and record (D10): start the person detector spike (#314), at least two pretrained models compared on the recorded drone video |
 | D | Tests for the perception node and the sweep mode in CI; coverage gate on the new packages (REQ-SW-003) |
 | A | Cage flights from §3 if possible |
 
@@ -135,13 +135,13 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 |---|---|
 | E | Train the road detector on the known classes (debris, accident, car stopped on the side): reproducible script, fixed seed, dataset hash, model card |
 | C | Sweep in SITL along a road in Gazebo with anomalies placed on it; the detector flags them |
-| D + E | Follow and record (D10): person detector chosen, and where the recordings are stored (#314) |
+| E | Follow and record (D10): person detector chosen, and where the recordings are stored (#314) |
 | A | Follow and record (D10): follow distance and speed limits, flight-area bounds and the cage setup within [[Safety Rules]] #18 decided (#315) |
 | B | The FC data agreed in §5 reaches the ground at the needed rate (firmware or ground change, behind tests; a protocol change needs an ADR). Only if week 1 showed the rate is reachable: more IMU data needs a new message or new `STATE` fields (ADR) and an ESP firmware change |
 | D | Dataset and model versioning in CI (the training script runs on a small subset; the model card is checked) |
 | A | Cage flights from §3 if possible; props-off rehearsal of the sweep's takeover (SD) |
 
-**Demo:** calibration draft, the detector on recorded video, VIO in SITL, the training pipeline.
+**Demo:** calibration draft, the detector on recorded video, VIO in SITL, the training pipeline, the person detector chosen (#314) and the follow limits (#315).
 
 ### 4.5 Week 5 · 25–29 Jan · VIO drift and the detector in the loop
 
@@ -150,7 +150,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | E | VIO drift in SITL reported (REQ-NAV-003). VIO on recorded real drone video (props off, drone carried along a taped path) |
 | E + C | Trained detector and anomaly detection combined in the perception node, each one switchable by a parameter |
 | C | Sweep in SITL passes REQ-NAV-005 3 of 3 |
-| C | Follow mode in `mission_node` (D10), unit tests first: person detection → velocity target with the #315 limits, hold when the person is lost or stale (REQ-SAF-025), clamped to the bounds (REQ-SAF-027) |
+| C | After the sweep passes: start follow mode in `mission_node` (D10; may finish in week 6), unit tests first: person detection → velocity target with the #315 limits, hold when the person is lost or stale (REQ-SAF-025), clamped to the bounds (REQ-SAF-027) |
 | E | Person detector in the perception node, publishing detections from the drone video (REQ-SW-011); a moving person (actor or stand-in) in the Gazebo world |
 | D | First end-to-end latency plot (D4) in SITL and on recorded video |
 
@@ -165,7 +165,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | D | Power draw of the ground compute measured (REQ-PWR-002); benchmark job for the quantized model |
 | A | If the cage and the velocity source exist: props-off then cage rehearsal of the sweep at low limits, pilot on SA and SD |
 
-**Demo:** dataset + training pipeline (D2), VIO drift in SITL (D7 part 1), quantized model numbers, target coordinates from the drone video, sweep in SITL with the detector.
+**Demo:** dataset + training pipeline (D2), VIO drift in SITL (D7 part 1), quantized model numbers, target coordinates from the drone video, sweep in SITL with the detector, follow mode in SITL with the person detector (D10).
 
 *Carnival break 2027-02-08 to 2027-02-12.*
 
@@ -214,9 +214,8 @@ The waypoint sweep (D9) needs a position on the real drone, so Module 2 has to a
 | No answer on the velocity source by 2027-01-08 | No closed-loop sweep on the drone | Fall back to option 1 for the cage; the SITL sweep still meets D9 |
 | Portability needs another team's platform | D5 waits on a partner | The partner is the team's choice (#303): pick and ask one by 2027-01-22 (#325), a week before the adapter starts; a simulated car or arm as fallback, documented |
 | No suitable training data for road anomalies | The trained part of D8 is weak | Investigate in week 1; anomaly detection needs only normal-road images, so it carries D8 if the trained part is late |
-| Two use cases share tracks C and E in weeks 5–7 (sweep, follow, quantization, portability) | D9 or D10 is late | Proposed: the sweep goes first, because seame-2.0 asks for it; the follow flight stays in SITL. Check at the Sprint 7 planning |
+| Two use cases share tracks C and E in weeks 5–7 (sweep, follow, quantization, portability) | D9 or D10 is late | Proposed: the sweep goes first, because seame-2.0 asks for it; the follow flight stays in SITL. Check at the Sprint 6 demo (2027-01-22), when the #314 and #315 results are in |
 | The FC IMU rate through the ESP is too low for VIO | §5 option 3 is not feasible; real VIO (D7) uses the camera with a coarse IMU or none | Week-1 bench read (§4.1 B) settles it before the 2027-01-08 decision, which does not count on option 3 until then; VIO drift still measured in SITL and on recorded video |
-| Short sprints (5 and 8 are one week) | Less done than in a 2-week sprint | Plan one-week scope for them |
 
 ---
 
