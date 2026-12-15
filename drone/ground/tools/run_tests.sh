@@ -25,7 +25,7 @@ set -o pipefail
 ROS=${ROS:-/opt/ros/jazzy/setup.bash}
 WS=${WS:-ros2_ws}
 VENV=${VENV:-gesture-venv}
-PKGS=${PKGS:-gesture_node intent_node mission_node flight_interface ground_bringup}
+PKGS=${PKGS:-gesture_node intent_node mission_node controller_node perception_node flight_interface ground_bringup}
 TESTLOG=${TESTLOG:-logs/test}
 BUILD_DIR=${BUILD_DIR:-build}
 BF_DIR=${BF_DIR:-$BUILD_DIR/betaflight}
