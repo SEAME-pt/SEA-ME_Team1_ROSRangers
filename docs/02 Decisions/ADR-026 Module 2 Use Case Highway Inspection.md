@@ -91,7 +91,9 @@ IRD-Dataset (drone and dashcam), UAVVaste and TRANSSET were downloaded and check
 
 **Mock-up** (from the Gazebo spike, sizes are estimates): damage printouts lighter than the original photos and cut around the damage, plus unlabelled printouts of undamaged asphalt, so that the model does not learn the paper; crack lines at least 1.5 to 2 cm thick; no black debris on the dark mats.
 
-The drone camera is expected to look mostly forward in level flight, so straight-down datasets need a perspective change or our video needs a warp to a top-down view. The real camera angle is still to be measured, props off.
+**Camera angle** (measured 2026-12-15 on a table, props off, #309; the drone was assumed level). As found, the camera looked about 22° **up**: hovering at 1 m it would see no road closer than about 2.2 m. It tilts by hand, and at about 24° **down** it would see the road from about 0.5 m ahead, with the image centre at about 2.2 m; the prop guard hides anything closer. So the road detector needs the camera about 25 to 30° down. That position is not fixed yet: the camera is only held by friction.
+
+At that angle the camera looks forward and down, so angled datasets fit best; straight-down ones need a perspective change, or our video a warp to a top-down view. Not tested: whether a 1.5 cm crack line is visible in our video. The estimate is about 4 pixels wide at 1 m ahead and 2 pixels at 2 m.
 
 ## 3. Consequences
 
@@ -108,7 +110,7 @@ The drone camera is expected to look mostly forward in level flight, so straight
 
 Tracked in [[Open Questions]] §2 "Module 2: highway inspection".
 
-- Training data (update 2026-12-15, §2.2): the final source list, the camera angle, and how long a vehicle must stay still to count as stopped. Also the model's edge budget (latency, INT8).
+- Training data (update 2026-12-15, §2.2): the final source list, whether mock-up cracks are visible in our video, fixing the camera at 25 to 30° down, and how long a vehicle must stay still to count as stopped. Also the model's edge budget (latency, INT8).
 - What flies the drone over the road now that gestures are gone (for example a scripted sweep in `mission_node`), and which node changes how.
 - The ROS 2 topic and message for detections (one message for both use cases?). The requirements are drafted in [[Requirements]]: REQ-SW-006 (detections out), REQ-SAF-025 (perception never arms; stale detection → no target), REQ-SAF-026 (sweep stays inside the bounds).
 - Follow and record (update 2026-12-14): person detector (pretrained or trained, #314), follow distance and speed limits (#315), and where the recording is stored. Both use cases in the `v0.2.0` demo if possible (facilitators, 2026-12-14, #303). Draft requirements in [[Requirements]]: REQ-SW-011 (person detections out), REQ-NAV-007 (follow flight in SITL), REQ-SAF-027 (follow stays inside the bounds); REQ-SAF-025 applies to both use cases.
@@ -130,6 +132,7 @@ Decided on 2026-12-14 (answers to the first version of this list): the facilitat
 | **MS210x** | The USB video grabber that turns the drone's analog video into a webcam-like device on the ground PC. |
 | **Person detector** | The ground model that finds a person in the drone's camera image, for follow and record. |
 | **Pretraining** | Training first on a large related dataset, then finishing on our own images. |
+| **Prop guard** | The plastic ring around the propellers; its front edge shows at the bottom of the camera image. |
 | **ROS 2** | The second-generation Robot Operating System middleware used for robotics integration. |
 | **Road mock-up** | A model road in the lab or the cage, used instead of a real road. |
 | **Shared frame** | A coordinate frame that several robots agree on, so one can use positions another reports. |
