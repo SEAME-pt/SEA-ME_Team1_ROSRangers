@@ -185,7 +185,7 @@ The log is one line per SETPOINT (`session_id`, `seq`, `t_send_us`, the check's 
 
 ## 5. Related pages
 
-- [[ESP_to_FC]] §10–§11 · [[PC_to_ESP]] §9.2 · [[Testing Strategy]] · [[Wiring and Pinout]] · [[Safety Rules]]
+- [[ESP_to_FC]] §10–§11 · [[PC_to_ESP]] §9.2 · [[Testing Strategy]] · [[Wiring and Pinout]] · [[Safety Rules]] · [[FC Data Bench Read]] (FC data for VIO, #305)
 
 ## 6. Glossary
 
