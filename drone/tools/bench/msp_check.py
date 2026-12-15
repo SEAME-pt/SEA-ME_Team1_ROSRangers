@@ -15,6 +15,7 @@ Examples:
   python3 drone/tools/bench/msp_check.py info                       # cycle 1b: FC through the bridge
   python3 drone/tools/bench/msp_check.py ping -n 1000 --rate 50 --csv bridge_fc.csv
   python3 drone/tools/bench/msp_check.py attitude
+  python3 drone/tools/bench/msp_check.py --usb ping --cmd imu --rate 100 --duration 120 --csv a1_imu_100.csv
   python3 drone/tools/bench/msp_check.py fake-fc                    # only the fake FC, on the ESP USB port
 
 Bench test plan (vault: ESP Bench Test Plan). The ESP is now soldered to the FC: run
@@ -69,6 +70,20 @@ FAKE_ANSWERS = {
     msp.MSP_STATUS: struct.pack("<HHHI", 125, 0, 0x23, 0) + bytes(5),
     msp.MSP_ATTITUDE: struct.pack("<hhh", 0, 0, 0),
     msp.MSP_ANALOG: bytes([0]),
+    msp.MSP_RAW_IMU: struct.pack("<9h", 0, 0, 2048, 0, 0, 0, 0, 0, 0),
+    msp.MSP_ALTITUDE: struct.pack("<ih", 0, 0),
+    msp.MSP_ATTITUDE_QUATERNION: struct.pack("<hhhh", 32767, 0, 0, 0),
+    msp.MSP_DEBUG: bytes(16),
+}
+
+# `ping --cmd`: the reads the FC data bench read times (#305, vault: FC Data Bench Read).
+PING_COMMANDS = {
+    "api": msp.MSP_API_VERSION,
+    "imu": msp.MSP_RAW_IMU,
+    "attitude": msp.MSP_ATTITUDE,
+    "altitude": msp.MSP_ALTITUDE,
+    "quaternion": msp.MSP_ATTITUDE_QUATERNION,
+    "debug": msp.MSP_DEBUG,
 }
 
 
@@ -106,26 +121,45 @@ STREAM_COMMANDS = (
 T_LOSS_MS = 250  # initial loss timeout, ADR-004 / OD-07 in PC_to_ESP
 
 
-def run_ping(client, n, rate, timeout, quiet=False, answer_times=None):
+def run_ping(
+    client,
+    n,
+    rate,
+    timeout,
+    quiet=False,
+    answer_times=None,
+    cmd=msp.MSP_API_VERSION,
+):
+    """One request at a time. With a `cmd` other than MSP_API_VERSION, each record
+    also keeps the decoded answer in "values", so the CSV shows what the FC sent."""
     rtts, lost, records = [], 0, []
     period = 1.0 / rate if rate else 0
+    keep_values = cmd != msp.MSP_API_VERSION
+    last_values = ""
     try:
         for i in range(n):
             t_next = time.perf_counter() + period
-            f, rtt = client.request(msp.MSP_API_VERSION, timeout)
+            f, rtt = client.request(cmd, timeout)
             if f is None:
                 lost += 1
-                records.append({"request": i + 1, "status": "timeout", "rtt_ms": ""})
+                record = {"request": i + 1, "status": "timeout", "rtt_ms": ""}
+                if keep_values:
+                    record["values"] = ""
             else:
                 rtt_ms = rtt * 1000
                 rtts.append(rtt_ms)
-                records.append(
-                    {"request": i + 1, "status": "ok", "rtt_ms": f"{rtt_ms:.3f}"}
-                )
+                record = {"request": i + 1, "status": "ok", "rtt_ms": f"{rtt_ms:.3f}"}
+                if keep_values:
+                    last_values = str(msp.decode(f.cmd, f.payload))
+                    record["values"] = last_values
                 if answer_times is not None:
                     answer_times.append(time.perf_counter())
+            records.append(record)
             if not quiet and (i + 1) % max(1, n // 10) == 0:
-                print(f"  {i + 1}/{n}", flush=True)
+                if keep_values:
+                    print(f"  {i + 1}/{n}  {last_values}", flush=True)
+                else:
+                    print(f"  {i + 1}/{n}", flush=True)
             time.sleep(max(0.0, t_next - time.perf_counter()))
     except KeyboardInterrupt:
         pass
@@ -133,12 +167,21 @@ def run_ping(client, n, rate, timeout, quiet=False, answer_times=None):
 
 
 def run_stream(
-    client, n, rate, timeout, quiet=False, answer_times=None, clock=time.perf_counter
+    client,
+    n,
+    rate,
+    timeout,
+    quiet=False,
+    answer_times=None,
+    clock=time.perf_counter,
+    commands=STREAM_COMMANDS,
 ):
     """Send on a fixed schedule (request i at start + i/rate) without waiting for answers.
 
     Sends and answers are logged during the run and matched afterwards (match_stream).
-    Returns (rtts, lost, records) like run_ping.
+    `commands` are sent in turn; one command alone (ping --cmd) also matches, because
+    the answers keep the order of the requests. Returns (rtts, lost, records) like
+    run_ping, without decoded values.
     """
     period = 1.0 / rate
     sends, answers = [], []
@@ -146,7 +189,7 @@ def run_stream(
     try:
         while len(sends) < n or clock() <= sends[-1][1] + timeout:
             if len(sends) < n and clock() >= start + len(sends) * period:
-                cmd = STREAM_COMMANDS[len(sends) % len(STREAM_COMMANDS)]
+                cmd = commands[len(sends) % len(commands)]
                 client.t.send(msp.encode_request(cmd))
                 sends.append((cmd, clock()))
                 if not quiet and len(sends) % max(1, n // 10) == 0:
@@ -247,10 +290,32 @@ def run_test(client, args):
     """Run ping or --stream and return (rtts, lost, records, timing metrics)."""
     answer_times = []
     t0 = time.perf_counter()
-    run = run_stream if args.stream else run_ping
-    rtts, lost, records = run(
-        client, args.n, args.rate, args.timeout, args.quiet, answer_times=answer_times
-    )
+    name = getattr(args, "msp_cmd", None)
+    if args.stream:
+        if name:
+            commands = (PING_COMMANDS[name],)
+        else:
+            commands = STREAM_COMMANDS
+        rtts, lost, records = run_stream(
+            client,
+            args.n,
+            args.rate,
+            args.timeout,
+            args.quiet,
+            answer_times=answer_times,
+            commands=commands,
+        )
+    else:
+        cmd = PING_COMMANDS[name or "api"]
+        rtts, lost, records = run_ping(
+            client,
+            args.n,
+            args.rate,
+            args.timeout,
+            args.quiet,
+            answer_times=answer_times,
+            cmd=cmd,
+        )
     extra = timing_metrics(
         answer_times, time.perf_counter() - t0, len(records), args.gap_limit
     )
@@ -312,8 +377,11 @@ def save_csv(path, records, lost, bad, extra=None):
         return
     raw_path = resolve_csv_path(path)
     raw_path.parent.mkdir(parents=True, exist_ok=True)
+    fields = ["request", "status", "rtt_ms"]
+    if records and "values" in records[0]:
+        fields.append("values")
     with raw_path.open("w", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=("request", "status", "rtt_ms"))
+        writer = csv.DictWriter(fh, fieldnames=fields)
         writer.writeheader()
         writer.writerows(records)
 
@@ -408,7 +476,11 @@ def cmd_ping(args):
     apply_duration(args)
     c, label = make_client(args)
     mode = "streamed" if args.stream else "one at a time"
-    print(f"Target: {label}, {args.n} requests at {args.rate or 'max'} Hz ({mode})")
+    name = args.msp_cmd or "api"
+    print(
+        f"Target: {label}, {args.n} {name} requests (MSP {PING_COMMANDS[name]}) "
+        f"at {args.rate or 'max'} Hz ({mode})"
+    )
     try:
         rtts, lost, records, extra = run_test(c, args)
     finally:
@@ -1086,6 +1158,14 @@ def main():
             help="print raw MSP frames sent and received",
         )
         if name == "ping":
+            p.add_argument(
+                "--cmd",
+                dest="msp_cmd",
+                choices=sorted(PING_COMMANDS),
+                help="read to time instead of MSP_API_VERSION (#305): imu=102, "
+                "attitude=108, altitude=109, quaternion=167, debug=254. Without "
+                "--stream the CSV also keeps the decoded values",
+            )
             p.add_argument(
                 "--loopback",
                 action="store_true",

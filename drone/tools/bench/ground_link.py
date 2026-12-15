@@ -38,6 +38,7 @@ keep a finger on SA. This tool never sends ARM by itself.
 from __future__ import annotations
 
 import argparse
+import csv
 import errno
 import json
 import os
@@ -151,6 +152,7 @@ class GroundLink(ground.GroundSession):
         # The clock is looked up on every call, so a test can replace now_us.
         super().__init__(psk, nonce, clock_us=lambda: now_us())
         self.last_setpoint: bytes = b""
+        self.last_header = None  # header of the last accepted UDP frame
 
     # GroundSession takes the caller's `now` (seconds) for its own logs; the
     # stamp comes from the clock above, so the bench passes 0.
@@ -235,6 +237,7 @@ class GroundLink(ground.GroundSession):
         result, f = self.rx_udp.receive(frame)
         if not is_accepted(result) or f is None:
             return None
+        self.last_header = f.header  # seq and the ESP's t_send_us, for --state-csv
         if f.header.type == MsgType.STATE:
             return decode_state(f.payload)
         if f.header.type == MsgType.FC_HEALTH:
@@ -623,6 +626,64 @@ class Sticks:
             self.sends_log.write(now, step)
 
 
+STATE_CSV_FIELDS = (
+    "ground_time_s",
+    "type",
+    "esp_seq",
+    "esp_t_send_us",
+    "esp_state",
+    "roll_deg",
+    "pitch_deg",
+    "heading_deg",
+    "vbat_v",
+)
+
+
+def state_row(ground_time_s: float, header, msg) -> dict:
+    """One --state-csv row (#305): when the frame was read on this PC
+    (monotonic s), the ESP's seq and send time, and for a STATE the attitude
+    it carried. FC_HEALTH rows leave the STATE columns empty: they are logged
+    only because STATE and FC_HEALTH share the ESP's UDP seq counter, so a
+    lost frame shows as a gap in seq across all rows."""
+    row = {
+        "ground_time_s": f"{ground_time_s:.6f}",
+        "type": "STATE",
+        "esp_seq": header.seq,
+        "esp_t_send_us": header.t_send_us,
+    }
+    if isinstance(msg, State):
+        row["esp_state"] = int(msg.esp_state)
+        row["roll_deg"] = msg.roll / 10
+        row["pitch_deg"] = msg.pitch / 10
+        row["heading_deg"] = msg.heading
+        row["vbat_v"] = msg.vbat / 100
+    else:
+        row["type"] = "FC_HEALTH"
+    return row
+
+
+class StateLog:
+    """--state-csv: every accepted STATE and FC_HEALTH, one row each (#305,
+    vault: FC Data Bench Read step B). An existing file is overwritten. The file is line-buffered, so a quit or a crash keeps
+    every row written so far. A bare file name goes into results/."""
+
+    def __init__(self, path) -> None:
+        out = pathlib.Path(path)
+        if not out.is_absolute() and out.parent == pathlib.Path("."):
+            out = REPO / "results" / out
+        out.parent.mkdir(parents=True, exist_ok=True)
+        self.path = out
+        self._fh = out.open("w", newline="", buffering=1)
+        self._writer = csv.DictWriter(self._fh, fieldnames=STATE_CSV_FIELDS)
+        self._writer.writeheader()
+
+    def write(self, ground_time_s: float, header, msg) -> None:
+        self._writer.writerow(state_row(ground_time_s, header, msg))
+
+    def close(self) -> None:
+        self._fh.close()
+
+
 def run(args) -> None:
     link = GroundLink(load_psk())
     t0 = time.monotonic()
@@ -634,6 +695,10 @@ def run(args) -> None:
     dest = (args.host, args.port)
     stdin = Stdin()
     sticks = Sticks()
+    state_log = None
+    if args.state_csv:
+        state_log = StateLog(args.state_csv)
+        log(t0, f"logging every STATE to {state_log.path}")
     udp_on = True
     last_sent = None  # time of the last SETPOINT sent
     stopped_at = None  # the last SETPOINT before `s`
@@ -694,6 +759,8 @@ def run(args) -> None:
             try:
                 while True:
                     st = link.telemetry(udp.recv(512))
+                    if state_log is not None and st is not None:
+                        state_log.write(time.monotonic(), link.last_header, st)
                     if isinstance(st, FcHealth):
                         last_health, last_health_t = st, time.monotonic()
                         continue
@@ -930,6 +997,11 @@ def main() -> None:
         "--sends-log",
         default="sends.csv",
         help="base name of `p`'s sends logs: each `p` writes a new sends_<time>.csv (#244)",
+    )
+    p.add_argument(
+        "--state-csv",
+        help="log every STATE and FC_HEALTH (read time, ESP seq and t_send_us, "
+        "attitude) to this CSV; a bare name goes into results/ (#305)",
     )
     p.add_argument(
         "--gen-psk", action="store_true", help="create a PSK in secrets.json and exit"

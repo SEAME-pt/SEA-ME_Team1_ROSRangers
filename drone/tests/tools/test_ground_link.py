@@ -437,3 +437,86 @@ def test_a_corrupt_secrets_file_is_named_not_reported_as_no_psk(tmp_path, monkey
     path.write_text("{not json")
     with pytest.raises(SystemExit, match="is not valid JSON"):
         ground_link.load_psk(path)
+
+
+def test_state_csv_logs_state_and_fc_health_with_esp_seq_and_send_time(tmp_path):
+    # #305: --state-csv keeps read time, the ESP's seq and t_send_us, and the
+    # attitude of every accepted STATE. FC_HEALTH rows are logged too: both
+    # share the ESP's UDP seq, so only the gaps across all rows are losses.
+    import csv
+
+    from sd_protocol.messages import (
+        EspState,
+        FcHealth,
+        State,
+        encode_fc_health,
+        encode_state,
+    )
+
+    link = open_link()
+    st = State(EspState.STREAMING, 0, 7, 0, 125, -40, 270, 1640, 0, 0, 0, 0, 0, 0)
+    state_frame = encode_frame(
+        Header(type=MsgType.STATE, session_id=SESSION, seq=9, t_send_us=123456),
+        encode_state(st),
+        link.keys.esp_to_ground,
+    )
+    h = FcHealth(1, 0, 0, 10, 20, 30, 40, 100, 99, 0, 0, 0, 0, 0, 50, 0)
+    health_frame = encode_frame(
+        Header(type=MsgType.FC_HEALTH, session_id=SESSION, seq=10, t_send_us=163456),
+        encode_fc_health(h),
+        link.keys.esp_to_ground,
+    )
+
+    out = tmp_path / "b1_state.csv"
+    state_log = ground_link.StateLog(out)
+    got = link.telemetry(state_frame)
+    assert got == st
+    state_log.write(12.5, link.last_header, got)
+    got = link.telemetry(health_frame)
+    assert got == h
+    state_log.write(12.54, link.last_header, got)
+    state_log.close()
+
+    rows = list(csv.DictReader(out.open()))
+    assert rows[0] == {
+        "ground_time_s": "12.500000",
+        "type": "STATE",
+        "esp_seq": "9",
+        "esp_t_send_us": "123456",
+        "esp_state": str(int(EspState.STREAMING)),
+        "roll_deg": "12.5",
+        "pitch_deg": "-4.0",
+        "heading_deg": "270",
+        "vbat_v": "16.4",
+    }
+    assert rows[1]["type"] == "FC_HEALTH"
+    assert rows[1]["esp_seq"] == "10" and rows[1]["esp_t_send_us"] == "163456"
+    assert rows[1]["roll_deg"] == "" and rows[1]["esp_state"] == ""
+
+
+def test_state_csv_bare_name_goes_into_results(monkeypatch, tmp_path):
+    monkeypatch.setattr(ground_link, "REPO", tmp_path)
+    state_log = ground_link.StateLog("b1.csv")
+    state_log.close()
+    assert state_log.path == tmp_path / "results" / "b1.csv"
+    assert state_log.path.read_text().startswith("ground_time_s,type,esp_seq,")
+
+
+def test_rejected_udp_frame_keeps_the_last_header():
+    from sd_protocol.messages import EspState, State, encode_state
+
+    link = open_link()
+    assert link.telemetry(b"\x00" * 40) is None
+    assert link.last_header is None
+    st = State(EspState.STREAMING, 0, 7, 0, 0, 0, 0, 1640, 0, 0, 0, 0, 0, 0)
+    frame = encode_frame(
+        Header(type=MsgType.STATE, session_id=SESSION, seq=5, t_send_us=1),
+        encode_state(st),
+        link.keys.esp_to_ground,
+    )
+    assert link.telemetry(frame) == st
+    # a replay of the same frame (old seq) and garbage are refused: the header
+    # of the last accepted frame stays
+    assert link.telemetry(frame) is None
+    assert link.telemetry(b"\x00" * 40) is None
+    assert link.last_header.seq == 5

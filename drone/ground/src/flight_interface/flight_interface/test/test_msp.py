@@ -134,3 +134,57 @@ def test_rc_payload_roundtrip_and_analog_rssi():
     assert msp.decode(msp.MSP_RC, msp.encode_rc(channels))["channels"] == channels
     analog = bytes([168]) + struct.pack("<HHh", 0, 512, 0)
     assert msp.decode(msp.MSP_ANALOG, analog) == {"vbat_v": 16.8, "rssi": 512}
+
+
+def test_raw_imu_decodes_nine_int16_unscaled():
+    # 1 g on Z is 2048 on the ICM-42688-P; gyro in LSB (-1475 is about
+    # -90 deg/s at 16.4 per deg/s); no magnetometer.
+    payload = struct.pack("<9h", -12, 30, 2048, 16, -1475, 0, 0, 0, 0)
+    assert msp.decode(msp.MSP_RAW_IMU, payload) == {
+        "acc": [-12, 30, 2048],
+        "gyro": [16, -1475, 0],
+        "mag": [0, 0, 0],
+    }
+
+
+def test_altitude_decodes_cm_and_signed_vario():
+    payload = struct.pack("<ih", -52, -15)
+    assert msp.decode(msp.MSP_ALTITUDE, payload) == {
+        "altitude_cm": -52,
+        "vario_cm_s": -15,
+    }
+
+
+def test_quaternion_scales_by_32767():
+    payload = struct.pack("<hhhh", 32767, 0, -32767, 16384)
+    q = msp.decode(msp.MSP_ATTITUDE_QUATERNION, payload)
+    assert q["qw"] == 1.0 and q["qx"] == 0.0 and q["qy"] == -1.0
+    assert q["qz"] == pytest.approx(0.5, abs=1e-4)
+
+
+def test_debug_decodes_eight_signed_values_and_ignores_extra_bytes():
+    values = [100, -200, 3000, -4000, 5, 6, -7, 8]
+    payload = struct.pack("<8h", *values) + b"\x01\x02"
+    assert msp.decode(msp.MSP_DEBUG, payload) == {"debug": values}
+    # A short reply (older firmware: 4 values) still decodes what is there.
+    assert msp.decode(msp.MSP_DEBUG, struct.pack("<4h", 1, 2, 3, 4)) == {
+        "debug": [1, 2, 3, 4]
+    }
+
+
+def test_short_replies_fall_back_to_raw():
+    assert msp.decode(msp.MSP_RAW_IMU, b"\x00" * 17) == {"raw": "00" * 17}
+    assert msp.decode(msp.MSP_ALTITUDE, b"\x00" * 5) == {"raw": "00" * 5}
+    assert msp.decode(msp.MSP_ATTITUDE_QUATERNION, b"\x00" * 7) == {"raw": "00" * 7}
+    assert msp.decode(msp.MSP_DEBUG, b"\x00") == {"raw": "00"}
+
+
+def test_new_reads_are_read_only_and_not_writes():
+    for cmd in (
+        msp.MSP_RAW_IMU,
+        msp.MSP_ALTITUDE,
+        msp.MSP_ATTITUDE_QUATERNION,
+        msp.MSP_DEBUG,
+    ):
+        assert cmd in msp.READ_ONLY_COMMANDS
+        assert cmd not in msp.WRITE_COMMANDS

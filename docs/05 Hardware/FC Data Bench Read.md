@@ -35,12 +35,12 @@ Read in the `2026.6.2` tag (commit `e0b7bb0`) and agreed with ThiagoTEP on PR #3
 | Vertical? | `MSP_ALTITUDE` (109): altitude in cm (u32) and vertical speed in cm/s (`USE_VARIO` is on because of the baro) | `msp/msp.c` L1422 |
 | Does the MTF-02P flow reach the ground (option 4)? | Only through `MSP_DEBUG` (254) with `debug_mode = OPTICALFLOW`. `MSP2_SENSOR_OPTICALFLOW` (0x300B) is defined but has no handler; `MSP2_SENSOR_OPTICALFLOW_MT` only goes into the FC | `sensors/opticalflow.c`, `msp/msp_protocol_v2_betaflight.h` L32 |
 | What does `MSP_DEBUG` send? | All 8 debug values, int16 (`DEBUG16_VALUE_COUNT = 8`). With `OPTICALFLOW`, all ×1000: 0–1 raw flow X/Y, 2–3 gyro X/Y (rad/s), 4–5 flow minus gyro, 6–7 the low-pass flow Position Hold uses | `build/debug.h` L25, `sensors/opticalflow.c` |
-| What does `MSP_RAW_IMU` (102) send? | 9 × int16: accelerometer (raw, 2048 LSB/g on the ICM-42688-P), gyro rounded to whole °/s, magnetometer (0: no magnetometer) | `msp/msp.c` L1223, `drivers/accgyro/accgyro_spi_icm426xx.c` L328 |
+| What does `MSP_RAW_IMU` (102) send? | 9 × int16, all in sensor units (LSB). Accelerometer: aligned, trims removed, low-pass at `acc_lpf_hz` (default 25 Hz), 2048 per g on the ICM-42688-P, 0 until the accelerometer is calibrated. Gyro: the filtered rate divided by the sensor scale, about 16.4 per °/s at 2000 °/s full scale (Betaflight calls it `gyroRateDps`, but it is not in °/s). Magnetometer: 0 (none fitted) | `msp/msp.c` L1223, `sensors/gyro_init.c` L815, `sensors/acceleration.c`, `sensors/acceleration_init.c` L121, `drivers/accgyro/accgyro_spi_icm426xx.c` L328 |
 | Attitude | `MSP_ATTITUDE` (108): roll, pitch in 0.1°, yaw in °. `MSP_ATTITUDE_QUATERNION` (167): w, x, y, z × 32767 | `msp/msp.c` L1401, L1407 |
 | Timestamps? | **None.** No MSP reply carries an FC time, so the ground stamps each sample when it arrives. That is why the delay has to be measured | `msp/msp.c` |
 
 Two things follow for VIO:
-- The gyro in `MSP_RAW_IMU` has a 1 °/s step. Fine for a coarse rotation prior, weak for a tight VIO filter.
+- `MSP_RAW_IMU` gives the **filtered** gyro (step about 0.06 °/s) and an accelerometer behind a 25 Hz low-pass. The filters add delay that a VIO filter has to know about; the raw samples at the gyro rate never leave the FC over MSP.
 - Today the gateway does not poll 102, 167 or 254 at all: the allow-list is 1, 99 (ESP only), 101, 105, 108, 110, 119, 200 (`drone/lib/protocol/include/sd/msp.hpp`). The ground gets only `STATE` at 25 Hz with attitude ([[Architecture Document]] §4).
 
 So the bench has to answer the part the source cannot: **how fast the FC answers these requests, and how much room the ESP's UART link has left.**
@@ -74,9 +74,9 @@ What the FC itself can answer. Tool: `msp_check.py --usb`.
 | A1 | `MSP_ATTITUDE` (108) and `MSP_RAW_IMU` (102), one at a time | 10, 25, 50, 100, 200 Hz, 2 min each, one request waits for its answer; then `--stream` at the same rates | Answer rate, RTT median / p99 / max, loss |
 | A2 | `MSP_ATTITUDE_QUATERNION` (167) and `MSP_ALTITUDE` (109) | 50 and 100 Hz, 2 min each | Same |
 | A3 | `MSP_DEBUG` (254) with `debug_mode = OPTICALFLOW` | 10 Hz for **10 min first** (asked by Dot99 on PR #320), then 25, 50, 100 Hz, 2 min each. Move a textured card under the MTF-02P during the run | Same, plus: do values 0–7 change with the card? Does the FC hang, and at which rate? |
-| A4 | Units check | Tilt the drone by hand to 90° roll, then turn it at a known rate (a turntable or one slow turn timed with a stopwatch) | Accelerometer reads 2048 per g on the down axis; gyro ≈ the turn rate in °/s; attitude matches the tilt. Signs as on 2026-12-14: roll + = right side down, pitch + = nose down |
+| A4 | Units check | Tilt the drone by hand to 90° roll, then turn it at a known rate (a turntable or one slow turn timed with a stopwatch) | Accelerometer reads about 2048 on the down axis (not 0: if it reads 0 the accelerometer is not calibrated); gyro ≈ 16.4 × the turn rate in °/s (confirms the scale); write down `acc_lpf_hz` from the `diff all`; attitude matches the tilt. Signs as on 2026-12-14: roll + = right side down, pitch + = nose down |
 
-Prep (bench tool, not firmware): `msp_check.py ping` sends only `MSP_API_VERSION` today. It needs a `--cmd` option (any read on a short list: 102, 108, 109, 167, 254) with a unit test in `drone/tests/tools/`.
+Tool: `msp_check.py --usb ping --cmd <imu|attitude|altitude|quaternion|debug> --rate R --duration 120 --csv fc305_A1_imu_R.csv` (added for #305; add `--stream` for the streamed runs). Without `--stream` the CSV keeps every decoded answer, which A3 and A4 need (`drone/tools/bench/COMMANDS.md`).
 
 ### Step B — what the ground gets today through the ESP
 
@@ -88,7 +88,7 @@ The baseline: `dev` gateway, no change. Tool: `ground_link.py`, neutral setpoint
 | B2 | Attitude age | Same run: tilt the drone by hand a few times | Time from the tilt seen in Betaflight Configurator (USB, if the port is free) or a video of the drone next to the ground screen, to the change in `STATE` — a first rough delay. The careful video ↔ FC offset is the week 2 run ([[Study Plan v3]] §4.2 B) |
 | B3 | ESP link load | Same run: the ESP's link log (#252 method) | MSP requests per second, RC frames per second (expected 50, none replaced at 500 Hz), oldest reply |
 
-Prep: `ground_link.py` prints `STATE` every 0.5 s but does not log it. It needs a `--state-csv` option (ground arrival time, sequence, attitude) with a unit test.
+Tool: `ground_link.py --state-csv fc305_B1_state.csv` (added for #305) logs every `STATE` with its arrival time on the PC, the ESP's `seq` and `t_send_us`, and the attitude. It also logs every `FC_HEALTH` (column `type`), because `STATE` and `FC_HEALTH` share one UDP `seq` counter (`drone/lib/protocol/src/link.cpp`): a gap in `seq` across all rows is a lost frame, a gap in `STATE` rows alone is not. The rate and interval come from the arrival times, and Wi-Fi jitter from arrival time against `t_send_us`. Two limits: `t_send_us` is the ESP's 32-bit µs clock and wraps about every 71.6 min after the ESP boots (unwrap it), and the arrival time is when the tool read the frame, so frames read in one batch get almost the same time. Use a new file name per run: the tool overwrites an existing file.
 
 ### Step C — the #320 polls (with ThiagoTEP)
 

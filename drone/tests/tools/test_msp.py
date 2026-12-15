@@ -481,3 +481,101 @@ def test_stream_with_loopback_echo():
     client = msp.Client(TimedEcho(), loopback=True)
     rtts, lost, _ = msp_check.run_stream(client, 100, 50, 0.5, quiet=True, clock=clock)
     assert lost == 0 and len(rtts) == 100
+
+
+def test_ping_cmd_requests_the_chosen_read_and_keeps_decoded_values():
+    class ImuClient:
+        def __init__(self):
+            self.commands = []
+
+        def request(self, command, timeout):
+            self.commands.append(command)
+            if len(self.commands) == 2:
+                return None, None
+            payload = msp_check.FAKE_ANSWERS[command]
+            return msp.Frame(">", command, payload), 0.004
+
+    client = ImuClient()
+    rtts, lost, records = run_ping(client, 3, 0, 0.5, quiet=True, cmd=msp.MSP_RAW_IMU)
+    assert client.commands == [msp.MSP_RAW_IMU] * 3
+    assert rtts == [4.0, 4.0] and lost == 1
+    assert records[0]["values"] == str(
+        {"acc": [0, 0, 2048], "gyro": [0, 0, 0], "mag": [0, 0, 0]}
+    )
+    assert records[1] == {
+        "request": 2,
+        "status": "timeout",
+        "rtt_ms": "",
+        "values": "",
+    }
+
+
+def test_ping_cmd_values_column_in_csv(tmp_path):
+    records = [
+        {"request": 1, "status": "ok", "rtt_ms": "4.000", "values": "{'debug': [1]}"},
+        {"request": 2, "status": "timeout", "rtt_ms": "", "values": ""},
+    ]
+    out = tmp_path / "a3.csv"
+    save_csv(str(out), records, 1, 0)
+    rows = list(csv.DictReader(out.open()))
+    assert rows[0]["values"] == "{'debug': [1]}"
+    assert rows[1]["status"] == "timeout"
+
+
+@pytest.mark.parametrize("name", sorted(msp_check.PING_COMMANDS))
+def test_every_ping_command_is_read_only_and_answered_by_the_fake_fc(name):
+    cmd = msp_check.PING_COMMANDS[name]
+    assert cmd in msp.READ_ONLY_COMMANDS
+    answer, error = msp_check.fake_answer(cmd, b"", [])
+    assert error is False
+    assert "raw" not in msp.decode(cmd, answer)
+
+
+def test_stream_with_one_command_matches_every_answer():
+    clock = FakeClock()
+    client = msp.Client(StreamFc(clock, delay=0.004))
+    rtts, lost, records = msp_check.run_stream(
+        client, 200, 100, 0.5, quiet=True, clock=clock, commands=(msp.MSP_DEBUG,)
+    )
+    assert lost == 0 and len(records) == 200
+    assert all(3 <= r <= 6 for r in rtts)
+
+
+def test_run_test_uses_the_cmd_option(monkeypatch):
+    seen = {}
+
+    def fake_ping(client, n, rate, timeout, quiet, answer_times=None, cmd=None):
+        seen["ping"] = cmd
+        return [], 0, []
+
+    def fake_stream(client, n, rate, timeout, quiet, answer_times=None, commands=()):
+        seen["stream"] = commands
+        return [], 0, []
+
+    monkeypatch.setattr(msp_check, "run_ping", fake_ping)
+    monkeypatch.setattr(msp_check, "run_stream", fake_stream)
+    args = type(
+        "Args",
+        (),
+        {
+            "n": 1,
+            "rate": 10,
+            "timeout": 0.5,
+            "quiet": True,
+            "gap_limit": 250,
+            "stream": False,
+            "msp_cmd": "quaternion",
+        },
+    )()
+    msp_check.run_test(None, args)
+    assert seen["ping"] == msp.MSP_ATTITUDE_QUATERNION
+    args.stream = True
+    args.msp_cmd = "imu"
+    msp_check.run_test(None, args)
+    assert seen["stream"] == (msp.MSP_RAW_IMU,)
+    args.msp_cmd = None
+    msp_check.run_test(None, args)
+    assert seen["stream"] == msp_check.STREAM_COMMANDS
+    args.stream = False
+    msp_check.run_test(None, args)
+    assert seen["ping"] == msp.MSP_API_VERSION
