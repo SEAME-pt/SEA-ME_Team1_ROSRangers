@@ -135,6 +135,22 @@ To fill in during the run. One row per step and rate. Logs go to `results/`, nam
 
 Then: the answers go into [[Open Questions]] §2 (Module 2) and [[Study Plan v3]] §5, and a short result comment on #305 and PR #320.
 
+### 4.1 SITL dry run (2026-12-15) — a rehearsal, not a result
+
+Step A run against Betaflight 2026.6.2 SITL on a laptop (built from the `2026.6.2` tag), through `socat` (a fake serial port to SITL's TCP 5761) with the same `msp_check.py --usb --fc-port … ping --cmd …` commands, 15 s per run (60 s for debug at 10 Hz). **The timings say nothing about the drone**: SITL runs over TCP on a PC, has no USB port, no real IMU and no flow sensor.
+
+What it confirmed:
+- Every new read answers and decodes, with the sizes read in the source: `MSP_RAW_IMU` 18 bytes, `MSP_ATTITUDE` 6, `MSP_ATTITUDE_QUATERNION` 8, `MSP_ALTITUDE` 6, `MSP_DEBUG` 16. No reply fell back to raw.
+- `set debug_mode = OPTICALFLOW` loads. Without a flow sensor the 8 debug values stay 0, as expected.
+- **The FC's reply rate follows `serial_update_rate_hz`**, as [[Verified Facts and Sources]] §2 says. At SITL's default 100 Hz, `--stream` at 200 requests/s lost 49.8 % (about 100 answers/s) and the queue pushed the RTT to 400–500 ms. With `serial_update_rate_hz = 500`, as on the drone, the same run lost nothing.
+
+What it changes in the plan:
+- **One-at-a-time `ping` cannot go faster than 1 / RTT.** In SITL the RTT was about 11 ms, so every run asked for 100 or 200 Hz reached only about 89 requests/s. On the drone, read the `effective_rate_hz` in the analytics file: a one-at-a-time run above 1 / RTT measures the RTT, not the rate. Use `--stream` for the rate.
+- **The tool itself sends at most about 165 requests/s with `--stream`** on this laptop: runs asked for 200 and 400 reached 165, and at 600 the tool fell behind (23 % "lost" while SITL at 500 Hz kept up at lower rates). So step A cannot test 200 Hz or more with this tool as it is. 100 Hz, the rate VIO needs, is within reach. Finding the FC's real reply cap above 165/s would need a faster sender.
+- At `--stream` 100 Hz the tool reached about 95 requests/s. Write down the effective rate, not the rate asked for.
+
+Logs (not in Git): the CSVs of this run stayed on the laptop that ran it.
+
 ---
 
 ## 5. Related pages
