@@ -67,7 +67,7 @@ A thing is a trained class only if it looks consistent enough to learn, we can g
 
 Repaired road is not a fault, so `repair` is not a class.
 
-**Cracks are a bonus** (proposed by Dot99, 2026-12-15; the team confirms it by approving the PR). `vehicle`, `pothole` and `debris` are what the `v0.2.0` demo must show. `crack` stays in the class list, but the demo does not depend on it: in our video a 2 cm crack is estimated at about 5 pixels wide at 1 m ahead and 3 at 2 m, which noise can hide. Mock-up cracks are therefore 3 to 5 cm wide. If a recording through the drone camera shows that even those are not visible, the class is dropped with a dated update.
+**Cracks are a bonus** (proposed by Dot99, 2026-12-15; the team confirms it by approving the PR). `vehicle`, `pothole` and `debris` are what the `v0.2.0` demo must show. `crack` stays in the class list, but the demo does not depend on it: in our video a 2 cm crack is estimated at about 5 pixels wide at 1 m ahead and 3 at 2 m, which noise can hide. Mock-up cracks are therefore 3 to 5 cm wide. If a recording through the drone camera (#330) shows that even those are not visible, the class is dropped with a dated update.
 
 **Training data.** The public dataset search is done; authors and licences to credit are in [[Dataset Credits]]. Sources (#309):
 
@@ -112,7 +112,7 @@ At that angle the camera looks forward and down, so angled datasets fit best; st
 
 Tracked in [[Open Questions]] §2 "Module 2: highway inspection".
 
-- Training data (update 2026-12-15, §2.2): the final source list, whether mock-up cracks are visible in our video, fixing the camera at 25 to 30° down, and how long a vehicle must stay still to count as stopped. Also the model's edge budget (latency, INT8).
+- Training data (update 2026-12-15, §2.2): the final source list, whether mock-up cracks are visible in our video (#330), fixing the camera at 25 to 30° down, and how long a vehicle must stay still to count as stopped. Also the model's edge budget (latency, INT8).
 - What flies the drone over the road now that gestures are gone (for example a scripted sweep in `mission_node`), and which node changes how.
 - The ROS 2 topic and message for detections (one message for both use cases?). The requirements are drafted in [[Requirements]]: REQ-SW-006 (detections out), REQ-SAF-025 (perception never arms; stale detection → no target), REQ-SAF-026 (sweep stays inside the bounds).
 - Follow and record (update 2026-12-14): person detector (pretrained or trained, #314), follow distance and speed limits (#315), and where the recording is stored. Both use cases in the `v0.2.0` demo if possible (facilitators, 2026-12-14, #303). Draft requirements in [[Requirements]]: REQ-SW-011 (person detections out), REQ-NAV-007 (follow flight in SITL), REQ-SAF-027 (follow stays inside the bounds); REQ-SAF-025 applies to both use cases.
