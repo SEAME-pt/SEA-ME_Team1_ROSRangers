@@ -25,7 +25,7 @@ tags:
 
 ## 2. Consequences
 
-- MediaPipe pulls `numpy` and OpenCV with pip. These can clash with the apt-installed ROS packages (`cv_bridge`). Keep the gesture recogniser in **its own venv/process** and talk to ROS 2 through a thin node ([[00 Gesture Pipeline|Gesture Pipeline]]).
+- MediaPipe pulls `numpy` and OpenCV with pip. These can clash with the apt-installed ROS packages (`cv_bridge`). Keep the gesture recogniser in **its own venv/process** and talk to ROS 2 through a thin node ([[00 Node Overview|Node Overview]]).
 - PX4 SITL + Gazebo support for this exact combination must be checked on the official pages before installing (not verified here).
 
 ### Update 2026-10-23: PX4 check closed
@@ -34,7 +34,7 @@ Ubuntu 24.04 + ROS 2 Jazzy + Gazebo Harmonic is the primary PX4 combination, ver
 
 ## 3. Related pages
 
-- [[00 Gesture Pipeline|Gesture Pipeline]] · [[Decision Register]]
+- [[00 Node Overview|Node Overview]] · [[Decision Register]]
 
 ## 4. Glossary
 

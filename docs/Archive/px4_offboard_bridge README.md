@@ -6,7 +6,7 @@ date: 2026-11-24
 tags: [simulation, px4, outdated]
 ---
 
-> **Outdated.** `px4_offboard_bridge` was deleted on 2026-11-24 (#199, [[ADR-025 flight_interface Ground Node|ADR-025]] F5). The simulation now flies through `controller_node` and `flight_interface`'s `px4` backend: see [[PX4 SITL Setup]] and [[07 Controller Node]]. This is its README as it was, kept as history. Don't use it as a source.
+> **Outdated.** `px4_offboard_bridge` was deleted on 2026-11-24 (#199, [[ADR-025 flight_interface Ground Node|ADR-025]] F5). The simulation now flies through `controller_node` and `flight_interface`'s `px4` backend: see [[PX4 SITL Setup]] and [[05 Controller Node]]. This is its README as it was, kept as history. Don't use it as a source.
 
 # px4_offboard_bridge (SIMULATION ONLY, #86)
 
