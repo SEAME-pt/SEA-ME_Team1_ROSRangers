@@ -19,7 +19,7 @@ tags: [plan]
 > - **Simulation first.** No props-on flight until the flight cage is in the lab ([[Safety Rules]] #21, #239). Every Module 2 behaviour is built and measured in PX4 SITL + Gazebo or on recorded video first; the cage runs only what needs real flight.
 > - Status `draft` until the team reviews it at the Sprint 5 planning. Draft REQ IDs are in [[Requirements]] (REQ-SEN-002 onwards, §2).
 > - **Use case: highway maintenance inspection** (team, accepted by the facilitators, 2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]). The drone camera's detector flags anything on the road that should not be there: normal is a good road with no debris, no accident, no car stopped on the side. Detection uses both a model trained on known classes and anomaly detection against the normal road. **No gestures in Module 2**; the ground nodes are changed as the inspection needs.
-> - **Second use case: follow and record** (team, 2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.1, D10). The drone follows a person and records them, with a person detector on the same drone video. The plan by week below is still written for highway inspection; the split of the work between the two use cases is for the Sprint 5 planning.
+> - **Second use case: follow and record** (team, 2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.1, D10). The drone follows a person and records them, with a person detector on the same drone video. Its work by week is in §4 (proposed 2026-12-15, for the team to agree at the Sprint 5 planning): person detector and follow limits in weeks 3–4, follow mode in SITL in weeks 5–6, the measured SITL runs in week 7.
 > - Cut order if late: the cage sweep (keep the SITL sweep), polish. **Never cut safety, failsafe or CI.**
 
 ---
@@ -101,7 +101,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | All | Review this plan and the draft REQs. Read the seame-2.0 Module 2 README. Create the Sprint 5 and 6 issues from §4 with the issue forms. Ask the instructors the Module 2 questions in [[Open Questions]] §2 |
 | A | Chase the cage date (#239); prepare the cage session plan for #134 → #201 → #240 so they run the first week the cage is there |
 | B | Read which FC data the ground can get for VIO and the time offset: IMU and attitude over MSP through the ESP, at what rate, with which timestamps (no firmware change yet, a bench read). Today the link carries `STATE` at 25 Hz with attitude only, the ESP has one MSP request in flight (about 87 requests/s in total with the FC at 500 Hz) and Wi-Fi adds a 17–19 ms median round trip with jitter ([[Architecture Document]] §4); VIO usually needs IMU samples at hundreds of Hz with tight timestamps. **This bench read decides whether §5 option 3 is feasible; if the rate is too low, option 3 is dropped** |
-| C | Design note for the detections topic (class or anomaly, coordinates, frame, timestamp, staleness), the sweep mode in `mission_node`, and what changes in the ground nodes now that gestures are gone |
+| C | Design note for the detections topic (class or anomaly, coordinates, frame, timestamp, staleness), the sweep and follow modes in `mission_node`, and what changes in the ground nodes now that gestures are gone (#306) |
 | D | CI place for perception: a package skeleton with one real test, so the job does not fail empty; how to store the dataset (versioned, not in Git if large) |
 | E | Grab frames from the MS210x grabber on the ground in ROS 2 (a camera node), record a first bag of the drone video, props off. Investigate the training data for the road detector (public road datasets, captures of a road mock-up, the sim; [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §4) |
 
@@ -123,6 +123,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | E | VIO in PX4 SITL + Gazebo: add a camera to the simulated drone, run a VIO package on it, compare with Gazebo ground truth. Calibration report draft (D1) |
 | C + E | First road detector on recorded video: anomaly detection against the normal-road reference, detections with coordinates out. Stale or missing detection → no detection (REQ-SAF-025) |
 | C | `mission_node` sweep mode in SITL: a list of waypoints, hold at each, never outside the cage bounds (REQ-SAF-026) |
+| D + E | Follow and record (D10): start the person detector spike (#314), at least two pretrained models compared on the recorded drone video |
 | D | Tests for the perception node and the sweep mode in CI; coverage gate on the new packages (REQ-SW-003) |
 | A | Cage flights from §3 if possible |
 
@@ -134,6 +135,8 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 |---|---|
 | E | Train the road detector on the known classes (debris, accident, car stopped on the side): reproducible script, fixed seed, dataset hash, model card |
 | C | Sweep in SITL along a road in Gazebo with anomalies placed on it; the detector flags them |
+| D + E | Follow and record (D10): person detector chosen, and where the recordings are stored (#314) |
+| A | Follow and record (D10): follow distance and speed limits, flight-area bounds and the cage setup within [[Safety Rules]] #18 decided (#315) |
 | B | The FC data agreed in §5 reaches the ground at the needed rate (firmware or ground change, behind tests; a protocol change needs an ADR). Only if week 1 showed the rate is reachable: more IMU data needs a new message or new `STATE` fields (ADR) and an ESP firmware change |
 | D | Dataset and model versioning in CI (the training script runs on a small subset; the model card is checked) |
 | A | Cage flights from §3 if possible; props-off rehearsal of the sweep's takeover (SD) |
@@ -145,6 +148,8 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | E | VIO drift in SITL reported (REQ-NAV-003). VIO on recorded real drone video (props off, drone carried along a taped path) |
 | E + C | Trained detector and anomaly detection combined in the perception node, each one switchable by a parameter |
 | C | Sweep in SITL passes REQ-NAV-005 3 of 3 |
+| C | Follow mode in `mission_node` (D10), unit tests first: person detection → velocity target with the #315 limits, hold when the person is lost or stale (REQ-SAF-025), clamped to the bounds (REQ-SAF-027) |
+| E | Person detector in the perception node, publishing detections from the drone video (REQ-SW-011); a moving person (actor or stand-in) in the Gazebo world |
 | D | First end-to-end latency plot (D4) in SITL and on recorded video |
 
 **Demo:** dataset + training pipeline (D2), VIO drift in SITL (D7 part 1), the sweep in SITL.
@@ -154,7 +159,8 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 | Track | Practice |
 |---|---|
 | E | INT8 quantization: accuracy before and after, size, frame rate on the target accelerator (D3) |
-| C + E | Road detector final on the drone video, both parts (D8) |
+| C + E | Road detector final on the drone video, both parts, and the person detector on the same video (D8) |
+| C + E | Follow mode in SITL with the person detector in the loop (D10); the ground PC records the video (REQ-SW-011) |
 | C | Portability adapter started with the partner team's platform (D5) |
 | D | Power draw of the ground compute measured (REQ-PWR-002); benchmark job for the quantized model |
 | A | If the cage and the velocity source exist: props-off then cage rehearsal of the sweep at low limits, pilot on SA and SD |
@@ -169,8 +175,10 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 |---|---|
 | E | VIO drift on the real drone (REQ-NAV-004). Calibration report final (D1) |
 | C | Portability proof run and documented (D5) |
+| C + E | Follow flight in SITL passes REQ-NAV-007 3 of 3, with the video recorded (D10) |
 | D | Latency and power budget final (D4) |
 | A + C | Cage sweep (REQ-NAV-006), only if the cage, the §3 flights and the velocity source are done |
+| A + C | Cage follow flight (D10), only if the cage sweep's conditions are met and the #315 limits are recorded; the person outside the net or a stand-in ([[Safety Rules]] #18) |
 
 ### 4.8 Week 8 · 22–26 Feb · Module 2 delivery · *Sprint 9 demo Fri*
 
@@ -207,6 +215,7 @@ The waypoint sweep (D9) needs a position on the real drone, so Module 2 has to a
 | Target accelerator unclear | D3 measured on the wrong board | Ask in week 1; measure on the laptop GPU meanwhile |
 | Portability needs another team's platform | D5 waits on a partner | Ask a partner team in week 2; a simulated car or arm as fallback, documented |
 | No suitable training data for road anomalies | The trained part of D8 is weak | Investigate in week 1; anomaly detection needs only normal-road images, so it carries D8 if the trained part is late |
+| Two use cases share tracks C and E in weeks 5–7 (sweep, follow, quantization, portability) | D9 or D10 is late | Proposed: the sweep goes first, because seame-2.0 asks for it; the follow flight stays in SITL. Check at the Sprint 7 planning |
 | The FC IMU rate through the ESP is too low for VIO | §5 option 3 is not feasible; real VIO (D7) uses the camera with a coarse IMU or none | Week-1 bench read (§4.1 B) settles it before the 2027-01-08 decision, which does not count on option 3 until then; VIO drift still measured in SITL and on recorded video |
 | Short sprints (5 and 8 are one week) | Less done than in a 2-week sprint | Plan one-week scope for them |
 
@@ -223,6 +232,7 @@ The waypoint sweep (D9) needs a position on the real drone, so Module 2 has to a
 - [ ] VIO drift reported in SITL and on the real drone (D7, REQ-NAV-003, REQ-NAV-004).
 - [ ] Road anomalies with their coordinates from the drone video (D8, REQ-SW-006).
 - [ ] Waypoint inspection sweep in SITL; in the cage if the cage and the velocity source exist (D9, REQ-NAV-005, REQ-NAV-006).
+- [ ] Follow flight in SITL with the video recorded; in the cage if the cage, the velocity source and the #315 limits exist (D10, REQ-SW-011, REQ-NAV-007, REQ-SAF-027).
 - [ ] Velocity-source decision recorded (§5).
 - [ ] Module 1 carry-over flown or rescheduled with a reason (§3).
 - [ ] CI green with the coverage gates on every new package; `v0.2.0` tagged.
