@@ -3,7 +3,7 @@ title: Open Questions
 type: tracking
 status: active
 date: 2026-10-12
-updated: 2026-12-14
+updated: 2026-12-15
 project: SEA autonomous drone
 tags:
   - questions
@@ -102,7 +102,10 @@ Not discussed at the Protocol Spec v0 review for lack of time (#97). Decided in 
 - [x] Facilitators: is highway maintenance inspection accepted as the Module 2 use case? → Yes (2026-12-14), without gestures
 - [x] Approach: anomaly detection, a detector trained on known classes, or both? → Both (team, 2026-12-14)
 - [x] What is "normal"? → A good road: no debris, no accident, no car stopped on the side (team, 2026-12-14)
-- [ ] Training data: to investigate (public road datasets, captures of a road mock-up, the sim), and the edge budget (latency, INT8).
+- [x] Which classes does the detector learn? → `crack`, `pothole`, `vehicle`, `debris`; a stopped vehicle is a rule, everything else is an anomaly (Dot99, 2026-12-15, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.2, #309)
+- [ ] Training data: the final source list (candidates in [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.2, #309), and the edge budget (latency, INT8).
+- [x] May we train on the earlier SEA:ME teams' lab-track images? Their repositories state no licence. → Yes, the SEA:ME contracts allow it (Dot99, 2026-12-15, #309)
+- [ ] **Check (battery out):** how far down does the drone camera point with the drone level? It decides how well straight-down datasets fit (#309).
 - [ ] What flies the drone along the road without gestures, and which ground nodes change how.
 - [ ] ROS 2 topic and message for detections (one message for both use cases?).
 - [x] One use case or two? → Two: highway inspection and follow and record, the original use case (team, 2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.1)

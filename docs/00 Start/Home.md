@@ -52,7 +52,7 @@ Since 2026-12-14 the vault is one flat, numbered tree (#299): the former `Pratic
 | `04 CI-CD` | [[CI-CD Overview]] · [[Repository Layout]] · [[GitHub Actions Starter]] · [[Testing Strategy]] · [[HIL Runner]] |
 | `05 Hardware` | [[Hardware Inventory]] · [[Safety Rules]] · [[Battery Log]] · [[ESP Bench Test Plan]] · [[Radio Link Tests]] · [[Height Sensor Study]] · [[2.5 Drone]] |
 | `06 Gestures` | [[00 Gesture Pipeline]] · [[01 ROS2 Nodes Installation]] · [[02 Gesture Node]] · [[03 Intent Node]] · [[04 Mission Node]] · [[05 Flight Interface Node]] · [[06 Final Connections and Missing Parts]] · [[07 Controller Node]] |
-| `07 Reference` | [[Verified Facts and Sources]] · [[Open Questions]] |
+| `07 Reference` | [[Verified Facts and Sources]] · [[Open Questions]] · [[Dataset Credits]] |
 | `08 Communication` | [[PC_to_ESP]] · [[ESP8266_AT_Commands_and_UDP]] · [[ESP_to_FC]] · [[ThoneFlow]] |
 | `09 Process` | [[Dev Strategy]] · `Git Learning/` (5 notes, §2) |
 | `Presentations` | Sprint and module slides (PDF) |

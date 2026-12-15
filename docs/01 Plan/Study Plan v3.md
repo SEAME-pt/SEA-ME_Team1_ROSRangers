@@ -61,7 +61,7 @@ Module 2 has 8 working weeks in four sprints (team sprint calendar, 2026-12-14):
 | # | Deliverable (seame-2.0) | Our evidence | Track | Due | Requirement |
 |---|---|---|---|---|---|
 | D1 | Calibration report | Drone camera intrinsics through the grabber, camera → body extrinsics, IMU parameters, time offset video ↔ FC telemetry; the procedure and scripts in the repo | E (+B for the FC data) | draft 2027-01-15, final 2027-02-19 | REQ-SEN-002, REQ-SEN-003, REQ-SYS-003 |
-| D2 | Dataset and training pipeline | Versioned road dataset (normal road, and anomalies: debris, accidents, cars stopped on the side; sources to investigate, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §4), reproducible training script, model card for the road detector | E | 2027-01-29 | REQ-SW-009 |
+| D2 | Dataset and training pipeline | Versioned road dataset (normal road, and the trained classes crack, pothole, vehicle and debris; candidate sources in [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.2, update 2026-12-15), reproducible training script, model card for the road detector | E | 2027-01-29 | REQ-SW-009 |
 | D3 | Quantized model | Accuracy before and after INT8, model size, frame rate on the target accelerator (the trained road detector and the anomaly model) | E (+D for the benchmark in CI) | 2027-02-05 | REQ-SW-008 |
 | D4 | Latency and power budget | Timestamp per stage (camera → VTX → grabber → inference → mission → controller → `flight_interface` → Wi-Fi → ESP → FC), plotted from logs like the Module 1 real-time profile; power draw of the ground compute | D (+C for the ROS timestamps) | 2027-02-19 | REQ-SW-007, REQ-PWR-002, REQ-SYS-004 |
 | D5 | Portability proof | The road detector's output used by a second hardware class through an adapter, differences documented (the gesture adapter is dropped, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]) | C | 2027-02-19 | REQ-SW-010 |
@@ -131,7 +131,7 @@ Module 1 exit criteria still open ([[Study Plan v2]] §11): position hold in the
 
 | Track | Practice |
 |---|---|
-| E | Train the road detector on the known classes (debris, accident, car stopped on the side): reproducible script, fixed seed, dataset hash, model card |
+| E | Train the road detector on the known classes (crack, pothole, vehicle, debris; [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] update 2026-12-15): reproducible script, fixed seed, dataset hash, model card |
 | C | Sweep in SITL along a road in Gazebo with anomalies placed on it; the detector flags them |
 | B | The FC data agreed in §5 reaches the ground at the needed rate (firmware or ground change, behind tests; a protocol change needs an ADR). Only if week 1 showed the rate is reachable: more IMU data needs a new message or new `STATE` fields (ADR) and an ESP firmware change |
 | D | Dataset and model versioning in CI (the training script runs on a small subset; the model card is checked) |
