@@ -1,0 +1,11 @@
+# CI only, next to docker-compose.ci.yml: save the layers it reads. Only pushes
+# to dev use it: every PR into dev can read dev's cache, but a cache saved by a
+# PR is readable by that PR alone and takes space from the repo's 10 GB.
+# A failed save does not fail the job (ignore-error).
+services:
+  gesture:
+    build:
+      cache_to: ["type=gha,scope=gesture,ignore-error=true"]
+  flight_interface:
+    build:
+      cache_to: ["type=gha,scope=flight_interface,ignore-error=true"]

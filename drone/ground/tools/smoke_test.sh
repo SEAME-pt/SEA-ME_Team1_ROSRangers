@@ -45,6 +45,8 @@
 # Run from anywhere:  drone/ground/tools/smoke_test.sh
 # SMOKE_LOG_DIR=dir (CI sets it): save each container's full log there as
 # <container>.log, pass or fail. Unset (make smoke): only logs/smoke is written.
+# SMOKE_COMPOSE_EXTRA="-f file ..." (CI sets it): more compose files, for the
+# Docker layer cache (docker-compose.ci.yml).
 set -euo pipefail
 
 SELF=$(realpath "$0")
@@ -71,7 +73,7 @@ mkdir -p "$GROUND_LOG_DIR"
 PROJECT=ground-smoke
 # demo's services, and real's flight_interface: built in step 1, each started
 # by name (never the camera, never both /flight/state publishers at once)
-COMPOSE="docker compose -p $PROJECT -f docker-compose.yml --profile demo --profile real"
+COMPOSE="docker compose -p $PROJECT -f docker-compose.yml ${SMOKE_COMPOSE_EXTRA:-} --profile demo --profile real"
 INTENT=$PROJECT-intent-1
 GESTURE=$PROJECT-gesture
 MISSION=$PROJECT-mission-1
@@ -271,7 +273,9 @@ stop_and_check() {
 }
 
 step 1 "build gesture, intent, mission, controller, echo, flight_interface"
-$COMPOSE build
+# By name, without fake_flight_state: it uses mission's image, and two builds
+# writing one tag at once can fail on Docker's containerd image store (CI)
+$COMPOSE build base gesture intent mission controller echo flight_interface
 
 step 2 "package tests inside their images"
 # Deselected: the cross-package checks need mission_node (and the
