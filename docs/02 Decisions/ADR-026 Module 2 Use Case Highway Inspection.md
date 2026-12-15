@@ -72,6 +72,7 @@ Repaired road is not a fault, so `repair` is not a class.
 | Source | Licence | Proposed use |
 | --- | --- | --- |
 | Our own recordings of a road mock-up, through the drone camera | Ours | Core: the normal road (with shadows, reflections and mat joints), all four classes, and the whole test set, split by recording session |
+| Gazebo renders of the mat track (spike 2026-12-15, #309) | Ours, with damage photos from IRD-Dataset (CC BY 4.0) | Pretraining and pipeline tests: labels are automatic, but the images are too clean to replace our recordings |
 | [IRD-Dataset](https://doi.org/10.5281/zenodo.21370736) ([paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC13594960)): 4,352 images from a drone at 4 to 8 m, a dashcam and a phone, 401 of them undamaged road | CC BY 4.0 | **Main dataset**, for `crack` and `pothole`: low drone height, many angled views. First: label its cars and litter, remove 19 duplicate photos. The 1,184 phone images are not downloaded |
 | [RoadDamageVision](https://data.mendeley.com/datasets/ypm4h4z25c): drone images from China and Spain, 7,647 labels, 3,566 of them potholes | CC BY 4.0 | More `pothole` examples. The China part is probably RDD2022's `China_Drone` set: do not add that set as well |
 | [UAV-PDD2023](https://zenodo.org/records/8429208): 2,440 images, straight down, 30 m | CC BY 4.0 | Second choice for `crack` and `pothole`, if the first two are not enough |
@@ -87,6 +88,8 @@ Repaired road is not a fault, so `repair` is not a class.
 | [EAGLE](https://www.dlr.de/en/eoc/about-us/remote-sensing-technology-institute/photogrammetry-and-image-analysis/public-datasets/eagle) (vehicles at 5 to 45 cm per pixel), [URFD](https://github.com/zmaomia/URFD-Dataset) (street lamps, cameras, traffic lights) | Unclear, none stated | Not used: vehicles too small, no class of ours |
 
 IRD-Dataset (drone and dashcam), UAVVaste and TRANSSET were downloaded and checked on 2026-12-15; the results are in #309. Each dataset labels only its own classes, so the missing labels must be added before they are combined. Train and test are split by place or recording, never at random.
+
+**Mock-up** (from the Gazebo spike, sizes are estimates): damage printouts lighter than the original photos and cut around the damage, plus unlabelled printouts of undamaged asphalt, so that the model does not learn the paper; crack lines at least 1.5 to 2 cm thick; no black debris on the dark mats.
 
 The drone camera is expected to look mostly forward in level flight, so straight-down datasets need a perspective change or our video needs a warp to a top-down view. The real camera angle is still to be measured, props off.
 
@@ -105,7 +108,7 @@ The drone camera is expected to look mostly forward in level flight, so straight
 
 Tracked in [[Open Questions]] §2 "Module 2: highway inspection".
 
-- Training data (update 2026-12-15, §2.2): the final source list, images from the sim (not compared yet), the camera angle, and how long a vehicle must stay still to count as stopped. Also the model's edge budget (latency, INT8).
+- Training data (update 2026-12-15, §2.2): the final source list, the camera angle, and how long a vehicle must stay still to count as stopped. Also the model's edge budget (latency, INT8).
 - What flies the drone over the road now that gestures are gone (for example a scripted sweep in `mission_node`), and which node changes how.
 - The ROS 2 topic and message for detections (one message for both use cases?). The requirements are drafted in [[Requirements]]: REQ-SW-006 (detections out), REQ-SAF-025 (perception never arms; stale detection → no target), REQ-SAF-026 (sweep stays inside the bounds).
 - Follow and record (update 2026-12-14): person detector (pretrained or trained, #314), follow distance and speed limits (#315), and where the recording is stored. Both use cases in the `v0.2.0` demo if possible (facilitators, 2026-12-14, #303). Draft requirements in [[Requirements]]: REQ-SW-011 (person detections out), REQ-NAV-007 (follow flight in SITL), REQ-SAF-027 (follow stays inside the bounds); REQ-SAF-025 applies to both use cases.
