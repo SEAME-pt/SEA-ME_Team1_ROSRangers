@@ -19,7 +19,7 @@ tags:
 
 > [!success] Status: ACCEPTED
 > - Highway inspection (§2): team, 2026-12-14; accepted by the facilitators, 2026-12-14.
-> - **Update 2026-12-14**, follow and record as a second use case (§2.1): team only, 2026-12-14; not yet asked to the facilitators (#303).
+> - **Update 2026-12-14**, follow and record as a second use case (§2.1): decided by the team, then accepted by the facilitators the same day (#303). Both use cases should be in the `v0.2.0` demo if possible.
 > - **Update 2026-12-15**, the trained classes (§2.2): Dot99, 2026-12-15 (#309); the team confirms it by approving the PR.
 >
 > Still open: the final list of training data sources, the detections' topic and message, what flies the drone instead of gestures, and for follow and record the person detector, the follow distance and speed limits, where the recording is stored, and the `v0.2.0` split (§4).
@@ -50,7 +50,7 @@ The text above made highway inspection **the** Module 2 application. On 2026-12-
 - **Still no gestures in Module 2.** Following uses the drone camera's person detection, not the webcam gestures.
 - Same rules as §2: the detector never arms, disarms or overrides the pilot, and [[ADR-025 flight_interface Ground Node|ADR-025]]'s safety rules apply to the follow commands. A stale or lost detection means no target: the drone holds, it does not search.
 - **Flight-area bounds:** the follow velocity target is clamped to the configured flight-area bounds. At a bound the drone holds; it never flies on towards the person (who stands outside the cage net, §3). Draft REQ-SAF-027 in [[Requirements]].
-- Open: the follow distance and speed limits, and whether both use cases are in the `v0.2.0` demo or one of them is a stretch (§4).
+- Open: the follow distance and speed limits (§4). Both use cases should be in the `v0.2.0` demo if possible (facilitators, 2026-12-14, #303).
 
 ### 2.2 Update 2026-12-15: trained classes and training data (Dot99, #309)
 
@@ -88,7 +88,7 @@ Repaired road is not a fault, so `repair` is not a class.
 
 IRD-Dataset (drone and dashcam), UAVVaste and TRANSSET were downloaded and checked on 2026-12-15; the results are in #309. Each dataset labels only its own classes, so the missing labels must be added before they are combined. Train and test are split by place or recording, never at random.
 
-The drone camera is expected to look mostly forward in level flight, so straight-down datasets need a perspective change or our video needs a warp to a top-down view. The real camera angle is still to be measured, with the battery out.
+The drone camera is expected to look mostly forward in level flight, so straight-down datasets need a perspective change or our video needs a warp to a top-down view. The real camera angle is still to be measured, props off.
 
 ## 3. Consequences
 
@@ -108,7 +108,7 @@ Tracked in [[Open Questions]] §2 "Module 2: highway inspection".
 - Training data (update 2026-12-15, §2.2): the final source list, images from the sim (not compared yet), the camera angle, and how long a vehicle must stay still to count as stopped. Also the model's edge budget (latency, INT8).
 - What flies the drone over the road now that gestures are gone (for example a scripted sweep in `mission_node`), and which node changes how.
 - The ROS 2 topic and message for detections (one message for both use cases?). The requirements are drafted in [[Requirements]]: REQ-SW-006 (detections out), REQ-SAF-025 (perception never arms; stale detection → no target), REQ-SAF-026 (sweep stays inside the bounds).
-- Follow and record (update 2026-12-14): person detector (pretrained or trained, #314), follow distance and speed limits (#315), where the recording is stored, and whether both use cases are in the `v0.2.0` demo (#303). Draft requirements in [[Requirements]]: REQ-SW-011 (person detections out), REQ-NAV-007 (follow flight in SITL), REQ-SAF-027 (follow stays inside the bounds); REQ-SAF-025 applies to both use cases.
+- Follow and record (update 2026-12-14): person detector (pretrained or trained, #314), follow distance and speed limits (#315), and where the recording is stored. Both use cases in the `v0.2.0` demo if possible (facilitators, 2026-12-14, #303). Draft requirements in [[Requirements]]: REQ-SW-011 (person detections out), REQ-NAV-007 (follow flight in SITL), REQ-SAF-027 (follow stays inside the bounds); REQ-SAF-025 applies to both use cases.
 
 Decided on 2026-12-14 (answers to the first version of this list): the facilitators accept the use case; both approaches; "normal" as in §2.
 

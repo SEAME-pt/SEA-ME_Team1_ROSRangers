@@ -110,7 +110,7 @@ ROS     := /opt/ros/jazzy/setup.bash
 
 VENV    := gesture-venv
 WS      := ros2_ws
-PKGS    := gesture_node intent_node mission_node controller_node flight_interface ground_bringup
+PKGS    := gesture_node intent_node mission_node controller_node perception_node flight_interface ground_bringup
 # Each package's folder (src/<component>/<package>), found by tools/pkg_dirs.sh: one
 # folder per package or it fails (#186). Looked up in the rules that use it, so
 # a missing package never breaks make down or make clean.
@@ -201,7 +201,7 @@ $(VENV)/.installed: src/gesture/gesture_node/requirements.txt
 # Only links whose target is gone, only under the workspace's build/ and install/.
 PRUNE_LINKS = find $(WS)/build $(WS)/install -xtype l -delete 2>/dev/null || true
 
-ws: $(WS)/.gesture_node $(WS)/.intent_node $(WS)/.mission_node $(WS)/.controller_node \
+ws: $(WS)/.gesture_node $(WS)/.intent_node $(WS)/.mission_node $(WS)/.controller_node $(WS)/.perception_node \
 	$(WS)/.flight_interface $(WS)/.ground_bringup
 
 # Symlinks, not copies, so --symlink-install picks up .py edits without a rebuild.
@@ -225,6 +225,13 @@ $(WS)/.controller_node: $(WS)/.src src/controller/controller_node/setup.py \
 		src/controller/controller_node/package.xml
 	$(PRUNE_LINKS)
 	source $(ROS) && cd $(WS) && colcon build --symlink-install --packages-select controller_node
+	touch $@
+
+# Skeleton (#307): logic and tests only, no node or container yet.
+$(WS)/.perception_node: $(WS)/.src src/perception/perception_node/setup.py \
+		src/perception/perception_node/package.xml
+	$(PRUNE_LINKS)
+	source $(ROS) && cd $(WS) && colcon build --symlink-install --packages-select perception_node
 	touch $@
 
 # Built here for its tests (make test); it runs in its container only
