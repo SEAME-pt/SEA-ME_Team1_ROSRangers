@@ -119,7 +119,7 @@ Recorded in [[ADR-022 CI Gates and Lint Rules|ADR-022]] (accepted; issue #73, PR
 **Later (not done yet):**
 - Run `ground-ros2` inside the gesture image, so one place defines the dependencies.
 - Pin `ros:jazzy-ros-base` by digest, with Dependabot proposing updates. It only helps partly while the apt packages are not pinned.
-- Docker layer cache for `ground-docker`, once a real run shows how long the job takes.
+- ~~Docker layer cache for `ground-docker`, once a real run shows how long the job takes.~~ Tried on 2026-12-15 and not kept: too little gain ([[ADR-022 CI Gates and Lint Rules|ADR-022]] update 2026-12-15, #334).
 - hadolint for the Dockerfiles.
 
 ## 5. Related pages

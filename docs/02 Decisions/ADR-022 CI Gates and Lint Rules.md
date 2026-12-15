@@ -57,6 +57,24 @@ The gate in §3.2 grew with the packages. `ci.yaml` (`ground-ros2`, `ROS_PKGS`) 
 - **What CI no longer checks.** Each package's tests in their own process and through colcon, and several packages' ROS tests at the same time, which could show two test files sharing a `TEST_DOMAIN_ID` ([[ADR-025 flight_interface Ground Node|ADR-025]] E1.4; all are different on 2026-12-15). `ground-docker` runs two packages at a time since #334, so only some pairs meet there. `ground-docker` still runs five packages separately, each in its own image (without the 3 cross-package tests, which the pytest step runs); `perception_node` and `ground_bringup` have no such run. `make pkg-test` and `make test` keep `colcon test` on a laptop.
 - **Artifact.** `ground-ros2-report` holds only `ground-ros2-report.xml`, which lists every test.
 
+### Update 2026-12-15: no Docker layer cache for `ground-docker` (BrunoBMFT, #334)
+
+Tried on PR #335 and removed, because it was expected to save less than the 20 s set in #334. The `gesture` and `flight_interface` images read their apt and pip layers from the GitHub Actions cache (`type=gha`). Only pushes to `dev` would have saved it; for the test, a temporary commit saved it from the PR. Docker's default builder supports that cache only with its containerd image store, so the job turned that on.
+
+| Part of `ground-docker` | Without the cache (3 runs) | With it, cache saved but not used (1 run) |
+|---|---|---|
+| Checkout to the start of the in-image tests | about 50 s and 57 s, 108 s with a slow apt download | 90 s |
+| In-image tests | 104 s | 113 s |
+| Remaining steps | 37 to 40 s | 47 s |
+| Whole job | 3 min 21 s, 3 min 32 s, 4 min 21 s | 4 min 17 s |
+
+Runs: 49615864412 (three attempts, without), 49623145856 (saved the cache), 49624680817 (read it).
+
+- **The cache was not used.** Docker found it, but installed every package again. Probable cause, not proven: the images share `base`, which did not read the cache.
+- **Why it was not fixed.** A working cache was estimated to save at most about 25 s before the tests. From the start of the tests on, the two runs with the containerd image store were about 11 and 17 s slower than the three without it. That leaves about 8 to 14 s. A PR that changes the installs would miss the cache and be about 50 s slower than today, as in the table. Pushes to `dev` would also save it: about 60 s of uploads when it was empty, which made that job about 30 s longer.
+- **What stays.** A slow apt mirror can still add about a minute to the job.
+- **Look at it again** if the installs grow well past today's 30 s, or if the runner's Docker uses the containerd image store by default.
+
 ## 4. Consequences
 
 - A docs-only PR no longer builds the Docker images. After the merge, the push to `dev` runs every job whose component exists.
@@ -65,7 +83,7 @@ The gate in §3.2 grew with the packages. `ci.yaml` (`ground-ros2`, `ROS_PKGS`) 
 - **Deferred** (see [[CI-CD Overview]] §4):
   - Run `ground-ros2` inside the gesture image.
   - Pin `ros:jazzy-ros-base` by digest, with Dependabot.
-  - Docker layer cache.
+  - ~~Docker layer cache.~~ Tried and not kept, see the update of 2026-12-15 in §3.
   - hadolint.
   - Required checks on `dev`.
 

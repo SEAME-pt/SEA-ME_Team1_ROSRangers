@@ -317,31 +317,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      # Docker layer cache (ADR-022 update 2026-12-15). Docker can only use the
-      # Actions cache with its containerd image store, which is off on this runner.
-      - name: Turn on Docker's containerd image store
-        run: |
-          config=/etc/docker/daemon.json
-          [ -s "$config" ] || echo '{}' | sudo tee "$config" >/dev/null
-          jq '.features["containerd-snapshotter"] = true' "$config" >"$RUNNER_TEMP/daemon.json"
-          sudo cp "$RUNNER_TEMP/daemon.json" "$config"
-          sudo systemctl restart docker
-          docker info --format '{{.DriverStatus}}' | grep io.containerd.snapshotter
-      - name: Give Docker access to the Actions cache
-        # GitHub sets these only for actions, not for run: steps. Without them
-        # Docker skips the cache with no error.
-        uses: actions/github-script@v8
-        with:
-          script: |
-            for (const name of ["ACTIONS_RUNTIME_TOKEN", "ACTIONS_RESULTS_URL", "ACTIONS_CACHE_SERVICE_V2"]) {
-              core.exportVariable(name, process.env[name] ?? "");
-            }
       - run: drone/ground/tools/smoke_test.sh
-        env:
-          # Every run reads the cache, only pushes to dev save it
-          SMOKE_COMPOSE_EXTRA: >-
-            -f docker-compose.ci.yml
-            ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && '-f docker-compose.ci-save.yml' || '' }}
 
   esp-firmware:
     needs: [lint, check-components]
