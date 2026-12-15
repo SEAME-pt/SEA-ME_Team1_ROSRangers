@@ -67,6 +67,8 @@ A thing is a trained class only if it looks consistent enough to learn, we can g
 
 Repaired road is not a fault, so `repair` is not a class.
 
+**Cracks are a bonus** (proposed by Dot99, 2026-12-15; the team confirms it by approving the PR). `vehicle`, `pothole` and `debris` are what the `v0.2.0` demo must show. `crack` stays in the class list, but the demo does not depend on it: in our video a 2 cm crack is estimated at about 5 pixels wide at 1 m ahead and 3 at 2 m, which noise can hide. Mock-up cracks are therefore 3 to 5 cm wide. If a recording through the drone camera shows that even those are not visible, the class is dropped with a dated update.
+
 **Training data.** The public dataset search is done; authors and licences to credit are in [[Dataset Credits]]. Sources (#309):
 
 | Source | Licence | Proposed use |
@@ -89,7 +91,7 @@ Repaired road is not a fault, so `repair` is not a class.
 
 IRD-Dataset (drone and dashcam), UAVVaste and TRANSSET were downloaded and checked on 2026-12-15; the results are in #309. Each dataset labels only its own classes, so the missing labels must be added before they are combined. Train and test are split by place or recording, never at random.
 
-**Mock-up** (from the Gazebo spike, sizes are estimates): damage printouts lighter than the original photos and cut around the damage, plus unlabelled printouts of undamaged asphalt, so that the model does not learn the paper; crack lines at least 1.5 to 2 cm thick; no black debris on the dark mats.
+**Mock-up** (from the Gazebo spike, sizes are estimates): damage printouts lighter than the original photos and cut around the damage, plus unlabelled printouts of undamaged asphalt, so that the model does not learn the paper; crack lines 3 to 5 cm thick (see "Cracks are a bonus"); no black debris on the dark mats.
 
 **Camera angle** (measured 2026-12-15 on a table, props off, #309; the drone was assumed level). As found, the camera looked about 22° **up**: hovering at 1 m it would see no road closer than about 2.2 m. It tilts by hand, and at about 24° **down** it would see the road from about 0.5 m ahead, with the image centre at about 2.2 m; the prop guard hides anything closer. So the road detector needs the camera about 25 to 30° down. That position is not fixed yet: the camera is only held by friction.
 
