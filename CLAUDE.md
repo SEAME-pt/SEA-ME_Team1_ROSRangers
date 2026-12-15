@@ -33,7 +33,7 @@ Paths are relative to `docs/`. Start at `00 Start/Home.md` (map of everything).
 
 | Need | File |
 |---|---|
-| What we do this week / sprint | `01 Plan/Study Plan v3.md` (Module 2, Sprint 5–9, by week). Module 1 (Sprint 0–4): `Study Plan v2.md` |
+| What we do this week / sprint | `01 Plan/Study Plan v3.md` (Module 2, Sprint 5–8, by week). Module 1 (Sprint 0–4): `Study Plan v2.md` |
 | Long-term plan (Modules 2–3) | `01 Plan/Roadmap to April 2027.md` |
 | Who owns what (tracks A–E) | `01 Plan/Team Tracks.md` |
 | Rituals (stand-up, demos, weekly checklist) | `01 Plan/Weekly Rituals.md`, `Dailys.md` |
@@ -117,7 +117,7 @@ Golden vectors: once committed, `drone/tests/vectors/*.json` are the source of t
 - Board: GitHub Project #111 "Team1 ROSRangers Board", https://github.com/orgs/SEAME-pt/projects/111 (project node id `PVT_kwDOCx6Z1M4Bm4OL`).
   - Status: Backlog → Todo (this sprint) → In Progress → In Review → Done, plus Blocked.
   - Fields: Sprint (iterations), Phase (Development Plan 1–6), Requirement (text).
-  - Module 2 (2026-12-14 → 2027-02-26): Sprint 5 = 12-14 → 12-20 (1 week), Christmas break 2026-12-21 → 2027-01-03, Sprint 6 from 01-04, Sprint 7 from 01-18, Sprint 8 from 02-01 (Carnival break 2027-02-08 → 02-12 inside it), Sprint 9 = 02-15 → 02-26.
+  - Module 2 (2026-12-14 → 2027-02-26): Sprint 5 = 12-14 → 2027-01-08 (Christmas break 2026-12-21 → 2027-01-03 inside it), Sprint 6 = 01-11 → 01-22, Sprint 7 = 01-25 → 02-05, Carnival break 02-08 → 02-12, Sprint 8 = 02-15 → 02-26. Module 3: Sprint 9 = 03-01 → 03-12, Sprint 10 = 03-15 → 04-02, Sprint 11 = 04-05 → 04-16, Sprint 12 = 04-19 → 04-30. Planning Monday, retro Friday.
   - Automations: auto-add from the repo, item added → Backlog, PR linked → In Review, closed → Done, auto-archive.
 - `close-linked-issues.yaml` closes linked issues when a PR merges into `dev`. GitHub only does this by itself for `main`.
 
