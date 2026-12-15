@@ -73,9 +73,9 @@ The node starts **unconfigured**: nothing goes to the drone until the operator r
 | Watchdog | no valid drone state for 0.5 s → zero setpoints and `link_ok` false, so `mission_node` goes `IDLE` |
 | Gate | a commanding setpoint needs `STREAMING`, override on, a known mask and the FC link alive; otherwise neutral |
 | Limits | roll / pitch ≤ 15°, yaw rate ≤ 45 °/s, throttle within hover ± 0.15 (mask 15 only); beyond them, clamped. Axes outside the mask: level and hover throttle |
-| Neutral | `active` false: the `esp` backend hands the sticks back to the pilot; the `px4` backend holds the point where neutral started |
+| Neutral | `active` false: the `esp` backend hands the sticks back to the pilot, and nothing on the ground holds position: the drone drifts unless the pilot holds it. The `px4` backend holds the point where neutral started, so a neutral moment looks calmer in the simulation than on the drone |
 | ARM, RESUME | only on the operator's service call, never by itself, also not after a reconnect (REQ-SAF-023) |
-| E-stop | `~/estop` or an unexpected error: one neutral setpoint, then `BYE`, then nothing until `~/reset_estop` |
+| E-stop | `~/estop`: one neutral setpoint, then `BYE`; an unexpected error: `BYE` at once, no neutral (ADR-025 A7). Then nothing until `~/reset_estop` |
 | No restart | a dead node stays dead; the ESP's failsafe takes over |
 | ROS stays on this PC | the real mode's own domain and `LOCALHOST` discovery, so another laptop on the drone's Wi-Fi can't call its services |
 

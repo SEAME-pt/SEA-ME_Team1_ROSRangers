@@ -64,7 +64,7 @@ The mission thinks in velocities; the flight controller holds an attitude. Somet
 | gains `kp_xy`, `ki_xy`, `kp_z`, `ki_z` | 1.0, 0.2, 0.3, 0.05 | |
 | `tilt_cap_deg`, `throttle_band` | 15, 0.15 | |
 
-`mask` and `hover_throttle` must equal `flight_interface`'s: each mode file sets them in both sections, and `test_config.py` checks they agree. The gains, limits and timeouts can be retuned live with `ros2 param set` (a bad value is refused); `mask`, `rate_hz` and the topics need a restart.
+`mask` and `hover_throttle` must equal `flight_interface`'s: where a mode file sets them, it sets them in both sections (`real.yaml` sets no `hover_throttle`: not measured on the drone), and `test_config.py` checks they agree. The gains, limits and timeouts can be retuned live with `ros2 param set` (a bad value is refused). `hover_throttle` can change live only to 0.0 (a pause: always inactive) and back to its start value. `mask`, `rate_hz` and the topics need a restart.
 
 ---
 

@@ -55,12 +55,15 @@ How to run and test them all: [[01 ROS2 Nodes Installation|01]].
 
 | Rule | Where |
 | :--- | :--- |
-| Silence is a fault: a node that stops hearing its input falls back to zero, so the drone hovers | every node; timeouts in each note |
+| Silence is a fault: a node that stops hearing its input falls back to zero velocity or neutral, never "keep going" (see the warning below) | every node; timeouts in each note |
 | Motion only after a deliberate `ENGAGE` | `mission_node` ([[04 Mission Node\|04]] §5.1) |
 | Only the axes the pilot handed over (the override mask) are commanded | `mission_node`, `controller_node`, `flight_interface` |
 | Hard speed and tilt limits, checked again in the last node | `mission_node`, `controller_node`, `flight_interface` |
 | Nothing goes to the drone until the operator configures and activates `flight_interface` | `flight_interface` ([[06 Flight Interface Node\|06]] §4) |
 | Never arm, disarm or change the override switch (REQ-SAF-003/004) | every node |
+
+> [!WARNING] Zero is not always a hover
+> Zero velocity is a "hold position" target, but on the real drone the controller stays inactive and `flight_interface` sends neutral: the sticks go back to the pilot, and nothing on the ground holds position. The drone drifts unless the pilot (or Betaflight's own Position Hold) holds it. In the simulation PX4 holds the point, so a neutral moment looks calmer there than it will on the drone ([[06 Flight Interface Node|06]] §5).
 
 ---
 

@@ -54,7 +54,7 @@ The JSON packets of [[02 Gesture Node|02]] §6. Only the `gesture` field is used
 {"intent":"MOVE_RIGHT","gesture":"L:NONE+R:THUMB_RIGHT","reason":"ok","t":1791976551.56,"xy":null}
 ```
 
-`intent` is a mapped intent or `NEUTRAL`; `gesture` is the **accepted** gesture; `reason` says why (§5); `t` and `xy` are copied from the latest packet. Every fallback is `NEUTRAL`, and `mission_node` hovers in all of them.
+`intent` is a mapped intent or `NEUTRAL`; `gesture` is the **accepted** gesture; `reason` says why (§5); `t` and `xy` are copied from the latest packet. Every fallback is `NEUTRAL`, and `mission_node` sends zero velocity in all of them.
 
 ---
 

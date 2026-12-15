@@ -39,7 +39,7 @@ Jazzy is the long-term-support ROS 2 release for Ubuntu 24.04, chosen in [[ADR-0
 
 ## 🧩 3. Why several nodes
 
-- A crash stays in one node; the next one notices the silence and falls back safely (the drone hovers).
+- A crash stays in one node; the next one notices the silence and falls back safely (zero velocity, or neutral).
 - Each node can be tested alone: fake its input, read its output.
 - Every topic can be watched live with `ros2`.
 
@@ -112,7 +112,20 @@ Each mode has its own ROS domain, set by its env file (`GROUND_DOMAIN_ID`), so t
 
 The `echo` service (`drone/ground/src/echo/monitor.py`) shows the mode in its title, then one row per topic: the drone's state from `/flight/state`, attitude and battery, the gesture, the intent, the mission mode, the velocity target in words and the controller's setpoint. Each row says `live`, `STALE N s` or `waiting`. It only reads topics: it never commands the drone.
 
-Alerts appear under the title, marked `!!`: red is a fault (E-stop, failsafe, FC link lost, no link, low battery, two publishers on one topic), yellow is "not OK yet" (`NOT ACTIVE`, `FC LINK UNKNOWN`). The alerts and what to do about each are in `monitor.py`. The radio and the safety pilot always win over what the table says ([[Safety Rules]]).
+Alerts appear under the title, marked `!!`: red is a fault, yellow is "not OK yet". The radio and the safety pilot always win over what the table says ([[Safety Rules]]).
+
+| Alert | Means | Do |
+| :--- | :--- | :--- |
+| `MONITOR ERROR: …` | the table itself failed: rows may be missing data | don't trust the table; restart it and file a bug |
+| `<topic> PUBLISHERS: …` | more than one node publishes a topic that must have one | stop the extra node it names (a restarted node stays listed a few seconds) |
+| `E-STOP: <reason>` | `flight_interface` is in E-stop: nothing goes to the drone | find the cause in its log, then `~/reset_estop` ([[06 Flight Interface Node\|06]] §5) |
+| `FAILSAFE` | the ESP sends its own failsafe output | the safety pilot flies; check the Wi-Fi and the ground |
+| `FC LINK LOST` | the ESP gets no answer from the FC | the safety pilot flies; check the FC wiring and power |
+| `NO LINK` | no recent state from the ESP (Wi-Fi lost, ESP off) | check the ESP and the Wi-Fi |
+| `NO /flight/state` / `BAD /flight/state` | its publisher stopped / sent something unreadable | check that publisher's log |
+| `LOW BATTERY: <V>/cell` | the pack at or below 3.5 V per cell for 2 s | land ([[Safety Rules]] #8) |
+| `FC LINK UNKNOWN` (yellow) | the ESP answers, no FC health report yet | wait a second; if it stays, as `FC LINK LOST` |
+| `NOT ACTIVE` (yellow) | `flight_interface` is configured, not activated | `activate` ([[06 Flight Interface Node\|06]] §7) |
 
 ---
 
@@ -123,6 +136,8 @@ The `echo` image has the `ros2` CLI. From `drone/ground/`, put `docker compose r
 ```bash
 docker compose run --rm echo ros2 topic echo /gesture/raw std_msgs/msg/String --field data
 ```
+
+That uses `.env`, the demo's domain. In the sim and real modes add the mode's env file, or `echo` never sees the nodes: `docker compose --env-file env/<mode>.env run --rm echo ros2 …` (§4.5).
 
 | Command | Use |
 | :--- | :--- |
@@ -162,7 +177,7 @@ Against PX4 SITL, on a laptop, not in CI ([[PX4 SITL Setup]] §7):
 | `make sim-smoke` | the chain with scripted gestures, headless |
 | `make sim-hold` | position hold for 60 s (REQ-NAV-001), 3 runs |
 | `make sim-sequence` | the sim-to-real sequence sent straight to `flight_interface` (no mission, no controller), and how PX4 answers |
-| `make sim-record` | `make sim` flown live from the webcam, recorded and judged: each move, the speed limits, hand loss → hover, no arming |
+| `make sim-record` | `make sim` flown live from the webcam, recorded and judged: each move, the speed limits, hand loss → zero velocity, no arming |
 
 ### 6.2 In CI
 

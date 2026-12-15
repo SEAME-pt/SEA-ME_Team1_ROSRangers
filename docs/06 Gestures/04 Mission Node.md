@@ -108,9 +108,9 @@ stateDiagram-v2
 | Mode | Output | Meaning |
 |---|---|---|
 | `IDLE` | zero | not allowed to command (flight state not OK) |
-| `WAITING` | zero (hover) | override on, operator hasn't engaged |
+| `WAITING` | zero (hold position) | override on, operator hasn't engaged |
 | `ENGAGED` | from the intent | gestures move the drone |
-| `LOCKED` | zero (hover) | every gesture except the unlock is ignored |
+| `LOCKED` | zero (hold position) | every gesture except the unlock is ignored |
 
 - **Engage only on a new `ENGAGE`:** both open hands must *start* while `WAITING`, so hands already up never count.
 - **Hands down while `ENGAGED`:** zero at once, still `ENGAGED`.
@@ -140,7 +140,7 @@ Only the axes in the override mask are commanded ([[ADR-010 MSP Override|ADR-010
 | 11 | roll, pitch, yaw (throttle stays with the pilot) |
 | 15 | all four |
 
-### 5.4 Operator or recogniser gone: hover
+### 5.4 Operator or recogniser gone: zero velocity
 
 The node **never asks for a landing**. Hands down, a dead recogniser or a lost `/gesture/intent` all give zero velocity, mode unchanged. Landing is the descend gesture (mask 15) or the pilot.
 
@@ -211,10 +211,10 @@ Automated: `make test`, `make smoke` and CI ([[01 ROS2 Nodes Installation|01]] �
 
 | Decision | Why |
 | :--- | :--- |
-| **No land request**: operator or recogniser gone → hover. **`safety-critical`, needs a team review** | Hands down is the normal "nothing"; landing stays with the descend gesture or the pilot |
+| **No land request**: operator or recogniser gone → zero velocity (hold position). **`safety-critical`, needs a team review** | Hands down is the normal "nothing"; landing stays with the descend gesture or the pilot |
 | Engage only on a new `ENGAGE` | A gesture already shown, or a delivery gap, never starts motion |
 | Lock needs both fists held 1 s; no timeout | Hard to do by accident; a locked drone never moves by itself |
-| Hands down keeps `ENGAGED` | Lowering the arms is the normal hover |
+| Hands down keeps `ENGAGED` | Lowering the arms is the normal "hold position" |
 | A new `ENGAGE` after `IDLE` | A pilot hand-back never resumes motion by itself |
 | Only speeding up is ramped | Zero within 0.25 s of losing input (REQ-SAF-017) |
 | Stale or invalid `/flight/state` → `IDLE` | A dead `flight_interface` must not leave "override on" in place |
@@ -254,7 +254,7 @@ Registered in [[Requirements]] (status `draft`).
 | **Ceiling** | A hard-coded maximum that no parameter can exceed. |
 | **Engage** | Going from `WAITING` to `ENGAGED` with both open hands: from then on gestures move the drone. |
 | **Intent** | The action the operator asks for (for example `MOVE_LEFT`), published on `/gesture/intent`. |
-| **Lock** | `LOCKED` mode: the drone hovers and ignores gestures until both fists are held again. |
+| **Lock** | `LOCKED` mode: zero velocity, gestures ignored gestures until both fists are held again. |
 | **Mask** | Which stick axes the pilot hands to the ground (8, 11 or 15). |
 | **Pretend input** | A node that publishes made-up values so a node can be tested alone. |
 | **Ramp** | Limiting how fast a target can increase, so motion starts smoothly. |

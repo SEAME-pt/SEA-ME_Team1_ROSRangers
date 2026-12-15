@@ -42,7 +42,7 @@ flowchart LR
 
 ## ❓ 2. Why this node
 
-It turns the camera picture into a plain name, so no other node deals with images. As a ROS 2 topic, the name can be read, recorded and faked, which is how `intent_node` is tested without a camera. It reads the camera itself, so frames never leave the process. If MediaPipe crashes, only this node stops; `intent_node` notices the silence and the drone hovers.
+It turns the camera picture into a plain name, so no other node deals with images. As a ROS 2 topic, the name can be read, recorded and faked, which is how `intent_node` is tested without a camera. It reads the camera itself, so frames never leave the process. If MediaPipe crashes, only this node stops; `intent_node` notices the silence and falls back to `NEUTRAL`.
 
 ---
 
@@ -56,7 +56,7 @@ Holistic ties each hand to its side and its arm. That gives a stable left-then-r
 
 ### 3.2 Only raised arms count
 
-A hand counts only when its **wrist is above its elbow**. A lowered hand is `NONE` in the name; with both arms down the gesture is `null`, which `intent_node` turns into `NEUTRAL`, so the drone hovers.
+A hand counts only when its **wrist is above its elbow**. A lowered hand is `NONE` in the name; with both arms down the gesture is `null`, which `intent_node` turns into `NEUTRAL` (zero velocity).
 
 ---
 
@@ -79,14 +79,14 @@ Left and right are the **operator's**. Commands use **one raised hand**; only en
 | Gesture (right hand shown) | Intent | Meaning |
 | :--- | :--- | :--- |
 | both open hands, fingers up | `ENGAGE` | gestures start moving the drone; must be a new gesture (hands down first) |
-| both fists, held about 1 s | `LOCK_TOGGLE` | lock: hover and ignore all else, until both fists again |
+| both fists, held about 1 s | `LOCK_TOGGLE` | lock: zero velocity and ignore all else, until both fists again |
 | index up / index down | `CLIMB_UP` / `DESCEND_ONLY` | climb / descend, only when the ground owns throttle (mask 15) |
 | index + middle across the body | `MOVE_FORWARD` | move forward |
 | four fingers across the body | `MOVE_BACKWARD` | move backward |
 | thumb out to the right / index pointing left | `MOVE_RIGHT` / `MOVE_LEFT` | move sideways |
 | thumb + index up / thumb + index pointing left | `YAW_RIGHT` / `YAW_LEFT` | turn |
 
-The left hand makes the mirror image of each pose. Anything else (arms down, one fist, unknown poses) is `NEUTRAL`: hover, **never** "continue the last command".
+The left hand makes the mirror image of each pose. Up, down, forward and backward stay the same; for moving and yawing the mirror image gives the other side (left index pointing right = `MOVE_RIGHT`, left thumb out to the left = `MOVE_LEFT`). Anything else (arms down, one fist, unknown poses) is `NEUTRAL`: zero velocity, **never** "continue the last command".
 
 ---
 
