@@ -23,9 +23,42 @@ The datasets chosen first to train the road detector ([[ADR-026 Module 2 Use Cas
 
 The SODA licence is stated on the author's Roboflow pages only, not on GitHub. Dot99 keeps screenshots of it, taken by 2026-12-15.
 
+## SODA citation
+
+The Roboflow pages ask for this BibTeX in a research paper:
+
+```bibtex
+@misc{ soda-train-val-set_dataset,
+  title = { SODA-TRAIN-VAL-SET Dataset },
+  type = { Open Source Dataset },
+  author = { DanielPisani },
+  howpublished = { \url{ https://universe.roboflow.com/danielpisani/soda-train-val-set } },
+  url = { https://universe.roboflow.com/danielpisani/soda-train-val-set },
+  journal = { Roboflow Universe },
+  publisher = { Roboflow },
+  year = { 2024 },
+  month = { mar },
+  note = { visited on 2026-12-15 },
+}
+
+@misc{ soda-test-set_dataset,
+  title = { SODA-TEST-SET Dataset },
+  type = { Open Source Dataset },
+  author = { DanielPisani },
+  howpublished = { \url{ https://universe.roboflow.com/danielpisani/soda-test-set } },
+  url = { https://universe.roboflow.com/danielpisani/soda-test-set },
+  journal = { Roboflow Universe },
+  publisher = { Roboflow },
+  year = { 2024 },
+  month = { jan },
+  note = { visited on 2026-12-15 },
+}
+```
+
 ## Glossary
 
 | Term | Meaning |
 | --- | --- |
+| **BibTeX** | A text format for citing sources in papers. |
 | **CC BY 4.0** | Creative Commons Attribution licence: free to use and change, if the authors are credited, the licence is linked and changes are stated. |
 | **Model card** | A short document with a trained model: its data, training settings and measured accuracy. |
