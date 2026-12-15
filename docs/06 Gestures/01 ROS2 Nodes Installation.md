@@ -294,7 +294,7 @@ Tests that need ROS 2 are skipped where ROS 2 is missing (`make unit`). With `RE
 
 ### 7.5 In CI
 
-`ground-ros2` builds and tests the ground packages (`gesture_node`, `intent_node`, `mission_node`, `controller_node`, `flight_interface`, `ground_bringup`) and `drone/tests/ros` (90 % coverage gate); `ground-docker` runs the smoke test. Both run on PRs that touch `drone/ground/`, `drone/tests/ros/` or `ci.yaml` ([[Testing Strategy]], [[ADR-022 CI Gates and Lint Rules|ADR-022]]).
+`ground-ros2` builds and tests the ground packages (`gesture_node`, `intent_node`, `mission_node`, `controller_node`, `perception_node`, `flight_interface`, `ground_bringup`) and `drone/tests/ros` (90 % coverage gate); `ground-docker` runs the smoke test. Both run on PRs that touch `drone/ground/`, `drone/tests/ros/` or `ci.yaml` ([[Testing Strategy]], [[ADR-022 CI Gates and Lint Rules|ADR-022]]).
 
 ---
 

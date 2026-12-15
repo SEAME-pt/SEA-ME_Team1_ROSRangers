@@ -58,6 +58,7 @@ SEA-ME_Team1_ROSRangers/
 │   │       ├── intent/           # intent_node: /gesture/raw -> safety filter -> /gesture/intent
 │   │       ├── mission/          # mission_node: /gesture/intent + /flight/state -> /mission/velocity_target (+ pretend inputs)
 │   │       ├── controller/       # controller_node: velocity target + /estimate/velocity -> /control/attitude_setpoint
+│   │       ├── perception/       # perception_node: skeleton (#307), the REQ-SAF-025 detection filter + tests; no node or Dockerfile yet
 │   │       ├── flight_interface/ # flight_interface: link_node (the lifecycle node ground <-> drone, ADR-025), guard,
 │   │       │                     #   backends + esp_backend, telemetry, fc_telemetry, msp.py (MSP client, shared with the bench tools)
 │   │       │                     #   px4_backend + px4_logic (sim only: Dockerfile stage sim adds px4_msgs)
