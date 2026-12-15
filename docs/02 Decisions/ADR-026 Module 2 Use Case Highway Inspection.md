@@ -72,19 +72,21 @@ Repaired road is not a fault, so `repair` is not a class.
 | Source | Licence | Proposed use |
 | --- | --- | --- |
 | Our own recordings of a road mock-up, through the drone camera | Ours | Core: the normal road (with shadows, reflections and mat joints), all four classes, and the whole test set, split by recording session |
-| [IRD-Dataset](https://doi.org/10.5281/zenodo.21370736) ([paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC13594960)): 4,352 images from a drone at 4 to 8 m, a dashcam and a phone, 401 of them undamaged road | CC BY 4.0 | First choice for `crack` and `pothole`: the lowest drone height found, and the dashcam and some drone images are angled |
+| [IRD-Dataset](https://doi.org/10.5281/zenodo.21370736) ([paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC13594960)): 4,352 images from a drone at 4 to 8 m, a dashcam and a phone, 401 of them undamaged road | CC BY 4.0 | **Main dataset**, for `crack` and `pothole`: low drone height, many angled views. First: label its cars and litter, remove 19 duplicate photos. The 1,184 phone images are not downloaded |
 | [RoadDamageVision](https://data.mendeley.com/datasets/ypm4h4z25c): drone images from China and Spain, 7,647 labels, 3,566 of them potholes | CC BY 4.0 | More `pothole` examples. The China part is probably RDD2022's `China_Drone` set: do not add that set as well |
 | [UAV-PDD2023](https://zenodo.org/records/8429208): 2,440 images, straight down, 30 m | CC BY 4.0 | Second choice for `crack` and `pothole`, if the first two are not enough |
 | Earlier SEA:ME cohorts' lab track ([Team02-Dataset](https://github.com/SEAME-pt/Team02-Dataset), [Datasets](https://github.com/SEAME-pt/Datasets)): forward view from a model car | None stated in the repositories; allowed by the SEA:ME contracts (Dot99, 2026-12-15) | Pretraining for lane and road |
-| [UAVVaste](https://zenodo.org/records/8214061): 772 low-altitude drone images on grass, gravel and pavement, some of them angled, one class (rubbish), 3,718 labels | CC BY 4.0 | First choice for `debris` |
+| [UAVVaste](https://zenodo.org/records/8214061): 772 low-altitude drone images on grass, gravel and pavement, some of them angled, one class (rubbish), 3,718 labels | CC BY 4.0 | First choice for `debris`. Objects are small (about 17 px at 720 px wide): train on crops of the full-size images |
 | [FOD-A](https://github.com/FOD-UNOmaha/FOD-data): objects on runways | MIT (repository) | `debris` on pavement, next to UAVVaste |
-| [TRANSSET](https://doi.org/10.6084/m9.figshare.26082217): 4,704 highway images, 21,661 vehicles, camera at 45 to 75° | CC BY 4.0 | First choice for `vehicle`, its 8 vehicle types merged into one |
+| [TRANSSET](https://doi.org/10.6084/m9.figshare.26082217): 4,704 highway images, 21,661 vehicles, camera at 45 to 75° | CC BY 4.0 | Extra `vehicle` images, its 8 types merged into one. First: drop at least 682 warped copies and thin out near-duplicates; only two places |
 | [AU-AIR](https://bozcani.github.io/auairdataset): traffic from 5 to 30 m | CC BY 4.0 | `vehicle` from lower heights |
 | [UAVDT](https://sites.google.com/view/grli-uavdt): about 80,000 video frames, front, side and top views | Research only | Backup for `vehicle` |
 | [HighRPD](https://data.mendeley.com/datasets/sywswj7djj): 11,696 tiles, about 50 m | CC BY 4.0 | Not for now: no undamaged road, few potholes |
 | [Université Laval](https://data.mendeley.com/datasets/csd32bm8zx/1): about 100 images with crack masks | CC BY 4.0 | Extra test images only: too small to train on |
 | [HAIDA](https://github.com/LiaoSteve/HAIDA-Trash-Dataset-High-Resolution-Aerial-image): drone images of trash, made for marine trash detection | MIT (repository) | Backup for `debris`: size and labels not checked |
 | [EAGLE](https://www.dlr.de/en/eoc/about-us/remote-sensing-technology-institute/photogrammetry-and-image-analysis/public-datasets/eagle) (vehicles at 5 to 45 cm per pixel), [URFD](https://github.com/zmaomia/URFD-Dataset) (street lamps, cameras, traffic lights) | Unclear, none stated | Not used: vehicles too small, no class of ours |
+
+IRD-Dataset (drone and dashcam), UAVVaste and TRANSSET were downloaded and checked on 2026-12-15; the results are in #309. Each dataset labels only its own classes, so the missing labels must be added before they are combined. Train and test are split by place or recording, never at random.
 
 The drone camera is expected to look mostly forward in level flight, so straight-down datasets need a perspective change or our video needs a warp to a top-down view. The real camera angle is still to be measured, with the battery out.
 
