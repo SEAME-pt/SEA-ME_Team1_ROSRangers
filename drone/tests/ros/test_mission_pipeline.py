@@ -24,14 +24,14 @@ from support import gesture_name, hands_for, ros_available
 if ros_available():
     import rclpy
     from geometry_msgs.msg import TwistStamped
-    from mission_node.fake_flight_state import FakeFlightState
-    from mission_node.mission_node import MissionNode
     from rclpy.executors import SingleThreadedExecutor
     from std_msgs.msg import String
 
     from gesture_node import gesture_sender
     from gesture_node.gesture_node import GestureNode
     from intent_node.intent_node import IntentNode
+    from mission_node.fake_flight_state import FakeFlightState
+    from mission_node.mission_node import MissionNode
 else:
     rclpy = None
 
