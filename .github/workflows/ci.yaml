@@ -283,9 +283,10 @@ jobs:
       # tests a second time (ADR-022 update 2026-12-15; make pkg-test still has
       # it). Measured against the installed packages. pytest-cov also counts
       # the tests that start a node as a subprocess.
-      # Three test files at a time (-n 3), each file whole in one worker
+      # Two test files at a time (-n 2), each file whole in one worker
       # (loadfile): a file's tests share its ROS domain, and no two files
-      # share one (drone/tests/ros/test_domain_ids.py).
+      # share one (drone/tests/ros/test_domain_ids.py). Not three: a test
+      # stalled for 0.5 s and failed in the 5th CI run (#334).
       - name: Tests + coverage gate (package + pipeline tests)
         run: |
           source /opt/ros/jazzy/setup.bash
@@ -302,7 +303,7 @@ jobs:
             fi
           done
           python3 -m pytest "${test_paths[@]}" drone/tests/ros \
-            -n 3 --dist loadfile \
+            -n 2 --dist loadfile \
             "${cov_flags[@]}" --cov-report=term-missing --cov-fail-under=90 \
             --junitxml=ground-ros2-report.xml
 
