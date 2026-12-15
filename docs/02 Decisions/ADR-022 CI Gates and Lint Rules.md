@@ -3,7 +3,7 @@ title: ADR-022 — CI Gates and Lint Rules
 type: adr
 status: accepted
 date: 2026-10-21
-updated: 2026-12-04
+updated: 2026-12-15
 project: SEA autonomous drone
 aliases:
   - D22
@@ -31,7 +31,7 @@ tags:
 | Topic | Options | Chosen |
 |---|---|---|
 | Skipping the slow jobs | `on: paths` filter on the workflow · filter inside `check-components` (`if:` on the job) | **Inside `check-components`.** A job skipped through `if:` counts as passed for a required check. A workflow that never starts leaves the check pending, and that blocks the merge. |
-| How to run the ROS 2 tests | Only `colcon test` · only pytest with coverage · both | **Both.** `colcon test` runs the tests the way ROS does. A pytest step adds the gate and the pipeline tests (about 40 s more). |
+| How to run the ROS 2 tests | Only `colcon test` · only pytest with coverage · both | **Both.** `colcon test` runs the tests the way ROS does. A pytest step adds the gate and the pipeline tests (about 40 s more). Changed on 2026-12-15: only pytest with coverage, see the update in §3. |
 | ruff rules | Defaults · `E, W, F, B, I` · `E, W, F, B, I` without `E501` | **`E, W, F, B, I` without `E501`.** `ruff-format` already wraps code at 88 columns. `E501` would only flag long comments and strings (74 lines on 2026-10-21, 73 of them in `scripts/`). |
 
 ## 3. Decision
@@ -48,6 +48,14 @@ tags:
 ### Update 2026-11-24: the 90 % gate covers every package in `ROS_PKGS`
 
 The gate in §3.2 grew with the packages. `ci.yaml` (`ground-ros2`, `ROS_PKGS`) now gates `gesture_node`, `intent_node`, `mission_node`, `flight_interface` and `ground_bringup` at 90 %. A new ROS package joins the gate by being added to `ROS_PKGS` with its tests. Recorded from the code, no new decision.
+
+### Update 2026-12-15: `ground-ros2` runs the tests once, without `colcon test` (BrunoBMFT, #334)
+
+§2 chose to run **both** `colcon test` and pytest with coverage. `ground-ros2` now runs only the pytest step: the package tests plus `drone/tests/ros`, with the 90 % gate and `REQUIRE_ROS_TESTS=1` unchanged.
+
+- **Why it changed.** On 2026-10-21 there were 108 tests and the second run cost about 40 s. On 2026-12-09 the pytest step ran about 930 tests, most of them also run by `colcon test`, and the `colcon test` step took 95 to 104 s of a job of about 8 min. All gated packages are `ament_python`, so `colcon test` runs pytest on the same `test/` folders that the pytest step runs again.
+- **What CI no longer checks.** Each package's tests in their own process and through colcon, and several packages' ROS tests at the same time, which could show two test files sharing a `TEST_DOMAIN_ID` ([[ADR-025 flight_interface Ground Node|ADR-025]] E1.4; all are different on 2026-12-15). `ground-docker` still runs five packages separately, each in its own image (without the 3 cross-package tests, which the pytest step runs); `perception_node` and `ground_bringup` have no such run. `make pkg-test` and `make test` keep `colcon test` on a laptop.
+- **Artifact.** `ground-ros2-report` holds only `ground-ros2-report.xml`, which lists every test.
 
 ## 4. Consequences
 

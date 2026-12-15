@@ -3,7 +3,7 @@ title: Decision Register (ADR index)
 type: adr-index
 status: active
 date: 2026-10-12
-updated: 2026-12-14
+updated: 2026-12-15
 project: SEA autonomous drone
 aliases:
   - ADR Register
@@ -44,7 +44,7 @@ tags:
 | [[ADR-019 Sim Backends\|ADR-019]] | PX4 SITL + Betaflight SITL | ✅ Accepted | n/a |
 | [[ADR-020 HIL Runner\|ADR-020]] | Dedicated Pi as self-hosted runner. HIL target = spare ESP, FC in SITL; Wi-Fi tests by time-slicing, no dongle (2026-10-26) | ✅ Accepted (updated 2026-10-26, #61, #48) | n/a |
 | [[ADR-021 Removable ESP Connector\|ADR-021]] | ESP soldered directly to FC UART4, no connector (was: removable connector) | ✅ Accepted (team, 2026-10-20), **amended 2026-10-26:** direct soldering (team decision, recorded 2026-11-04, #69) | n/a |
-| [[ADR-022 CI Gates and Lint Rules\|ADR-022]] | CI time limits, 90 % gate for the ROS 2 nodes, path filters inside jobs, stricter ruff + shellcheck | ✅ Accepted (2026-10-21, #73, PR #74 merged; golden-vectors hook 2026-11-23, PR #233; 2026-11-24: the 90 % gate covers every package in `ROS_PKGS`; 2026-11-30: cppcheck on the ESP firmware, no clang-tidy, #246) | n/a |
+| [[ADR-022 CI Gates and Lint Rules\|ADR-022]] | CI time limits, 90 % gate for the ROS 2 nodes, path filters inside jobs, stricter ruff + shellcheck | ✅ Accepted (2026-10-21, #73, PR #74 merged; golden-vectors hook 2026-11-23, PR #233; 2026-11-24: the 90 % gate covers every package in `ROS_PKGS`; 2026-11-30: cppcheck on the ESP firmware, no clang-tidy, #246; 2026-12-15: one test run in `ground-ros2`, no `colcon test`, #334) | n/a |
 | [[ADR-023 ELRS Firmware Version and Regulatory Domain\|ADR-023]] | Radio and receiver both on ELRS 4.1.0, CE_LBT, team binding phrase | ✅ Accepted (team, 2026-10-21, #22) | n/a |
 | [[ADR-024 OTA Firmware Updates\|ADR-024]] | Keep OTA on the flight ESP: two different passwords, refused unless the FC is disarmed and no ground session is open; during an upload the FC cannot arm and no session opens | ✅ Accepted (2026-11-05, #62, PR #145). D1–D3 decided by the team, the upload lock on 2026-11-05 | OD-23 (partly) |
 | [[ADR-025 flight_interface Ground Node\|ADR-025]] | The ground node's safety rules: operator-only ARM / RESUME held for 1.5 s of neutral, E-stop with `BYE`, reconnect without ARM, FC state from `FC_HEALTH`, ROS on localhost | ✅ Accepted (#103, PR #187; decided 2026-11-09 to 2026-11-16; §2.4 F1–F29 for #199, 2026-11-23 to 2026-11-26; review notes and F29 2026-11-27) | n/a |
@@ -145,11 +145,15 @@ tags:
 - New [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]: the Module 2 application is highway maintenance inspection. The drone-camera detector looks for anything on the road that should not be there or differs from normal, instead of a placeholder marker, with both a trained detector and anomaly detection. Gestures are dropped for Module 2 ([[ADR-015 Gesture Input Source|ADR-015]] update). The facilitators accept the use case. Training data, the detections' topic and what flies the drone are open ([[Open Questions]] §2).
 - [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] updated: Module 2 has **two use cases**. The original follow-and-record use case (the drone follows a person and records them, with a person detector on the drone's video) stays next to highway inspection (ADR-026 §2.1, team). Team decision only; the facilitators are asked in #303. Still no gestures. The follow target is clamped to the flight-area bounds (draft REQ-SAF-027); the followed person stays outside the cage net or is a stand-in ([[Safety Rules]] #18, binding). New draft REQs: REQ-SW-011, REQ-NAV-007, REQ-SAF-027 (#312). Follow distance and speed (#315) and the `v0.2.0` split are open.
 
-## 17. Still open
+## 17. What changed on 2026-12-15
+
+- Decision **changed**: [[ADR-022 CI Gates and Lint Rules|ADR-022]]: `ground-ros2` runs the ROS 2 tests once, under pytest with the 90 % gate. The separate `colcon test` step ran the same package tests a second time and is removed from CI; `make pkg-test` keeps it on a laptop (#334).
+
+## 18. Still open
 
 See [[Open Questions]] and the remaining **Open** rows in [[PC_to_ESP]] §12, [[ESP_to_FC]] §12.2 and [[ThoneFlow]] §10.2.
 
-## 18. Glossary
+## 19. Glossary
 
 | Term | Meaning |
 | --- | --- |

@@ -106,7 +106,8 @@ need_venv() {
 
 # ---------- suites ----------
 
-# colcon test in the workspace, one row per package (as CI's first step)
+# colcon test in the workspace, one row per package (not in CI, ADR-022
+# update 2026-12-15)
 suite_colcon() {
     local log=$LOG code line t e f k p status failed=0
     (

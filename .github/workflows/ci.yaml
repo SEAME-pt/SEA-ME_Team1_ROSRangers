@@ -279,19 +279,11 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           colcon build --base-paths drone/ground/src --packages-select $ROS_PKGS
 
-      # The packages' tests the way ROS runs them (writes build/<pkg>/pytest.xml)
-      - name: Package tests (unit + node)
-        run: |
-          source /opt/ros/jazzy/setup.bash
-          source install/setup.bash
-          colcon test --base-paths drone/ground/src --packages-select $ROS_PKGS \
-            --event-handlers console_direct+ --return-code-on-test-failure
-          colcon test-result --verbose
-
-      # Once more with the pipeline tests, measured against the installed
-      # packages. pytest-cov also counts the tests that start a node as a
-      # subprocess.
-      - name: Coverage gate (package + pipeline tests)
+      # The only test run here: no colcon test, it would run the same package
+      # tests a second time (ADR-022 update 2026-12-15; make pkg-test still has
+      # it). Measured against the installed packages. pytest-cov also counts
+      # the tests that start a node as a subprocess.
+      - name: Tests + coverage gate (package + pipeline tests)
         run: |
           source /opt/ros/jazzy/setup.bash
           source install/setup.bash
@@ -314,9 +306,7 @@ jobs:
         if: always()
         with:
           name: ground-ros2-report
-          path: |
-            ground-ros2-report.xml
-            build/*/pytest.xml
+          path: ground-ros2-report.xml
           if-no-files-found: ignore
 
   # Docker images build, and the intent container turns INDEX_RIGHT into MOVE_RIGHT

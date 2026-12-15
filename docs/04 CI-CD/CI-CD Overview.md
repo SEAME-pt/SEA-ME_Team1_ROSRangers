@@ -3,7 +3,7 @@ title: CI/CD Overview
 type: ci-cd
 status: draft
 date: 2026-10-21
-updated: 2026-12-09
+updated: 2026-12-15
 project: SEA autonomous drone
 owner: Track D
 tags:
@@ -28,7 +28,7 @@ flowchart LR
   L --> CPP["protocol C++<br/>build + GoogleTest + gcovr<br/>clang-tidy + cppcheck"]
   L --> PY["ground Python<br/>pytest + coverage"]
   L --> FW["ESP firmware<br/>PlatformIO build<br/>cppcheck (pio check)"]
-  L --> ROS["ground ROS 2<br/>colcon test + coverage"]
+  L --> ROS["ground ROS 2<br/>pytest + coverage"]
   L --> DCK["ground Docker<br/>smoke test"]
   CPP --> SITL["Betaflight SITL<br/>MSP integration"]
   PY --> SITL
@@ -48,7 +48,7 @@ flowchart LR
 Each job is gated by `check-components` and turns on when its component exists (details in [[GitHub Actions Starter]]). The workflow files are `ci.yaml`, `hil.yaml` and `close-linked-issues.yaml` in `.github/workflows/`.
 
 **Ground ROS 2 jobs.**
-- `ground-ros2` builds the packages in its `ROS_PKGS` (`gesture_node`, `intent_node`, `mission_node`, `controller_node`, `perception_node`, `flight_interface`, `ground_bringup`). Its first step finds each package's folder with `drone/ground/tools/pkg_dirs.sh` (`src/<component>/<package>/package.xml`, exactly one, with a matching `<name>`), the same lookup as the Makefile: a missing, doubled or misnamed package fails the job, it is never skipped with a notice. A new package joins by adding it to `ROS_PKGS` together with its tests. It builds them in the `ros:jazzy-ros-base` container and runs `colcon test`. It installs `python3-serial` for `flight_interface`'s `msp.py`. A second step runs the package tests again, plus the pipeline tests in `drone/tests/ros`, under pytest with a **90 % coverage gate**. It uploads the JUnit report (artifact `ground-ros2-report`).
+- `ground-ros2` builds the packages in its `ROS_PKGS` (`gesture_node`, `intent_node`, `mission_node`, `controller_node`, `perception_node`, `flight_interface`, `ground_bringup`). Its first step finds each package's folder with `drone/ground/tools/pkg_dirs.sh` (`src/<component>/<package>/package.xml`, exactly one, with a matching `<name>`), the same lookup as the Makefile: a missing, doubled or misnamed package fails the job, it is never skipped with a notice. A new package joins by adding it to `ROS_PKGS` together with its tests. It builds them in the `ros:jazzy-ros-base` container. It installs `python3-serial` for `flight_interface`'s `msp.py`. One pytest run covers the package tests and the pipeline tests in `drone/tests/ros`, with a **90 % coverage gate** (no `colcon test` since 2026-12-15, [[ADR-022 CI Gates and Lint Rules|ADR-022]] update). It uploads the JUnit report (artifact `ground-ros2-report`).
 - `ground-docker` runs `drone/ground/tools/smoke_test.sh`: every ground image, including `flight_interface`, its package tests inside it, and the containers talking to each other.
 - They turn on when `drone/ground/src` exists (`ground-ros2`) or `drone/ground/docker-compose.yml` exists (`ground-docker`).
 - On a PR they run only when it changes `drone/ground/`, `drone/tests/ros/` or `ci.yaml`. Pushes to `dev` and `main` always run them. See §4 for why. The simulation lives in `drone/ground/src/simulation/`, so a PR that only changes the simulation runs them too: slower, but harmless.
@@ -109,7 +109,7 @@ Recorded in [[ADR-022 CI Gates and Lint Rules|ADR-022]] (accepted; issue #73, PR
 
 **Done:**
 - **Time limits** on every `ci.yaml` job.
-- **Coverage gate for `ground-ros2`.** `colcon test` stays, because it runs the tests the way ROS does. A pytest step adds the 90 % gate (measured coverage was 98 % on 2026-10-21, in the `ros:jazzy-ros-base` container on `feature/ros2nodes`) and the JUnit report.
+- **Coverage gate for `ground-ros2`.** ~~`colcon test` stays, because it runs the tests the way ROS does.~~ (removed from CI on 2026-12-15, #334) A pytest step adds the 90 % gate (measured coverage was 98 % on 2026-10-21, in the `ros:jazzy-ros-base` container on `feature/ros2nodes`) and the JUnit report.
 - **Path filter inside `check-components`, not `on: paths`.** A job skipped through `if:` counts as passed for a required check (GitHub reports a skipped job as success), but a workflow that never starts leaves the check pending, and that blocks the merge. Only `ground-ros2` and `ground-docker` are filtered, because they are the slow jobs. The others are fast and always run.
 - **shellcheck** in pre-commit.
 - **Stricter ruff, repo-wide** (`ruff.toml`), with `E501` left to `ruff-format`.
