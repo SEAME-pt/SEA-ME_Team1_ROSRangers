@@ -145,12 +145,13 @@ Run locally: `colcon test --packages-select flight_interface`. The bench tools' 
 
 Decided 2026-12-14 (Track D, #307) for the road and person datasets ([[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]], [[Study Plan v3]] D2).
 
-- **The full dataset stays local**, on the machine of whoever collects it (Track E), not in Git and not online. Anyone who needs it asks for a copy.
+- **The full dataset stays local**, on the machine of whoever collects it (Track E), not in Git and not online: follow and record adds images of people ([[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.1), so the data is kept off shared online storage. Anyone who needs it asks for a copy.
+- **A second offline copy** is kept on another machine or disk, also offline. After each new dataset version it is updated and checked with `sha256sum -c manifest.sha256`, so one lost disk does not lose either dataset (REQ-SW-009).
 - **Git holds the manifest:** `drone/ground/src/perception/dataset/manifest.sha256`, one line per file, written with `sha256sum` (`find <dataset> -type f | sort | xargs sha256sum > manifest.sha256`). A copy is checked against it with `sha256sum -c manifest.sha256` from the dataset folder. Any added, removed or changed file changes the manifest, so the manifest is the dataset's version.
 - **Git holds a small sample** for CI: `drone/ground/src/perception/dataset/sample/`, a few dozen images (a few MB) with their labels, enough for the training script's CI run on a small subset ([[Study Plan v3]] §4.4 D).
 - **Each trained model records its dataset version** in its model card: the Git commit of the manifest and the SHA-256 of `manifest.sha256` itself.
 
-Limits: the full dataset exists only where it was copied by hand, so losing that disk loses it (the manifest still says what it was). Revisit if CI ever needs the full dataset or it outgrows passing copies around (release assets or DVC).
+Limits: the full dataset exists only where it was copied by hand; losing both offline copies loses it (the manifest still says what it was). Revisit if CI ever needs the full dataset or it outgrows passing copies around (release assets or DVC).
 
 ## 7. Glossary
 

@@ -5,6 +5,8 @@ Run with:  python3 -m pytest test -q        (from the package folder)
 
 import math
 
+import pytest
+
 from perception_node.perception_logic import Detection, usable
 
 NOW = 100.0
@@ -12,10 +14,8 @@ MAX_AGE = 0.5
 MIN_CONF = 0.6
 
 
-def det(confidence=0.9, stamp_s=NOW, label="debris"):
-    return Detection(
-        label=label, confidence=confidence, u=320.0, v=240.0, stamp_s=stamp_s
-    )
+def det(confidence=0.9, stamp_s=NOW, label="debris", u=320.0, v=240.0):
+    return Detection(label=label, confidence=confidence, u=u, v=v, stamp_s=stamp_s)
 
 
 def keep(*detections):
@@ -46,6 +46,16 @@ def test_low_confidence_gives_no_target():
 
 def test_nan_stamp_or_confidence_gives_no_target():
     assert keep(det(stamp_s=math.nan), det(confidence=math.nan)) == []
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])
+def test_non_finite_coordinates_or_confidence_give_no_target(bad):
+    assert keep(det(u=bad), det(v=bad), det(confidence=bad)) == []
+
+
+def test_infinite_stamp_dropped_even_without_age_limit():
+    old = det(stamp_s=-math.inf)
+    assert usable([old], NOW, math.inf, MIN_CONF) == []
 
 
 def test_no_detection_gives_no_target():

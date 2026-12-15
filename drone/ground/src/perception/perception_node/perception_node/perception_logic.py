@@ -8,6 +8,7 @@ message. stamp_s and now_s must come from the same clock: any stamp ahead of
 now_s, even by 1 ms, is dropped.
 """
 
+import math
 from dataclasses import dataclass
 
 
@@ -24,13 +25,17 @@ def usable(detections, now_s, max_age_s, min_confidence):
     """The detections that may give a target, in the order given.
 
     Written as "keep only if inside the limits", so a NaN stamp or confidence
-    fails every comparison and is dropped too.
+    fails every comparison and is dropped too. A NaN or infinite u, v,
+    confidence or stamp is dropped as well, whatever the limits: it would
+    become a NaN target.
     """
     kept = []
     for detection in detections:
         age_s = now_s - detection.stamp_s
         fresh = 0.0 <= age_s <= max_age_s
         confident = detection.confidence >= min_confidence
-        if fresh and confident:
+        numbers = (detection.u, detection.v, detection.confidence, detection.stamp_s)
+        finite = all(math.isfinite(x) for x in numbers)
+        if fresh and confident and finite:
             kept.append(detection)
     return kept
