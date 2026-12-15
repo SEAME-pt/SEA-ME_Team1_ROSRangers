@@ -1,0 +1,8 @@
+diff --git a/src/main/scheduler/scheduler.c b/src/main/scheduler/scheduler.c
+index eace67b..9b9b6e8 100644
+--- a/src/main/scheduler/scheduler.c
++++ b/src/main/scheduler/scheduler.c
+@@ -549,2 +549,3 @@ FAST_CODE void scheduler(void)
+             nextTargetCycles += desiredPeriodCycles * (1 + (schedLoopRemainingCycles / -desiredPeriodCycles));
++            lastTargetCycles = nextTargetCycles - desiredPeriodCycles;
+             schedLoopRemainingCycles = cmpTimeCycles(nextTargetCycles, nowCycles);

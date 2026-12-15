@@ -24,6 +24,7 @@
 #   make test-sitl Betaflight SITL + drone/tests/sitl. The first run clones
 #                 Betaflight (BF_VERSION, as CI) into build/betaflight, builds it
 #                 (network, a few minutes); BF_DIR=<checkout> uses another one
+#                 and patches it (drone/tests/sitl/betaflight-sched.patch)
 #   make smoke    Docker smoke test: builds the images, runs the package tests
 #                 inside them, gesture -> intent -> mission across containers,
 #                 the echo monitor, clean stops, node logs (in logs/smoke)
