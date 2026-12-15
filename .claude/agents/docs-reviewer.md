@@ -38,7 +38,7 @@ Read the plans and give concrete, prioritised suggestions:
 - `docs/05 Hardware/Safety Rules.md`, `ESP Bench Test Plan.md`
 - `docs/07 Reference/Open Questions.md`
 
-Look for: unrealistic sequencing or missing dependencies, tasks without an owner track (A flight-safety, B embedded-link, C ground-ros2, D ci-test, E sim-gestures), missing acceptance criteria or REQ IDs (`REQ-<SYS|NAV|SEN|COM|CTL|SAF|PWR|SW|HW>-NNN`), risks without mitigation, safety gaps, open questions that block planned work, and plans that conflict with an ADR. Sprints are usually 2 weeks; the current dates are in the Board section of `CLAUDE.md` (Module 2: Sprint 5–9, 2026-12-14 → 2027-02-26, Christmas break 2026-12-21 → 2027-01-03).
+Look for: unrealistic sequencing or missing dependencies, tasks without an owner track (A flight-safety, B embedded-link, C ground-ros2, D ci-test, E sim-gestures), missing acceptance criteria or REQ IDs (`REQ-<SYS|NAV|SEN|COM|CTL|SAF|PWR|SW|HW>-NNN`), risks without mitigation, safety gaps, open questions that block planned work, and plans that conflict with an ADR. Sprints are usually 2 weeks; the current dates are in the Board section of `CLAUDE.md` (Module 2: Sprint 5–8, 2026-12-14 → 2027-02-26, Christmas break 2026-12-21 → 2027-01-03 inside Sprint 5).
 
 Rules for plan suggestions:
 - Never propose silently changing a decision. If an ADR should change, propose a dated entry in that ADR or a new superseding ADR.

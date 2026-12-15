@@ -39,7 +39,7 @@ End the description with (write `none` for an empty line):
 ```
 ### Planning
 
-- Sprint: Sprint 6 (4–17 Jan 2027)
+- Sprint: Sprint 6 (11–22 Jan 2027)
 - Phase: 2
 - Requirement: REQ-COM-001
 - Blocked by: #102, #104
