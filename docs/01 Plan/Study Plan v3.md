@@ -2,7 +2,8 @@
 title: Study Plan v3 — Module 2
 type: plan
 date: 2026-12-14
-status: draft
+updated: 2026-12-15
+status: active
 version: 3.0
 project: SEA autonomous drone
 covers: Module 2 (2026-12-14 – 2027-02-26)
@@ -17,9 +18,9 @@ tags: [plan]
 > - Built from the program repo `SEAME-pt/seame-2.0`, folder `M2_Perception-EdgeAI-SpacialCompute` (read 2026-12-14): the common deliverables and the drone demos (§2).
 > - Same shape as v2: tracks A–E ([[Team Tracks]]), deliverables owned by a track, not a name, week by week, exit criteria at the end.
 > - **Simulation first.** No props-on flight until the flight cage is in the lab ([[Safety Rules]] #21, #239). Every Module 2 behaviour is built and measured in PX4 SITL + Gazebo or on recorded video first; the cage runs only what needs real flight.
-> - Status `draft` until the team reviews it at the Sprint 5 planning. Draft REQ IDs are in [[Requirements]] (REQ-SEN-002 onwards, §2).
+> - Status `active`: approved by the team (2026-12-15). Draft REQ IDs are in [[Requirements]] (REQ-SEN-002 onwards, §2).
 > - **Use case: highway maintenance inspection** (team, accepted by the facilitators, 2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]). The drone camera's detector flags anything on the road that should not be there: normal is a good road with no debris, no accident, no car stopped on the side. Detection uses both a model trained on known classes and anomaly detection against the normal road. **No gestures in Module 2**; the ground nodes are changed as the inspection needs.
-> - **Second use case: follow and record** (team, 2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.1, D10). The drone follows a person and records them, with a person detector on the same drone video. Its work by week is in §4 (proposed 2026-12-15, for the team to agree at the Sprint 5 planning): person detector and follow limits in weeks 3–4, follow mode in SITL in weeks 5–6, the measured SITL runs in week 7.
+> - **Second use case: follow and record** (team, 2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.1, D10). The drone follows a person and records them, with a person detector on the same drone video. Its work by week is in §4 (approved by the team, 2026-12-15): person detector and follow limits in weeks 3–4, follow mode in SITL in weeks 5–6, the measured SITL runs in week 7.
 > - Cut order if late: the cage follow flight, the cage sweep (keep both SITL runs), polish. **Never cut safety, failsafe or CI.**
 
 ---
@@ -214,7 +215,7 @@ The waypoint sweep (D9) needs a position on the real drone, so Module 2 has to a
 | No answer on the velocity source by 2027-01-08 | No closed-loop sweep on the drone | Fall back to option 1 for the cage; the SITL sweep still meets D9 |
 | Portability needs another team's platform | D5 waits on a partner | The partner is the team's choice (#303): pick and ask one by 2027-01-22 (#325), a week before the adapter starts; a simulated car or arm as fallback, documented |
 | No suitable training data for road anomalies | The trained part of D8 is weak | Investigate in week 1; anomaly detection needs only normal-road images, so it carries D8 if the trained part is late |
-| Two use cases share tracks C and E in weeks 5–7 (sweep, follow, quantization, portability) | D9 or D10 is late | Proposed: the sweep goes first, because seame-2.0 asks for it; the follow flight stays in SITL. Check at the Sprint 6 demo (2027-01-22), when the #314 and #315 results are in |
+| Two use cases share tracks C and E in weeks 5–7 (sweep, follow, quantization, portability) | D9 or D10 is late | The sweep goes first, because seame-2.0 asks for it; the follow flight stays in SITL. Check at the Sprint 6 demo (2027-01-22), when the #314 and #315 results are in |
 | The FC IMU rate through the ESP is too low for VIO | §5 option 3 is not feasible; real VIO (D7) uses the camera with a coarse IMU or none | Week-1 bench read (§4.1 B) settles it before the 2027-01-08 decision, which does not count on option 3 until then; VIO drift still measured in SITL and on recorded video |
 
 ---
