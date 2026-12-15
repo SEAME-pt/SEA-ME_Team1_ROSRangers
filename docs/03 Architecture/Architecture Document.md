@@ -79,7 +79,7 @@ Betaflight reads every sensor itself. Nothing on the ground or the ESP estimates
 
 ## 2. ROS 2 node graph (topics and rates)
 
-Checked against the code on 2026-12-04 (`dev` at 1cc1c84, #248; first check by BrunoBMFT, 2026-11-03). Details per node: [[00 Gesture Pipeline]], [[04 Mission Node]].
+Checked against the code on 2026-12-04 (`dev` at 1cc1c84, #248; first check by BrunoBMFT, 2026-11-03). Details per node: [[00 Node Overview]], [[04 Mission Node]].
 
 ```mermaid
 flowchart LR
@@ -104,7 +104,7 @@ flowchart LR
 | `gesture_node` | webcam | `/gesture/raw` (`String`, JSON), or UDP to `intent_node` | per frame, with keep-alive; MediaPipe Holistic 14.5 FPS measured 2026-10-27 | in `dev`, CI + Docker |
 | `intent_node` | `/gesture/raw` or UDP `:5005` (parameter `input_source`) | `/gesture/intent` (`String`) | 20 Hz (`publish_rate_hz`) | in `dev`, CI + Docker |
 | `mission_node` | `/gesture/intent`, `/flight/state` | `/mission/velocity_target` (`TwistStamped`, `frame_id: base_link`), `/mission/state` (`String`) | 20 Hz (`publish_rate_hz`) | in `dev`. Demo mode: `fake_flight_state` feeds `/flight/state`. Real mode: `ground_bringup` `real.launch.py` (`make real`) starts `flight_interface` with `backend: esp` and `mask: 8` (`config/real.yaml`), which publishes the real `/flight/state` |
-| `controller_node` | `/mission/velocity_target`, `/estimate/velocity` (`TwistStamped`, body FLU); `/flight/state` (its integrators run only while that says the output is applied, ADR-025 F10 note 2026-11-27) | `/control/attitude_setpoint` (`String`, JSON: `roll`, `pitch` deg, `yaw_rate` °/s, `throttle` 0–1, `active`, `reason`) | 50 Hz (`rate_hz`), active or not | in `dev` (#199). Flies only with a measured velocity: in the simulation from the `px4` backend; on the drone none (simulation-only controller, ADR-025 F29 note 2026-11-27), so it sends `active` false. [[07 Controller Node]] |
+| `controller_node` | `/mission/velocity_target`, `/estimate/velocity` (`TwistStamped`, body FLU); `/flight/state` (its integrators run only while that says the output is applied, ADR-025 F10 note 2026-11-27) | `/control/attitude_setpoint` (`String`, JSON: `roll`, `pitch` deg, `yaw_rate` °/s, `throttle` 0–1, `active`, `reason`) | 50 Hz (`rate_hz`), active or not | in `dev` (#199). Flies only with a measured velocity: in the simulation from the `px4` backend; on the drone none (simulation-only controller, ADR-025 F29 note 2026-11-27), so it sends `active` false. [[05 Controller Node]] |
 | `fake_flight_state` (test helper in `mission_node`) | – | `/flight/state` (`String`, JSON: `link_ok`, `esp_state`, `override_active`, `mask`, `airborne`) | 10 Hz (`rate_hz`) | in `dev`, stands in for `flight_interface` in `ground_bringup`'s `demo.launch.py` (`make`) and `mission_node`'s `mission_demo.launch.py` (no ESP needed) |
 | `fc_telemetry` (`flight_interface` package) | FC over MSP, read-only: USB (`transport:=usb`) or the ESP transparent bridge (`transport:=udp`, UDP 5760) | `/fc/attitude` (`Vector3Stamped`), `/fc/battery` (`BatteryState`) | 20 Hz (`attitude_hz`), 5 Hz (`battery_hz`) | in `dev` (#96, PR #169), CI `ground-ros2`; bench-tested 2026-11-06. A bench tool now: UDP 5760 needs the `esp_bridge` firmware, and with the gateway `flight_interface` publishes these topics |
 | `flight_interface` lifecycle node (`flight_interface` package) | `/control/attitude_setpoint` (`String`, JSON, from `controller_node`) | `/flight/state` (JSON as above, plus the fields below); `/fc/attitude`, `/fc/battery` from `STATE` (ESP backend, `publish_fc`); services `~/estop`, `~/reset_estop`, `~/resume`, `~/arm_control` (`std_srvs/Trigger`) | setpoints 50 Hz (`rate_hz`), state 10 Hz (`state_rate_hz`) | in `dev` (#103, PR #187): `loopback` and `esp` backends; the `esp` backend sends every setpoint as mode 0 (neutral) for now. The `px4` backend (simulation only, #199) flies PX4 SITL and also publishes `/estimate/velocity`. Details below and in [[ADR-025 flight_interface Ground Node\|ADR-025]] |
@@ -164,7 +164,7 @@ MSP round trip median 13.5–14.4 ms (bridge baseline 12–15 ms, #30). Missed r
 
 ### `flight_interface` node
 
-The decisions behind it are in [[ADR-025 flight_interface Ground Node|ADR-025]]; the code and its parameters in `drone/ground/src/flight_interface/flight_interface/` (`flight_interface/link_node.py`); how to run it in Docker: [[05 Flight Interface Node]].
+The decisions behind it are in [[ADR-025 flight_interface Ground Node|ADR-025]]; the code and its parameters in `drone/ground/src/flight_interface/flight_interface/` (`flight_interface/link_node.py`); how to run it in Docker: [[06 Flight Interface Node]].
 
 Run: `make real`, or `ros2 launch ground_bringup real.launch.py` outside Docker. The container mounts only the PSK (`~/.config/seame-drone/psk.json`, written by `make psk-file`), never the whole `secrets.json`, and only one `/flight/state` publisher may run at a time ([[ADR-025 flight_interface Ground Node|ADR-025]] E3.2). To run the node alone: `ros2 launch flight_interface flight_interface.launch.py backend:=esp`. The node starts unconfigured: `ros2 lifecycle set /flight_interface configure`, then `activate`. Setpoints go out only while active, only from a target that arrives after the activation. The launch file defaults to `ROS_DOMAIN_ID=42` and `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` (ADR-025 E1, E1.4); in Docker (`make real`) the domain and discovery range come from `drone/ground/env/real.env` (E1.3). Every terminal that talks to the node needs the same two variables.
 
@@ -253,7 +253,7 @@ The same command sequence through PX4 SITL, Betaflight SITL and the drone (props
 
 ## 5. Related pages
 
-[[System Overview]] · [[Protocol Spec v0]] · [[ESP Link State Machine]] · [[Sim-to-Real Report]] · [[E-stop Fault Runbook]] · [[MSP Cheat Sheet]] · [[Wiring and Pinout]] · [[Decision Register]] · [[00 Gesture Pipeline]]
+[[System Overview]] · [[Protocol Spec v0]] · [[ESP Link State Machine]] · [[Sim-to-Real Report]] · [[E-stop Fault Runbook]] · [[MSP Cheat Sheet]] · [[Wiring and Pinout]] · [[Decision Register]] · [[00 Node Overview]]
 
 ## 6. Glossary
 

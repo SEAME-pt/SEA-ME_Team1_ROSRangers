@@ -41,7 +41,7 @@ The decision does not change: gestures still come from the ground webcam. How th
 
 - `gesture_node` uses **MediaPipe Holistic** instead of MediaPipe Hands. It finds the body pose and both hands, each labelled as the operator's left or right ([[02 Gesture Node]] §3.1).
 - **Elbow rule:** a hand counts only when its wrist is above its elbow. A lowered arm is ignored, and both arms down means "no hand", so the drone hovers ([[02 Gesture Node]] §3.2).
-- The vocabulary is two-handed: both open hands engage, both fists held 1 s lock and unlock, one raised hand gives the motion commands ([[00 Gesture Pipeline]] §3).
+- The vocabulary is two-handed: both open hands engage, both fists held 1 s lock and unlock, one raised hand gives the motion commands ([[02 Gesture Node]] §5).
 - The camera must see the operator's shoulders and elbows, so the operator stands further from the webcam. Holistic is slower: 14.5 FPS measured on 2026-10-27.
 - The safety consequence above still holds: no gesture arms, disarms or overrides the pilot. Since the same change no gesture or timeout asks for a landing either; the operator gone means hover ([[04 Mission Node]] §10, waiting for a team review).
 
@@ -51,7 +51,7 @@ Module 2 is highway maintenance inspection without gestures ([[ADR-026 Module 2 
 
 ## 4. Related pages
 
-- [[00 Gesture Pipeline|Gesture Pipeline]] · [[02 Gesture Node|Gesture Recognition Program]] · [[Safety Rules]]
+- [[00 Node Overview|Node Overview]] · [[02 Gesture Node|Gesture Recognition Program]] · [[Safety Rules]]
 
 ## 5. Glossary
 

@@ -24,7 +24,7 @@ The program evaluates **individual** contributions, and everyone must understand
 | B · Embedded Link | ESP firmware, MSP, C++ protocol lib (ThoneFlow reader dropped 2026-11-24, [[ADR-016 Flow Sensor Path\|ADR-016]]) | A, D | [[ESP Link State Machine]], unit tests, HIL passing, [[ESP_to_FC]] §11 results |
 | C · Ground & ROS 2 | `flight_interface` lifecycle node, Python protocol, controller | E | node graph, message contracts |
 | D · CI/CD & Test | workflows, coverage gates, static analysis, SITL job, [[HIL Runner]] | B | green pipeline, HIL job |
-| E · Sim, Estimation & Gestures | PX4 SITL/Gazebo, flow estimation, [[00 Gesture Pipeline\|Gesture Pipeline]] | C | sim-to-real report |
+| E · Sim, Estimation & Gestures | PX4 SITL/Gazebo, flow estimation, [[00 Node Overview\|Node Overview]] | C | sim-to-real report |
 
 **Owners (team decision 2026-10-23):** A · BrunoBMFT (also the safety pilot), D · Dot99. Tracks **B, C and E have no fixed owner**: people rotate between them so everyone understands the whole drone. This replaces the 2026-10-20 line (A · BrunoBMFT, C · Dot99).
 

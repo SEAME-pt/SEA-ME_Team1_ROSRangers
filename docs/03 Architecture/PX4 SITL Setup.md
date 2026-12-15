@@ -126,7 +126,7 @@ The services, in `drone/ground/docker-compose.yml`:
 |---|---|
 | `px4` | PX4 SITL + Gazebo (x500) and the Micro XRCE-DDS agent. Its start script, `drone/ground/src/simulation/sim_start.sh`, does the operator's and the safety pilot's steps (§7.2) and then marks the container healthy |
 | `flight_interface_sim` | `flight_interface` with the `px4` backend, from the `sim` stage of its Dockerfile (the normal image plus `px4_msgs`). No PSK: there is no ESP |
-| `controller` | `controller_node` ([[07 Controller Node]]) |
+| `controller` | `controller_node` ([[05 Controller Node]]) |
 | `gesture`, `intent`, `mission`, `echo` | the usual ground services ([[01 ROS2 Nodes Installation\|01]] §4.2) |
 | `sim_smoke`, `sim_hold` | the scripted tests (§7.4, §7.5) |
 | `sim_record` | the recorder of the live webcam run (§7.6) |
@@ -170,7 +170,7 @@ make sim-down         # stop it (from another terminal; Ctrl+C also stops it)
 
 1. **Wait for PX4.** The terminal shows the live table; the start-up is in `logs/px4/latest.log` (§7.2). That takes one to two minutes, more on the first run; the Gazebo window opens on the way. Until then `mission_node` stays `IDLE`. Once PX4 is armed and in Offboard (the sim's override), the mode turns `WAITING` and the table's CONTROL row shows the controller `active` with reason `ok`: it holds zero velocity.
 2. **Engage.** From `WAITING`: both arms down, then both open hands. The mission mode turns `ENGAGED`.
-3. **Fly** with the gestures of [[00 Gesture Pipeline]] §3. Hands down: the controller holds zero velocity. Commands are in the **drone's** frame: `MOVE_RIGHT` moves to the drone's right, whatever the Gazebo camera shows. The x500 starts facing east.
+3. **Fly** with the gestures of [[02 Gesture Node]] §5. Hands down: the controller holds zero velocity. Commands are in the **drone's** frame: `MOVE_RIGHT` moves to the drone's right, whatever the Gazebo camera shows. The x500 starts facing east.
 4. **Stop** with Ctrl+C or `make sim-down`. Closing the Gazebo window leaves the sim running.
 
 Gazebo uses the GPU (`/dev/dri`); the Makefile adds the host's render group to the container. Without GPU access it falls back to software rendering (§6), which is slow.
@@ -276,7 +276,7 @@ To keep a run as evidence, zip its folder and attach it to the issue.
 ## 8. Related pages
 
 - [[ADR-019 Sim Backends|ADR-019]] · [[ADR-018 Ground OS and ROS 2|ADR-018]] · [[Study Plan v2]] · [[Testing Strategy]]
-- [[01 ROS2 Nodes Installation]] · [[04 Mission Node]] · [[05 Flight Interface Node]] · [[07 Controller Node]] · [[00 Gesture Pipeline]] · [[Safety Rules]]
+- [[01 ROS2 Nodes Installation]] · [[04 Mission Node]] · [[06 Flight Interface Node]] · [[05 Controller Node]] · [[00 Node Overview]] · [[Safety Rules]]
 
 ## 9. Glossary
 
@@ -303,7 +303,7 @@ To keep a run as evidence, zip its folder and attach it to the issue.
 | **Smoke test** | A short end-to-end check that the whole chain works (`make sim-smoke`). |
 | **Lifecycle node** | A ROS 2 node that starts unconfigured and is configured and activated by command (`ros2 lifecycle set`), like `flight_interface`. |
 | **Attitude setpoint** | Roll, pitch, yaw rate and throttle: what the controller asks the drone to hold. |
-| **Controller** | `controller_node`: turns the velocity target into an attitude setpoint ([[07 Controller Node]]). |
+| **Controller** | `controller_node`: turns the velocity target into an attitude setpoint ([[05 Controller Node]]). |
 | **ESP** | The ESP-12F module (ESP8266) on the drone: the Wi-Fi bridge between the ground PC and the FC, wired to FC UART4. |
 | **Measured velocity** | The velocity the drone really has, on `/estimate/velocity`: from PX4, in the simulation only. On the real drone nothing publishes it: Betaflight's Position Hold holds position itself. |
 | **PSK** | Pre-shared key: the secret the ground and the ESP use to authenticate the session. |
