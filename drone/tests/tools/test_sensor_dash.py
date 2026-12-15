@@ -240,3 +240,121 @@ def test_csv_path_in_results():
     path = sensor_dash.csv_path(0.0)
     assert path.parent == sensor_dash.RESULTS_DIR
     assert path.name.startswith("sensor_dash_")
+
+
+# ---------- reconnect helpers ----------
+
+
+def test_fc_port_now_fixed_path(tmp_path):
+    missing = tmp_path / "ttyACM9"
+    assert sensor_dash.fc_port_now(str(missing)) is None
+    missing.write_text("")
+    assert sensor_dash.fc_port_now(str(missing)) == str(missing)
+
+
+def test_fc_port_now_by_usb_id(monkeypatch):
+    from serial.tools import list_ports
+
+    class Port:
+        def __init__(self, device, vid, pid):
+            self.device, self.vid, self.pid = device, vid, pid
+
+    ports = [Port("/dev/ttyS0", None, None), Port("/dev/ttyACM1", 0x0483, 0x5740)]
+    monkeypatch.setattr(list_ports, "comports", lambda: ports)
+    assert sensor_dash.fc_port_now(None) == "/dev/ttyACM1"
+    monkeypatch.setattr(list_ports, "comports", lambda: ports[:1])
+    assert sensor_dash.fc_port_now(None) is None
+
+
+def test_open_fc_none_when_absent(tmp_path):
+    assert sensor_dash.open_fc(str(tmp_path / "nothing")) is None
+
+
+@pytest.mark.parametrize("error", ["serial", "os", "termios"])
+def test_open_fc_none_when_the_port_vanishes(tmp_path, monkeypatch, error):
+    import termios
+
+    import serial
+
+    port = tmp_path / "ttyACM0"
+    port.write_text("")
+    raised = {
+        "serial": serial.SerialException("gone"),
+        "os": OSError(5, "Input/output error"),
+        "termios": termios.error(5, "Input/output error"),
+    }[error]
+
+    def boom(*args, **kwargs):
+        raise raised
+
+    monkeypatch.setattr(serial, "Serial", boom)
+    assert sensor_dash.open_fc(str(port)) is None
+
+
+def test_csv_row_empty_while_the_usb_is_lost():
+    values = Values(0.0)
+    values.on_reply(MSP_SONAR_ALTITUDE, struct.pack("<i", 42), 0.1)
+    values.port_error = "device disconnected"
+    row = csv_row(values.snapshot(0.2))
+    assert row[0] == 0.2
+    assert row[1:] == [""] * (len(sensor_dash.CSV_FIELDS) - 1)
+
+
+class BrokenSer:
+    """A port whose read fails like an unplugged USB."""
+
+    port = "/dev/ttyACM0"
+
+    def __init__(self):
+        self.closed = False
+
+    def write(self, data: bytes) -> None:
+        pass
+
+    def read(self, n: int) -> bytes:
+        import serial
+
+        raise serial.SerialException(
+            "device reports readiness to read but returned no data"
+        )
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def test_service_link_marks_the_loss_and_reconnects(monkeypatch):
+    values = Values(0.0)
+    values.on_reply(MSP_SONAR_ALTITUDE, struct.pack("<i", 42), 1.0)
+    broken = BrokenSer()
+    poller = Poller(broken, values)
+    old_parser = poller.parser
+
+    # The read fails: the port is closed and marked lost, retry at once.
+    next_retry = sensor_dash.service_link(poller, values, None, 10.0, 0.0)
+    assert broken.closed
+    assert poller.ser is None
+    assert values.port_error
+    assert next_retry == 10.0
+    # The old reading is gone, so it cannot come back as new after the reconnect.
+    assert values.snapshot(10.0)["range_cm"] is None
+
+    # Still absent: no new port, next try one period later.
+    monkeypatch.setattr(sensor_dash, "open_fc", lambda fixed: None)
+    next_retry = sensor_dash.service_link(poller, values, None, 10.0, next_retry)
+    assert poller.ser is None
+    assert next_retry == 10.0 + sensor_dash.RECONNECT_PERIOD_S
+
+    # Before the retry time nothing is tried.
+    calls = []
+    monkeypatch.setattr(sensor_dash, "open_fc", lambda fixed: calls.append(fixed))
+    sensor_dash.service_link(poller, values, None, 10.5, next_retry)
+    assert calls == []
+
+    # Back: a fresh parser and the error cleared.
+    fake = FakeFc()
+    fake.port = "/dev/ttyACM1"
+    monkeypatch.setattr(sensor_dash, "open_fc", lambda fixed: fake)
+    sensor_dash.service_link(poller, values, None, 11.0, next_retry)
+    assert poller.ser is fake
+    assert poller.parser is not old_parser
+    assert values.port_error is None

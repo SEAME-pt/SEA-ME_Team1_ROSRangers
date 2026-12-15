@@ -24,6 +24,7 @@ import json
 import pathlib
 import struct
 import sys
+import termios
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -156,6 +157,12 @@ class Values:
         self.bad_replies = 0
         self.port_error: str | None = None
 
+    def forget(self) -> None:
+        """Drop every value: after a USB loss none of them is current."""
+        with self.lock:
+            self.data.clear()
+            self.when.clear()
+
     def put(self, key: str, value, now: float) -> None:
         with self.lock:
             self.data[key] = value
@@ -265,6 +272,10 @@ def csv_row(snap: dict) -> list:
             return ""
         return v
 
+    if snap.get("port_error"):
+        # FC USB lost: the values are only the last ones received, so the row
+        # keeps the time and leaves every reading empty.
+        return [snap["t"]] + [""] * (len(CSV_FIELDS) - 1)
     att = snap["attitude"] or {}
     motors = snap["motors"] or [None] * MOTORS
     rc = snap["rc"] or [None] * RC_CHANNELS
@@ -381,43 +392,127 @@ def csv_path(when: float) -> pathlib.Path:
     return RESULTS_DIR / f"sensor_dash_{stamp}.csv"
 
 
-def run(args) -> None:
-    import serial
-    from fc_cli import find_port
+RECONNECT_PERIOD_S = 1.0
 
-    port_name = args.fc_port or find_port()
-    ser = serial.Serial(port_name, 115200, timeout=0.002)
-    ser.reset_input_buffer()
+
+def fc_port_now(fixed: str | None) -> str | None:
+    """The FC serial port if it is plugged in now (by USB ID), else None."""
+    from fc_cli import FC_USB_ID
+    from serial.tools import list_ports
+
+    if fixed:
+        if pathlib.Path(fixed).exists():
+            return fixed
+        return None
+    for p in list_ports.comports():
+        if (p.vid, p.pid) == FC_USB_ID:
+            return p.device
+    return None
+
+
+def open_fc(fixed: str | None):
+    """Open the FC port, or None when it is not there (yet)."""
+    import serial
+
+    name = fc_port_now(fixed)
+    if name is None:
+        return None
+    ser = None
+    try:
+        ser = serial.Serial(name, 115200, timeout=0.002)
+        ser.reset_input_buffer()
+    except (serial.SerialException, OSError, termios.error):
+        # The port can vanish again while the USB re-enumerates.
+        if ser is not None:
+            try:
+                ser.close()
+            except (serial.SerialException, OSError, termios.error):
+                pass
+        return None
+    return ser
+
+
+def service_link(
+    poller, values, fixed: str | None, now: float, next_retry: float
+) -> float:
+    """One step of the USB link: poll the FC, or retry the port while it is lost.
+
+    Returns the time of the next reconnect attempt.
+    """
+    import serial
+
+    if poller.ser is None:
+        if now >= next_retry:
+            next_retry = now + RECONNECT_PERIOD_S
+            ser = open_fc(fixed)
+            if ser is not None:
+                poller.ser = ser
+                poller.parser = msp.Parser()
+                values.port_error = None
+                print(f"\nFC back on {ser.port}.")
+        return next_retry
+    try:
+        poller.step()
+    except (serial.SerialException, OSError, termios.error) as exc:
+        values.port_error = str(exc) or type(exc).__name__
+        values.forget()
+        print(f"\nFC USB connection lost: {exc}. Waiting for it to come back.")
+        try:
+            poller.ser.close()
+        except (serial.SerialException, OSError, termios.error):
+            pass
+        poller.ser = None
+        next_retry = now
+    return next_retry
+
+
+def run(args) -> None:
+    ser = open_fc(args.fc_port)
+    if ser is None:
+        print("Waiting for the flight controller on USB (STM32 0483:5740)...")
+    try:
+        while ser is None:
+            time.sleep(RECONNECT_PERIOD_S)
+            ser = open_fc(args.fc_port)
+    except KeyboardInterrupt:
+        print("\nStopped before the FC was found. No CSV written.")
+        return
     values = Values(time.monotonic())
     server = start_page(values, args.port)
     path = csv_path(time.time())
     RESULTS_DIR.mkdir(exist_ok=True)
-    print(f"FC on {port_name}. Dashboard: http://127.0.0.1:{args.port}")
+    print(f"FC on {ser.port}. Dashboard: http://127.0.0.1:{args.port}")
     print(f"Recording to {path}. Ctrl+C to stop. Props off.")
     poller = Poller(ser, values)
     next_row = time.monotonic()
     next_print = time.monotonic()
+    next_retry = 0.0
     try:
         with open(path, "w", newline="") as f:
             writer = csv.writer(f)
             writer.writerow(CSV_FIELDS)
             while True:
-                try:
-                    poller.step()
-                except serial.SerialException as exc:
-                    values.port_error = str(exc)
-                    print(f"\nERROR: FC USB connection lost: {exc}")
-                    print("Check the cable and the FC power, then start again.")
-                    time.sleep(2)  # let the page show the error
-                    break
+                if poller.ser is None:
+                    time.sleep(0.05)
+                next_retry = service_link(
+                    poller, values, args.fc_port, time.monotonic(), next_retry
+                )
                 now = time.monotonic()
                 if now >= next_row:
                     next_row = now + 0.1
                     writer.writerow(csv_row(values.snapshot(now)))
+                    f.flush()
                 if now >= next_print:
                     next_print = now + 1.0
                     s = values.snapshot(now)
                     att = s["attitude"] or {}
+                    if s.get("port_error"):
+                        print(
+                            "\rFC USB LOST, waiting for it to come back (CSV rows left empty)   ",
+                            end="",
+                            flush=True,
+                        )
+                        continue
                     print(
                         f"\rroll {att.get('roll', '-')}  pitch {att.get('pitch', '-')}  "
                         f"heading {att.get('heading', '-')}  range {s['range_cm']} cm  "
@@ -429,14 +524,18 @@ def run(args) -> None:
         print()
     finally:
         server.shutdown()
-        ser.close()
+        if poller.ser is not None:
+            poller.ser.close()
         print(f"CSV: {path}")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--port", type=int, default=8090, help="page port (127.0.0.1)")
-    ap.add_argument("--fc-port", help="FC serial port (default: found by USB ID)")
+    ap.add_argument(
+        "--fc-port",
+        help="FC serial port (default: found by USB ID, which survives a re-plug; if you give one, use /dev/serial/by-id/..., since ttyACM numbers can change)",
+    )
     run(ap.parse_args())
 
 
