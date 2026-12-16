@@ -12,6 +12,7 @@ import json
 
 from geometry_msgs.msg import TwistStamped
 from rcl_interfaces.msg import ParameterDescriptor
+from rclpy.duration import Duration
 from rclpy.node import Node
 from std_msgs.msg import String
 
@@ -20,6 +21,9 @@ from mission_node.spin import run
 
 HEALTH_REPORT_SEC = 5.0
 STATE_REPEAT_SEC = 0.5  # /mission/state at 2 Hz when nothing changes
+# On the way out, how long to wait for subscribers to acknowledge the final
+# zero before the node is destroyed. Without the wait it can be lost (#336).
+STOP_ACK_TIMEOUT_SEC = 0.5
 
 # Number parameters and their defaults. An integer (`-p intent_lost_sec:=3`)
 # is accepted as well; anything else stops the node at start-up.
@@ -187,11 +191,14 @@ class MissionNode(Node):
         self._flight_window = 0
 
     def stop_output(self):
-        """Publish one zero target on the way out, so nobody keeps the last one."""
+        """Publish one zero target on the way out, so nobody keeps the last one,
+        and wait (at most STOP_ACK_TIMEOUT_SEC) until the subscribers have it:
+        the node is destroyed right after."""
         msg = TwistStamped()
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.header.frame_id = self._frame_id
         self._vel_pub.publish(msg)
+        self._vel_pub.wait_for_all_acked(Duration(seconds=STOP_ACK_TIMEOUT_SEC))
 
 
 def main(args=None):

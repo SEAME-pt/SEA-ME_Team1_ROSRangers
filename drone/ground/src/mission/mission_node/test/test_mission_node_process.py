@@ -202,6 +202,7 @@ class ProbeTestCase(ProcessTestCase):
         self.flight_pub = self.probe.create_publisher(String, "/flight/state", 10)
         self.velocities = []
         self.mode = None
+        self.intent_reason = None
         self.probe.create_subscription(
             TwistStamped,
             "/mission/velocity_target",
@@ -218,7 +219,9 @@ class ProbeTestCase(ProcessTestCase):
         self.probe.destroy_node()
 
     def _on_state(self, msg):
-        self.mode = json.loads(msg.data)["mode"]
+        state = json.loads(msg.data)
+        self.mode = state["mode"]
+        self.intent_reason = state["reason"]
 
     def run_probe(self, until, timeout):
         """Publish self.intent and an OK flight state at 20 Hz until until()."""
@@ -243,8 +246,13 @@ class LastTargetTests(ProbeTestCase):
 
     def assertLastTargetIsZero(self, sig):
         node = self.start("mission_node")
+        # The node must hear NEUTRAL before ENGAGE: a gesture already up in the
+        # first message it gets does not engage (mission_logic, #336).
         self.assertTrue(
-            self.run_probe(lambda: self.mode == "WAITING", 20.0), node.output
+            self.run_probe(
+                lambda: self.mode == "WAITING" and self.intent_reason == "ok", 20.0
+            ),
+            node.output,
         )
         self.intent = "ENGAGE"
         self.assertTrue(
