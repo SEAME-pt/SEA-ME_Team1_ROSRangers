@@ -99,11 +99,11 @@ constexpr uint32_t kStateRetryMs = 3; // let the queue drain between tries
 constexpr unsigned long kTcpWriteTimeoutMs = 1;
 constexpr unsigned int kTcpStopWaitMs = 1;
 #if WITH_LOOP_TIMING // "T": ground_link.py shows which build is on the ESP
-constexpr char kFwVersion[sd::kFwVersionSize + 1] = "sd-gw 0.3.0T";
+constexpr char kFwVersion[sd::kFwVersionSize + 1] = "sd-gw 0.3.1T";
 #elif WITH_LATE_LOG // "L": the late-check log build (#219)
-constexpr char kFwVersion[sd::kFwVersionSize + 1] = "sd-gw 0.3.0L";
+constexpr char kFwVersion[sd::kFwVersionSize + 1] = "sd-gw 0.3.1L";
 #else
-constexpr char kFwVersion[sd::kFwVersionSize + 1] = "sd-gw 0.3.0 ";
+constexpr char kFwVersion[sd::kFwVersionSize + 1] = "sd-gw 0.3.1 ";
 #endif
 
 sd::FcLink fc;
