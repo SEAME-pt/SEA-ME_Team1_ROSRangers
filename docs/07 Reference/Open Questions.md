@@ -3,7 +3,7 @@ title: Open Questions
 type: tracking
 status: active
 date: 2026-10-12
-updated: 2026-12-14
+updated: 2026-12-15
 project: SEA autonomous drone
 tags:
   - questions
@@ -65,6 +65,7 @@ tags:
 - [ ] **Network isolation for the transparent bridge:** is an isolated network needed, or is the shared SEAME Wi-Fi acceptable? Under evaluation (team, 2026-10-20). Not a rule yet ([[Safety Rules]] §2).
 - [x] **Bridge battery vs HIL "no LiPo":** [[Safety Rules]] #13 allows a battery for bridge tests, #10 forbids one on the HIL bench. Conflict when the flight unit is the HIL target (GitHub #61). Resolved 2026-10-26: the HIL bench is the Pi with the spare ESP and the flight unit is never connected to it ([[Safety Rules]] #17, [[ADR-020 HIL Runner|ADR-020]]).
 - [x] ~~Name the second trained safety pilot.~~ Resolved 2026-10-23: one trained safety pilot (BrunoBMFT) is enough; the second person at a session rotates ([[Team Tracks]] §2).
+- [ ] Can the FC's scheduler stall as SITL's does (#328, 2026-12-15)? The drone runs the same 2026.6.2 scheduler code, and its failsafe checks are inside the block that stops in SITL. The FC loop has no sleep, so a long stall is not expected, but nobody has tested it. → [[Testing Strategy]] §4
 
 ### Protocol (after the 2026-11-03 review)
 Not discussed at the Protocol Spec v0 review for lack of time (#97). Decided in writing on GitHub #142 on 2026-11-05 ([[Protocol Spec v0]] §7.5), except the three items still open below.
