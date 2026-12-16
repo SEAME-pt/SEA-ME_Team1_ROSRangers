@@ -342,7 +342,7 @@ sys.exit(0)' 2>>"$log"; then
     fi
     # Scheduler fix (#328), as in CI. A build older than the patched source is redone.
     if [[ ! $elf -nt $BF_DIR/src/main/scheduler/scheduler.c ]] || ! git -C "$BF_DIR" apply --reverse --check "$fix" 2>/dev/null; then
-        if [[ ! -d $BF_DIR/.git ]]; then
+        if [[ ! -e $BF_DIR/.git ]]; then
             run "$log" git clone --depth 1 --branch "$BF_VERSION" \
                 https://github.com/betaflight/betaflight.git "$BF_DIR" || {
                 row betaflight-sitl FAIL 0 '?' "clone of $BF_VERSION failed"
