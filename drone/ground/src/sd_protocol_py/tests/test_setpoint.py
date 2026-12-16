@@ -1,5 +1,6 @@
 from sd_protocol import (
     RC_CHANNELS,
+    SETPOINT_FLAG_HOLD,
     SETPOINT_SIZE,
     Setpoint,
     decode_setpoint,
@@ -72,3 +73,22 @@ def test_aux_always_neutral():
 
 def test_axis_order_is_aetr():
     assert rc(1000, -1000, 0, 1000)[:4] == [2000, 1000, 2000, 1500]
+
+
+def test_hold_flag_puts_aux3_high():
+    # Spec v1.7 (#236): HOLD -> AUX3 (index 6) 2000 us; other aux stay 1500.
+    assert SETPOINT_FLAG_HOLD == 0x01
+    ch = setpoint_to_rc(Setpoint(1, 0, 0, 0, 500, SETPOINT_FLAG_HOLD))
+    assert ch == [1500, 1500, 1500, 1500, 1500, 1500, 2000, 1500]
+
+
+def test_reserved_flag_bits_ignored():
+    ch = setpoint_to_rc(Setpoint(1, 0, 0, 0, 500, 0xFE))
+    assert ch[4:] == [1500] * 4
+    assert setpoint_to_rc(Setpoint(1, 0, 0, 0, 500, 0xFF))[6] == 2000
+
+
+def test_hold_flag_encoded_in_the_last_byte():
+    payload = encode_setpoint(Setpoint(1, 0, 0, 0, 500, SETPOINT_FLAG_HOLD))
+    assert payload[-1] == 0x01
+    assert decode_setpoint(payload).flags == SETPOINT_FLAG_HOLD

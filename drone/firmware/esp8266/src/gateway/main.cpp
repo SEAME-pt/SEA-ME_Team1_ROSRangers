@@ -4,16 +4,24 @@
 //
 // What it does:
 // - FC link (ADR-009): one scheduler (sd::FcLink) owns UART0 = FC UART4. It
-//   polls MSP_ATTITUDE (25 Hz), MSP_STATUS / MSP_ANALOG (5 Hz) and
-//   MSP_API_VERSION (1 Hz), and sends MSP_SET_RAW_RC ahead of the polls,
+//   polls MSP_ATTITUDE (25 Hz), MSP_STATUS / MSP_ANALOG (5 Hz),
+//   MSP_API_VERSION / MSP_BOXIDS (1 Hz) and, for FC_TELEMETRY (#236),
+//   MSP_SONAR_ALTITUDE, MSP_ALTITUDE, MSP_RC, MSP_MOTOR and MSP_DEBUG
+//   (10 Hz each), and sends MSP_SET_RAW_RC ahead of the polls,
 //   except an urgent status or box list poll on a slow FC (#252). Every
 //   MSP frame goes through the allow-list in sd::msp; nothing from the network
 //   is ever written to the UART.
 // - Ground link (Protocol Spec v0): the ESP Link State Machine (sd::Link) on
 //   TCP and UDP port 5759. Every 20 ms sd::Link::fc_output() decides what goes
 //   to the FC: nothing, neutral sticks, or the ground's setpoint (ADR-004
-//   failsafe, ADR-005 sessions). STATE goes to the ground at
-//   telemetry_rate_hz.
+//   failsafe, ADR-005 sessions). Hold failsafe (#236): if the last setpoint
+//   had HOLD, the failsafe sends sticks centred, throttle 1500 us and AUX3
+//   2000 us (ALTHOLD + POS HOLD) for as long as it lasts, never a cut or an
+//   RC stop, until the pilot takes over with SD (EVENT 0x0105 HOLD_FAILSAFE
+//   tells the ground). A stale HOLD setpoint before T_loss holds too. After
+//   ARM OK / RESUME the hold goes on until the first mode 1 setpoint. It ends
+//   when the FC reports disarmed (fresh MSP_STATUS): then the ADR-004 output.
+//   STATE goes to the ground at telemetry_rate_hz.
 //
 // - OTA (ADR-024): ArduinoOTA.handle() runs only while sd::ota_gate_open()
 //   (no session, FC disarmed per an MSP_STATUS under 500 ms old). The start
@@ -30,6 +38,12 @@
 // - STATE.override_active (#176): 1 while Betaflight's MSP OVERRIDE mode is
 //   on, 0 when off, 2 when not known (box list from MSP_BOXIDS not read, no
 //   MSP OVERRIDE box, or MSP_STATUS older than 500 ms).
+//
+// - FC_TELEMETRY (spec v1.7, #236) at 10 Hz while a session is open:
+//   rangefinder height, altitude estimate and vario, the RC the FC uses,
+//   motors, debug[0..3], current and mAh, the mode bits (armed, ANGLE,
+//   ALTHOLD, POS HOLD, MSP OVERRIDE, FAILSAFE) and the oldest value's age.
+//   SETPOINT.flags bit 0 (HOLD) puts AUX3 at 2000 us (sd::setpoint_to_rc).
 //
 // Not yet: reading the override mask from the FC (fixed kOverrideMask below).
 
@@ -67,9 +81,13 @@ namespace {
 constexpr uint16_t kPort = 5759;        // TCP session + UDP control (§7.1)
 constexpr uint32_t kRcPeriodMs = 20;    // 50 Hz to the FC
 constexpr uint32_t kHelloOnlyMs = 2000; // ADR-005: HELLO-only connection
-constexpr uint8_t kOverrideMask = 8;    // stage 1, yaw only (ADR-010)
-constexpr uint8_t kFlowNoData = 4;      // ThoneFlow §8.1 order: NO_DATA
-constexpr int kKeepAliveIdleS = 5;      // ADR-005 entry 2026-11-06
+// msp_override_channels_mask: roll, pitch, throttle, yaw, AUX2 and AUX3 (bits
+// 0-3, 5, 6); everything except SA AUX1 (arm) and SD AUX4 (takeover), owner
+// decision 2026-12-10 (#236). Must match the FC's value: ARM_CONTROL_REQUEST
+// carries it and sd::Link refuses another one (kMaskMismatch).
+constexpr uint8_t kOverrideMask = 111;
+constexpr uint8_t kFlowNoData = 4; // ThoneFlow §8.1 order: NO_DATA
+constexpr int kKeepAliveIdleS = 5; // ADR-005 entry 2026-11-06
 constexpr int kKeepAliveIntervalS = 1;
 constexpr int kKeepAliveCount = 3;
 constexpr int kMaxUdpPerLoop = 8;     // never starve the UART and timers
@@ -81,11 +99,11 @@ constexpr uint32_t kStateRetryMs = 3; // let the queue drain between tries
 constexpr unsigned long kTcpWriteTimeoutMs = 1;
 constexpr unsigned int kTcpStopWaitMs = 1;
 #if WITH_LOOP_TIMING // "T": ground_link.py shows which build is on the ESP
-constexpr char kFwVersion[sd::kFwVersionSize + 1] = "sd-gw 0.2.0T";
+constexpr char kFwVersion[sd::kFwVersionSize + 1] = "sd-gw 0.3.1T";
 #elif WITH_LATE_LOG // "L": the late-check log build (#219)
-constexpr char kFwVersion[sd::kFwVersionSize + 1] = "sd-gw 0.2.0L";
+constexpr char kFwVersion[sd::kFwVersionSize + 1] = "sd-gw 0.3.1L";
 #else
-constexpr char kFwVersion[sd::kFwVersionSize + 1] = "sd-gw 0.2.0 ";
+constexpr char kFwVersion[sd::kFwVersionSize + 1] = "sd-gw 0.3.1 ";
 #endif
 
 sd::FcLink fc;
@@ -150,8 +168,9 @@ public:
     if (!have_peer || len > sizeof retry_buf) {
       return;
     }
-    // Only STATE is retried (it carries the link state). FC_HEALTH (5 Hz) is
-    // sent once: it must never cancel or replace a pending STATE retry.
+    // Only STATE is retried (it carries the link state). FC_HEALTH (5 Hz) and
+    // FC_TELEMETRY (10 Hz) are sent once: they must never cancel or replace a
+    // pending STATE retry.
     if (len > 3 && buf[3] != static_cast<uint8_t>(sd::MsgType::kState)) {
       udp_send(buf, len);
       return;
@@ -506,7 +525,7 @@ void service_udp(sd::Link &link, uint32_t now) {
 }
 
 sd::FcView fc_view(uint32_t now) {
-  const sd::FcTelemetry &t = fc.telemetry();
+  const sd::FcValues &t = fc.telemetry();
   const sd::FcCounters &c = fc.counters();
   sd::FcView v{};
   v.override_active = static_cast<uint8_t>(fc.override_state(now));
@@ -587,7 +606,7 @@ uint16_t sat16(uint32_t v) {
 }
 
 sd::FcHealth fc_health(uint32_t now) {
-  const sd::FcTelemetry &t = fc.telemetry();
+  const sd::FcValues &t = fc.telemetry();
   const sd::FcCounters &c = fc.counters();
   sd::FcHealth h{};
   h.fc_alive = fc.fc_alive(now) ? 1 : 0;
@@ -613,7 +632,8 @@ sd::FcHealth fc_health(uint32_t now) {
   return h;
 }
 
-constexpr uint32_t kFcHealthPeriodMs = 200; // 5 Hz (#179 D3)
+constexpr uint32_t kFcHealthPeriodMs = 200;    // 5 Hz (#179 D3)
+constexpr uint32_t kFcTelemetryPeriodMs = 100; // 10 Hz (#236)
 
 #if WITH_LOOP_TIMING
 // REQ-SW-005 (#146): the period of every loop() in a histogram, sent once a
@@ -716,6 +736,7 @@ void loop_timing(uint32_t now_ms) {
 WiFiServer server(kPort);
 uint32_t last_rc_ms = 0;
 uint32_t last_health_ms = 0;
+uint32_t last_fc_telemetry_ms = 0;
 uint32_t last_state_ms = 0;
 
 } // namespace
@@ -784,6 +805,17 @@ void loop() {
   // 250 ms of replies, and ARM / RESUME also need 1 s of good RC acks.
   link.set_fc_alive(fc.fc_up(link.fc_alive(), now), now);
   link.set_rc_accepted(fc.rc_accepted(now));
+  // #236: a disarmed FC (fresh MSP_STATUS, 500 ms) ends the hold output;
+  // without a fresh status it is unknown and a hold goes on.
+  uint8_t fc_armed = sd::kArmedUnknown;
+  if (fc.status_fresh(now, sd::kOtaStatusMaxAgeMs)) {
+    if (fc.telemetry().status.armed) {
+      fc_armed = 1;
+    } else {
+      fc_armed = 0;
+    }
+  }
+  link.set_fc_armed(fc_armed, now);
 
   accept_tcp(server, now);
   service_tcp(link, now);
@@ -832,6 +864,12 @@ void loop() {
   if (retry_len == 0 && now - last_health_ms >= kFcHealthPeriodMs) {
     last_health_ms = now;
     link.send_fc_health(now, fc_health(now));
+  }
+  // FC_TELEMETRY at 10 Hz (#236), same rule as FC_HEALTH: never while a STATE
+  // retry is pending; sd::Link sends nothing without a session.
+  if (retry_len == 0 && now - last_fc_telemetry_ms >= kFcTelemetryPeriodMs) {
+    last_fc_telemetry_ms = now;
+    link.send_fc_telemetry(now, fc.fc_telemetry(now));
   }
 
   // STATE at telemetry_rate_hz (CONFIG key 0x80, 1-50 Hz).

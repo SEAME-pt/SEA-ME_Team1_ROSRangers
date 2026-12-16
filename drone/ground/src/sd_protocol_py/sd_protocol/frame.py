@@ -39,6 +39,7 @@ class MsgType(IntEnum):
     SETPOINT = 0x60
     STATE = 0x80
     FC_HEALTH = 0x81  # spec v1.4 (#179): ESP -> ground, 5 Hz
+    FC_TELEMETRY = 0x82  # spec v1.7 (#236): ESP -> ground, 10 Hz
 
 
 class RxError(IntEnum):

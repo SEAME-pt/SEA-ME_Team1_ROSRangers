@@ -32,8 +32,27 @@ constexpr std::uint32_t kHelloMinGapMs = 500;   // HELLO rate limit
 constexpr std::uint32_t kFailsafeNeutralMs = 1000; // 2026.6: neutral, then stop
                                                    // while the ground is quiet
 constexpr std::int32_t kSetpointLimit = 1000;      // spec §7.3 key 0x42
+// Hold output (#236, software owner 2026-12-10). Also sent in STREAMING while
+// the last setpoint (mode 1 with HOLD) is stale, between T_fresh and T_loss,
+// so HOLD never gets a throttle cut from the ESP.
+// Hold failsafe: when the last SETPOINT
+// accepted before the failsafe output started was an attitude setpoint
+// (mode 1) with HOLD, the ESP sends this setpoint for as long as the output
+// lasts, instead of the FailsafeOutput below: sticks centred, throttle
+// 500 -> 1500 us (ALTHOLD's centre: keep the height), HOLD -> AUX3 2000 us
+// (ALTHOLD + POS HOLD). No descent, no cut, no RC stop: the drone stays where
+// it is until the pilot flips SD to pilot (the FC then ignores the ESP's
+// channels) and lands with the radio. It ends when:
+// - the FC reports disarmed (set_fc_armed(0): the drone is down): then the
+//   ADR-004 output (neutral 1 s, then stop) from that moment;
+// - a new session's ARM OK, or RESUME: the hold output goes on ("hold
+//   pending") until the first mode 1 SETPOINT, which is then followed (with
+//   or without HOLD); mode 0 SETPOINTs meanwhile do not cut it. A link loss
+//   while it is pending is a hold failsafe again.
+constexpr Setpoint kHoldFailsafeSetpoint = {1, 0, 0, 0, 500, kSetpointFlagHold};
 
-// What the ESP sends to the FC once the link failsafe is active (ADR-004 §2).
+// What the ESP sends to the FC once the link failsafe is active (ADR-004 §2),
+// unless it is the hold failsafe (kHoldFailsafeSetpoint).
 enum class FailsafeOutput : std::uint8_t {
   kNeutralForever = 0,  // Betaflight 4.5.1: overrides are held forever
   kNeutralThenStop = 1, // 2026.6.x: neutral 1 s, then nothing while the
@@ -150,6 +169,15 @@ public:
 
   // Call at 50 Hz. Writes the MSP_SET_RAW_RC channels (AETR order) and
   // returns true when a frame must be sent; false means send nothing.
+  // Nothing in BOOT, and nothing after a boot until the FC has been seen
+  // disarmed once (set_fc_armed(0), #236).
+  // In STREAMING: the fresh setpoint (mode 1), else neutral, except a stale
+  // mode 1 setpoint with HOLD (T_fresh .. T_loss) and hold_pending(), which
+  // send the hold output (#236: with HOLD the ESP never cuts the throttle),
+  // unless the FC reports disarmed.
+  // While the failsafe output runs: the hold output (kHoldFailsafeSetpoint)
+  // for as long as it lasts if the last setpoint had HOLD (#236), otherwise
+  // the FailsafeOutput of the config (ADR-004).
   bool fc_output(std::uint32_t now_ms, std::uint16_t channels[kRcChannels]);
 
   // Sends one STATE over UDP to the current session; nothing without one.
@@ -167,8 +195,21 @@ public:
   // false.
   void set_rc_accepted(bool accepted) { rc_accepted_ = accepted; }
 
+  // #236: the FC's armed state, every loop: 0 or 1 from an MSP_STATUS under
+  // 500 ms old (kOtaStatusMaxAgeMs), else kArmedUnknown. A disarmed FC ends
+  // the hold output (failsafe and pending): the drone is down. Unknown keeps
+  // it. Starts unknown.
+  // After a boot fc_output() sends nothing until the first 0 (#236, PR #320
+  // review 2026-12-15): an ESP that reboots in the air no longer sends the
+  // NO_SESSION neutral (throttle 1000) to an armed FC; it stays silent and
+  // the FC goes back to the radio (MSP override freshness, rx/msp.c).
+  void set_fc_armed(std::uint8_t armed, std::uint32_t now_ms);
+
   // Sends one FC_HEALTH (spec v1.4) over UDP to the current session.
   void send_fc_health(std::uint32_t now_ms, const FcHealth &health);
+
+  // Sends one FC_TELEMETRY (spec v1.7, #236) over UDP to the current session.
+  void send_fc_telemetry(std::uint32_t now_ms, const FcTelemetry &telemetry);
 
   // Applies the timers without any other input (the firmware may call it
   // every loop; the other entry points call it too).
@@ -183,6 +224,12 @@ public:
   // True while the ADR-004 output replaces the normal output (LINK_FAILSAFE,
   // and after a session switch or BYE from control until the next ARM OK).
   bool failsafe_active() const { return fs_active_; }
+  // The failsafe output is the hold output (#236). Only while
+  // failsafe_active().
+  bool hold_failsafe() const { return fs_active_ && fs_hold_; }
+  // After ARM OK or RESUME ended a hold failsafe: the hold output until the
+  // first mode 1 SETPOINT (#236).
+  bool hold_pending() const { return hold_pending_; }
   std::uint8_t telemetry_rate_hz() const { return telemetry_rate_hz_; }
   std::uint8_t event_level() const { return event_level_; }
   const LinkCounters &counters() const { return counters_; }
@@ -216,6 +263,8 @@ private:
   void end_current(std::uint32_t now_ms);
   void enter_failsafe(std::uint32_t now_ms);
   void start_failsafe_output(std::uint32_t now_ms);
+  // #236: the last accepted setpoint is mode 1 with HOLD.
+  bool last_hold() const;
   void tell_failsafe_output(std::uint32_t now_ms);
   void handle(const Frame &f, std::uint32_t now_ms);
   void handle_setpoint(const Frame &f, std::uint32_t now_ms);
@@ -262,6 +311,12 @@ private:
   bool fs_active_ = false;
   bool fs_stopped_ = false; // 2026.6: the neutral second is over, stays over
   std::uint32_t fs_since_ms_ = 0;
+  // #236: latched when the output starts: the last setpoint was mode 1 with
+  // HOLD, so the output is kHoldFailsafeSetpoint until it ends.
+  bool fs_hold_ = false;
+  bool hold_pending_ = false;             // see hold_pending()
+  std::uint8_t fc_armed_ = kArmedUnknown; // see set_fc_armed()
+  bool seen_disarmed_ = false; // an FC seen disarmed since boot: RC may go
 
   // Tunable configuration (spec §7.3). Back to defaults at every boot.
   std::uint8_t telemetry_rate_hz_ = 25;

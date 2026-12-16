@@ -42,6 +42,7 @@ TYPES = {
     "SETPOINT": 0x60,
     "STATE": 0x80,
     "FC_HEALTH": 0x81,  # spec v1.4 (#179)
+    "FC_TELEMETRY": 0x82,  # spec v1.7 (#236)
 }
 
 
@@ -182,6 +183,21 @@ def payload(fields: dict) -> bytes:
                 )
             ),
         )
+    if t == "FC_TELEMETRY":  # spec v1.7 §3, 48 bytes; offset 45 reserved, 0
+        return struct.pack(
+            "<hih8H4H4hhHBBH",
+            fields["range_cm"],
+            fields["alt_cm"],
+            fields["vario_cms"],
+            *fields["rc"],
+            *fields["motor"],
+            *fields["debug"],
+            fields["amperage_ca"],
+            fields["mah_drawn"],
+            fields["modes"],
+            0,
+            fields["max_age_ms"],
+        )
     raise ValueError(t)
 
 
@@ -199,16 +215,18 @@ def encode(fields: dict, key: bytes = TEST_KEY) -> bytes:
 
 def rc_channels(sp: dict) -> list[int]:
     """Spec §4 rule 4 and §5: clamp, then 1500 + v/2 rounding toward 1500;
-    throttle 1000 + t; AETR order; aux1..4 always 1500."""
+    throttle 1000 + t; AETR order; aux1..4 1500, except aux3 (index 6)
+    2000 when SETPOINT.flags bit 0 HOLD is set (spec v1.7, #236)."""
 
     def axis(v: int) -> int:
         v = max(-1000, min(1000, v))
         return 1500 + int(v / 2)  # int() truncates toward zero = toward 1500
 
     throttle = 1000 + max(0, min(1000, sp["throttle"]))
-    return [axis(sp["roll"]), axis(sp["pitch"]), throttle, axis(sp["yaw_rate"])] + [
-        1500
-    ] * 4
+    aux = [1500] * 4
+    if sp.get("sp_flags", 0) & 0x01:  # HOLD: ALTHOLD + POS HOLD on the FC
+        aux[2] = 2000
+    return [axis(sp["roll"]), axis(sp["pitch"]), throttle, axis(sp["yaw_rate"])] + aux
 
 
 # ---------------------------------------------------------------- helpers
@@ -307,9 +325,10 @@ def late(
     }  # fmt: skip
 
 
-def channels(name: str, description: str, **values) -> dict:
+def channels(name: str, description: str, note: str | None = None, **values) -> dict:
     fields = setpoint(1, **values)
-    return valid(name, description, fields, channels=rc_channels(fields))
+    extra = {} if note is None else {"note": note}
+    return valid(name, description, fields, channels=rc_channels(fields), **extra)
 
 
 # ---------------------------------------------------------------- groups
@@ -366,6 +385,18 @@ def group1() -> list[dict]:
                   timeouts=10, bad_checksum=1, too_long=0, error_replies=2, unexpected=3, rc_sent=60000,
                   rc_replaced=17),
               note="Spec v1.4 (#179): ages in ms, 0xFFFE saturated, 0xFFFF never received or expired; armed 0xFF = unknown."),
+        valid("fc_telemetry_holding", "FC_TELEMETRY while holding 1 m: armed, angle, althold, poshold and override on; "
+              "negative vario and debug values included",
+              msg("FC_TELEMETRY", 44, range_cm=100, alt_cm=98, vario_cms=-5,
+                  rc=[1500, 1500, 1500, 1500, 1900, 1500, 2000, 1000], motor=[1100, 1120, 1080, 1090],
+                  debug=[-1, 0, 300, -300], amperage_ca=1234, mah_drawn=56, modes=0x1F, max_age_ms=40),
+              note="Spec v1.7 (#236): 48 bytes, offset 45 reserved (sent as 0, not a field here). "
+                   "modes bits: 0 ARMED, 1 ANGLE, 2 ALTHOLD, 3 POSHOLD, 4 MSP OVERRIDE, 5 FAILSAFE."),
+        valid("fc_telemetry_nothing_received", "FC_TELEMETRY before the FC answered: range_cm -1 (no reading), "
+              "every other value 0, max_age_ms 0xFFFF (some value never received)",
+              msg("FC_TELEMETRY", 45, range_cm=-1, alt_cm=0, vario_cms=0, rc=[0] * 8, motor=[0] * 4,
+                  debug=[0] * 4, amperage_ca=0, mah_drawn=0, modes=0, max_age_ms=0xFFFF),
+              note="Spec v1.7 (#236): max_age_ms saturates at 0xFFFE; 0xFFFF = some value never received."),
     ]  # fmt: skip
 
 
@@ -532,6 +563,9 @@ def group6() -> list[dict]:
                  roll=1, pitch=-1, yaw_rate=999, throttle=500),
         channels("aux_always_neutral", "Every stick at its extreme: aux1-4 stay at 1500 us",
                  roll=1000, pitch=-1000, yaw_rate=1000, throttle=1000),
+        channels("hold_flag_aux3_high", "SETPOINT.flags 1 (HOLD), throttle 500: aux3 at 2000 us (ALTHOLD + POS HOLD on), "
+                 "aux1, aux2 and aux4 stay at 1500 us",
+                 throttle=500, sp_flags=1, note="Spec v1.7 (#236): SETPOINT.flags bit 0 HOLD, was reserved."),
     ]  # fmt: skip
 
 

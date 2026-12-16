@@ -15,6 +15,7 @@ from sd_protocol import (
     ConfigKv,
     Event,
     FcHealth,
+    FcTelemetry,
     HandshakeResult,
     Header,
     Hello,
@@ -30,6 +31,7 @@ from sd_protocol import (
     decode_config_kv,
     decode_event,
     decode_fc_health,
+    decode_fc_telemetry,
     decode_frame,
     decode_hello,
     decode_hello_ack,
@@ -41,6 +43,7 @@ from sd_protocol import (
     encode_config_kv,
     encode_event,
     encode_fc_health,
+    encode_fc_telemetry,
     encode_frame,
     encode_hello,
     encode_hello_ack,
@@ -60,6 +63,28 @@ _HEADER_FIELDS = ("flags", "session_id", "seq", "t_send_us")
 _SETPOINT_FIELDS = ("mode", "roll", "pitch", "yaw_rate", "throttle")
 _STATE_FIELDS = tuple(State.__dataclass_fields__)
 _FC_HEALTH_FIELDS = tuple(FcHealth.__dataclass_fields__)
+_FC_TELEMETRY_FIELDS = tuple(FcTelemetry.__dataclass_fields__)
+_FC_TELEMETRY_ARRAYS = ("rc", "motor", "debug")  # JSON lists, tuples here
+
+
+def _fc_telemetry(f: dict) -> FcTelemetry:
+    values = {}
+    for k in _FC_TELEMETRY_FIELDS:
+        if k in _FC_TELEMETRY_ARRAYS:
+            values[k] = tuple(f[k])
+        else:
+            values[k] = f[k]
+    return FcTelemetry(**values)
+
+
+def _fc_telemetry_fields(m: FcTelemetry) -> dict:
+    fields = {}
+    for k in _FC_TELEMETRY_FIELDS:
+        value = getattr(m, k)
+        if k in _FC_TELEMETRY_ARRAYS:
+            value = list(value)
+        fields[k] = value
+    return fields
 
 
 def load_vectors() -> list[dict]:
@@ -142,6 +167,10 @@ CODECS = {
     "FC_HEALTH": (
         lambda f: encode_fc_health(FcHealth(*(f[k] for k in _FC_HEALTH_FIELDS))),
         lambda p: (lambda m: {k: getattr(m, k) for k in _FC_HEALTH_FIELDS})(decode_fc_health(p)),
+    ),
+    "FC_TELEMETRY": (
+        lambda f: encode_fc_telemetry(_fc_telemetry(f)),
+        lambda p: _fc_telemetry_fields(decode_fc_telemetry(p)),
     ),
 }  # fmt: skip
 

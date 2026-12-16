@@ -74,6 +74,25 @@ void answer(sd::FcLink &fc, const Bytes &frame, std::uint32_t now) {
   }
 }
 
+// #236: answers one of the FC_TELEMETRY polls with a valid reply. False for
+// any other command.
+bool answer_telemetry_poll(sd::FcLink &fc, int cmd, std::uint32_t now) {
+  if (cmd == sd::msp::kSonarAltitude) {
+    answer(fc, reply_frame(sd::msp::kSonarAltitude, {100, 0, 0, 0}), now);
+  } else if (cmd == sd::msp::kAltitude) {
+    answer(fc, reply_frame(sd::msp::kAltitude, Bytes(6, 0)), now);
+  } else if (cmd == sd::msp::kRc) {
+    answer(fc, reply_frame(sd::msp::kRc, Bytes(36, 0)), now);
+  } else if (cmd == sd::msp::kMotor) {
+    answer(fc, reply_frame(sd::msp::kMotor, Bytes(16, 0)), now);
+  } else if (cmd == sd::msp::kDebug) {
+    answer(fc, reply_frame(sd::msp::kDebug, Bytes(16, 0)), now);
+  } else {
+    return false;
+  }
+  return true;
+}
+
 // Answers every request at once with a valid reply, from t = 0 to `until`.
 void run_ideal_fc(sd::FcLink &fc, std::uint32_t until,
                   std::vector<int> *sent = nullptr) {
@@ -95,6 +114,8 @@ void run_ideal_fc(sd::FcLink &fc, std::uint32_t until,
       answer(fc, reply_frame(sd::msp::kApiVersion, {0, 1, 47}), t);
     } else if (cmd == sd::msp::kBoxIds) {
       answer(fc, reply_frame(sd::msp::kBoxIds, kBoxIdsMask8), t);
+    } else {
+      answer_telemetry_poll(fc, cmd, t);
     }
   }
 }
@@ -146,7 +167,9 @@ TEST(FcLink, OnlyPollRequestsEverLeave) {
   for (const int c : sent) {
     EXPECT_TRUE(c == sd::msp::kAttitude || c == sd::msp::kStatus ||
                 c == sd::msp::kAnalog || c == sd::msp::kApiVersion ||
-                c == sd::msp::kBoxIds)
+                c == sd::msp::kBoxIds || c == sd::msp::kSonarAltitude ||
+                c == sd::msp::kAltitude || c == sd::msp::kRc ||
+                c == sd::msp::kMotor || c == sd::msp::kDebug)
         << c;
   }
 }
@@ -678,6 +701,8 @@ void run_fc(sd::FcLink &fc, std::uint32_t from, std::uint32_t until,
       answer(fc, reply_frame(sd::msp::kAnalog, Bytes(9, 0)), t);
     } else if (cmd == sd::msp::kApiVersion) {
       answer(fc, reply_frame(sd::msp::kApiVersion, {0, 1, 48}), t);
+    } else {
+      answer_telemetry_poll(fc, cmd, t);
     }
   }
 }
@@ -1084,4 +1109,321 @@ TEST(FcLink, ARefusedBoxListPageDoesNotStopRc) {
   EXPECT_EQ(run.not_accepted_ms, 0U);
   EXPECT_GE(fc.counters().rc_sent, 1350U); // of 1501 RC sets in 30 s
   EXPECT_GE(fc.counters().error_replies, 1U);
+}
+
+// --- #236: FC_TELEMETRY polls, values, ages and mode bits ------------------
+
+namespace {
+
+// MSP_STATUS like kStatusOverrideOff with the flight mode flags `flags`
+// (bit n = box n of MSP_BOXIDS; bit 0 = ARM).
+Bytes status_with_flags(std::uint32_t flags) {
+  Bytes status = kStatusOverrideOff;
+  for (std::size_t i = 0; i < 4; ++i) {
+    status[6 + i] = static_cast<std::uint8_t>((flags >> (8 * i)) & 0xFF);
+  }
+  return status;
+}
+
+// kBoxIdsMask8 positions: ARM 0, ANGLE 1, ALTHOLD 4, FAILSAFE 6, POSHOLD 7,
+// MSP OVERRIDE 22.
+constexpr std::uint32_t kBitArm = 1U << 0;
+constexpr std::uint32_t kBitAngle = 1U << 1;
+constexpr std::uint32_t kBitAltHold = 1U << 4;
+constexpr std::uint32_t kBitFailsafe = 1U << 6;
+constexpr std::uint32_t kBitPosHold = 1U << 7;
+constexpr std::uint32_t kBitOverride = 1U << 22;
+
+// The reply payloads of the FC in TelemetryValues: range 123 cm, altitude
+// 98 cm and vario -5 cm/s, RC 1000 + 100 * i, motors 1100 + i, debug -1..-4,
+// 2.50 A and 56 mAh.
+Bytes payload_for(int cmd) {
+  if (cmd == sd::msp::kSonarAltitude) {
+    return {123, 0, 0, 0};
+  }
+  if (cmd == sd::msp::kAltitude) {
+    return {98, 0, 0, 0, 0xFB, 0xFF};
+  }
+  if (cmd == sd::msp::kRc) {
+    Bytes p;
+    for (std::uint16_t i = 0; i < 8; ++i) {
+      const std::uint16_t us = static_cast<std::uint16_t>(1000 + 100 * i);
+      p.push_back(static_cast<std::uint8_t>(us & 0xFF));
+      p.push_back(static_cast<std::uint8_t>(us >> 8));
+    }
+    return p;
+  }
+  if (cmd == sd::msp::kMotor) {
+    Bytes p;
+    for (std::uint16_t i = 0; i < 8; ++i) {
+      const std::uint16_t v = static_cast<std::uint16_t>(1100 + i);
+      p.push_back(static_cast<std::uint8_t>(v & 0xFF));
+      p.push_back(static_cast<std::uint8_t>(v >> 8));
+    }
+    return p;
+  }
+  if (cmd == sd::msp::kDebug) {
+    return {0xFF, 0xFF, 0xFE, 0xFF, 0xFD, 0xFF, 0xFC, 0xFF,
+            0,    0,    0,    0,    0,    0,    0,    0};
+  }
+  if (cmd == sd::msp::kAnalog) {
+    return {111, 56, 0, 0, 0, 250, 0, 0x56, 0x04};
+  }
+  if (cmd == sd::msp::kAttitude) {
+    return Bytes(6, 0);
+  }
+  if (cmd == sd::msp::kBoxIds) {
+    return kBoxIdsMask8;
+  }
+  if (cmd == sd::msp::kStatus) {
+    return status_with_flags(kBitArm | kBitAngle | kBitAltHold | kBitPosHold |
+                             kBitOverride);
+  }
+  return {0, 1, 48}; // MSP_API_VERSION
+}
+
+} // namespace
+
+TEST(FcLinkTelemetry, PollsEachValueAt10Hz) {
+  sd::FcLink fc;
+  std::vector<int> sent;
+  run_ideal_fc(fc, 999, &sent); // one second
+  for (const int cmd : {sd::msp::kSonarAltitude, sd::msp::kAltitude,
+                        sd::msp::kRc, sd::msp::kMotor, sd::msp::kDebug}) {
+    EXPECT_EQ(std::count(sent.begin(), sent.end(), cmd), 10) << cmd;
+  }
+  // Start-up order unchanged: attitude, status, analog, API version, box list
+  // first, then the FC_TELEMETRY polls.
+  ASSERT_GE(sent.size(), 10U);
+  EXPECT_EQ(sent[0], sd::msp::kAttitude);
+  EXPECT_EQ(sent[3], sd::msp::kApiVersion);
+  EXPECT_EQ(sent[4], sd::msp::kBoxIds);
+  EXPECT_EQ(sent[5], sd::msp::kSonarAltitude);
+  EXPECT_EQ(fc.counters().timeouts, 0U);
+}
+
+TEST(FcLinkTelemetry, NothingReceivedYet) {
+  sd::FcLink fc;
+  const sd::FcTelemetry m = fc.fc_telemetry(0);
+  EXPECT_EQ(m.range_cm, sd::kRangeUnknown);
+  EXPECT_EQ(m.alt_cm, 0);
+  EXPECT_EQ(m.vario_cms, 0);
+  for (std::size_t i = 0; i < sd::kFcTelemetryRc; ++i) {
+    EXPECT_EQ(m.rc[i], 0) << i;
+  }
+  EXPECT_EQ(m.motor[0], 0);
+  EXPECT_EQ(m.debug[0], 0);
+  EXPECT_EQ(m.amperage_ca, 0);
+  EXPECT_EQ(m.mah_drawn, 0);
+  EXPECT_EQ(m.modes, 0);
+  EXPECT_EQ(m.max_age_ms, sd::kAgeUnknown);
+}
+
+TEST(FcLinkTelemetry, TelemetryValuesAndTheOldestAge) {
+  sd::FcLink fc;
+  for (std::uint32_t t = 0; t <= 1000; ++t) {
+    const int cmd = poll_cmd(fc, t);
+    if (cmd >= 0) {
+      answer(fc, reply_frame(static_cast<std::uint8_t>(cmd), payload_for(cmd)),
+             t);
+    }
+  }
+  const sd::FcTelemetry m = fc.fc_telemetry(1000);
+  EXPECT_EQ(m.range_cm, 123);
+  EXPECT_EQ(m.alt_cm, 98);
+  EXPECT_EQ(m.vario_cms, -5);
+  for (std::size_t i = 0; i < sd::kFcTelemetryRc; ++i) {
+    EXPECT_EQ(m.rc[i], 1000 + 100 * i) << i;
+  }
+  for (std::size_t i = 0; i < sd::kFcTelemetryMotors; ++i) {
+    EXPECT_EQ(m.motor[i], 1100 + i) << i;
+  }
+  for (std::size_t i = 0; i < sd::kFcTelemetryDebug; ++i) {
+    EXPECT_EQ(m.debug[i], -1 - static_cast<int>(i)) << i;
+  }
+  EXPECT_EQ(m.amperage_ca, 250);
+  EXPECT_EQ(m.mah_drawn, 56);
+  EXPECT_EQ(m.modes, sd::kModeArmed | sd::kModeAngle | sd::kModeAltHold |
+                         sd::kModePosHold | sd::kModeMspOverride);
+  // The oldest value: MSP_STATUS and MSP_ANALOG at 5 Hz.
+  const sd::FcValues &v = fc.telemetry();
+  const std::uint32_t oldest =
+      std::max({1000 - v.range_ms, 1000 - v.altitude_ms, 1000 - v.rc_ms,
+                1000 - v.motors_ms, 1000 - v.debug_ms, 1000 - v.analog_ms,
+                1000 - v.status_ms});
+  EXPECT_EQ(m.max_age_ms, oldest);
+  EXPECT_LE(m.max_age_ms, sd::kStatusPeriodMs);
+  // Saturated at kAgeMax while the values are still kept (under 10 s).
+  EXPECT_EQ(fc.fc_telemetry(1000 + 9000).max_age_ms,
+            std::min<std::uint32_t>(sd::kAgeMax, 9000 + oldest));
+  EXPECT_EQ(fc.fc_telemetry(v.status_ms + 0x10000).max_age_ms, sd::kAgeMax);
+}
+
+TEST(FcLinkTelemetry, RangeOutOfI16IsClampedAndNegativeIsUnknown) {
+  const std::vector<std::pair<Bytes, std::int16_t>> cases = {
+      {{0xFE, 0xFF, 0xFF, 0xFF}, sd::kRangeUnknown}, // -2: hardware failure
+      {{0xFF, 0xFF, 0xFF, 0xFF}, sd::kRangeUnknown}, // -1: out of range
+      {{0x40, 0x9C, 0x00, 0x00}, 32767},             // 40000 cm
+      {{0x00, 0x00, 0x00, 0x00}, 0}};
+  for (const auto &c : cases) {
+    sd::FcLink fc;
+    for (std::uint32_t t = 0; t <= 300; ++t) {
+      const int cmd = poll_cmd(fc, t);
+      if (cmd == sd::msp::kSonarAltitude) {
+        answer(fc, reply_frame(sd::msp::kSonarAltitude, c.first), t);
+      } else if (cmd >= 0) {
+        answer(fc,
+               reply_frame(static_cast<std::uint8_t>(cmd), payload_for(cmd)),
+               t);
+      }
+    }
+    ASSERT_TRUE(fc.telemetry().has_range);
+    EXPECT_EQ(fc.fc_telemetry(300).range_cm, c.second);
+  }
+}
+
+TEST(FcLinkTelemetry, ValuesAreForgottenAfter10Seconds) {
+  sd::FcLink fc;
+  run_ideal_fc(fc, 1000);
+  ASSERT_TRUE(fc.telemetry().has_range);
+  ASSERT_TRUE(fc.telemetry().has_altitude);
+  ASSERT_TRUE(fc.telemetry().has_rc);
+  ASSERT_TRUE(fc.telemetry().has_motors);
+  ASSERT_TRUE(fc.telemetry().has_debug);
+  ASSERT_NE(fc.fc_telemetry(1000).max_age_ms, sd::kAgeUnknown);
+  // The FC goes silent: poll() expires the values after kMaxValueAgeMs.
+  const std::uint32_t t = 1001 + sd::kMaxValueAgeMs + 200;
+  std::uint8_t out[sd::msp::kMaxFrame];
+  fc.poll(t, out, sizeof(out));
+  EXPECT_FALSE(fc.telemetry().has_range);
+  EXPECT_FALSE(fc.telemetry().has_altitude);
+  EXPECT_FALSE(fc.telemetry().has_rc);
+  EXPECT_FALSE(fc.telemetry().has_motors);
+  EXPECT_FALSE(fc.telemetry().has_debug);
+  const sd::FcTelemetry m = fc.fc_telemetry(t);
+  EXPECT_EQ(m.range_cm, sd::kRangeUnknown);
+  EXPECT_EQ(m.max_age_ms, sd::kAgeUnknown);
+  EXPECT_EQ(m.modes, 0);
+}
+
+TEST(FcLinkTelemetry, AShortReplyIsNotAValue) {
+  sd::FcLink fc;
+  for (std::uint32_t t = 0; t <= 300; ++t) {
+    const int cmd = poll_cmd(fc, t);
+    if (cmd == sd::msp::kRc) {
+      answer(fc, reply_frame(sd::msp::kRc, Bytes(15, 0)), t); // < 8 channels
+    } else if (cmd >= 0) {
+      answer(fc, reply_frame(static_cast<std::uint8_t>(cmd), payload_for(cmd)),
+             t);
+    }
+  }
+  EXPECT_FALSE(fc.telemetry().has_rc);
+  EXPECT_GE(fc.counters().unexpected, 1U);
+  EXPECT_EQ(fc.fc_telemetry(300).max_age_ms, sd::kAgeUnknown);
+}
+
+TEST(FcLinkTelemetry, ModeBitsFollowTheBoxList) {
+  sd::FcLink fc;
+  // Status before any box list: only ARMED is known.
+  for (std::uint32_t t = 0; t <= 300; ++t) {
+    const int cmd = poll_cmd(fc, t);
+    if (cmd == sd::msp::kStatus) {
+      answer(fc,
+             reply_frame(sd::msp::kStatus,
+                         status_with_flags(kBitArm | kBitAngle | kBitAltHold)),
+             t);
+    } else if (cmd >= 0 && cmd != sd::msp::kBoxIds) {
+      answer(fc, reply_frame(static_cast<std::uint8_t>(cmd), payload_for(cmd)),
+             t);
+    }
+  }
+  EXPECT_FALSE(fc.has_boxes());
+  EXPECT_EQ(fc.modes(), sd::kModeArmed);
+
+  // Box list read: every bit at the position the list gives.
+  run_fc(fc, 301, 1300, kBoxIdsMask8,
+         status_with_flags(kBitAngle | kBitPosHold | kBitFailsafe));
+  ASSERT_TRUE(fc.has_boxes());
+  EXPECT_EQ(fc.modes(), sd::kModeAngle | sd::kModePosHold | sd::kModeFailsafe);
+  run_fc(fc, 1301, 1700, kBoxIdsMask8,
+         status_with_flags(kBitArm | kBitAltHold | kBitOverride));
+  EXPECT_EQ(fc.modes(),
+            sd::kModeArmed | sd::kModeAltHold | sd::kModeMspOverride);
+  EXPECT_EQ(fc.fc_telemetry(1700).modes, fc.modes());
+
+  // An FC without the MSP OVERRIDE box (mask 0): bit 22 is another box.
+  sd::FcLink fc0;
+  run_fc(fc0, 0, 1000, kBoxIdsMask0, status_with_flags(kBitOverride));
+  ASSERT_TRUE(fc0.has_boxes());
+  EXPECT_EQ(fc0.modes(), 0);
+}
+
+TEST(FcLinkTelemetry, BoxesOnTwoPages) {
+  // Page 0 full (IDs 0-29, 60, 61: ANGLE 1, ALTHOLD 3, POSHOLD 11, FAILSAFE
+  // 27) without MSP OVERRIDE, which is on page 1 (box 35).
+  sd::FcLink fc;
+  const Bytes page1 = {51, 52, 53, 50, 57};
+  Bytes status = status_with_flags((1U << 3) | (1U << 11));
+  status[15] = 1;                           // one extra mode byte ...
+  status.insert(status.begin() + 16, 0x08); // ... with bit 35 on
+  int pages = 0;
+  for (std::uint32_t t = 0; t <= 1000; ++t) {
+    Bytes req;
+    const int cmd = poll_frame(fc, t, req);
+    if (cmd == sd::msp::kBoxIds) {
+      const bool page1_req = req[3] == 1 && req[5] == 1;
+      answer(
+          fc,
+          reply_frame(sd::msp::kBoxIds, page1_req ? page1 : kBoxIdsPage0Full),
+          t);
+      ++pages;
+    } else if (cmd == sd::msp::kStatus) {
+      answer(fc, reply_frame(sd::msp::kStatus, status), t);
+    } else if (cmd >= 0) {
+      answer(fc, reply_frame(static_cast<std::uint8_t>(cmd), payload_for(cmd)),
+             t);
+    }
+  }
+  EXPECT_EQ(pages, 2);
+  EXPECT_EQ(fc.override_box(), 35);
+  EXPECT_EQ(fc.modes(),
+            sd::kModeAltHold | sd::kModePosHold | sd::kModeMspOverride);
+}
+
+TEST(FcLinkTelemetry, AFullPageWithEveryBoxIsTheWholeList) {
+  // 32 boxes on page 0 with all five looked up: no page 1 request.
+  sd::FcLink fc;
+  Bytes page0 = kBoxIdsPage0Full;
+  page0[28] = sd::msp::kBoxMspOverride;
+  int pages = 0;
+  for (std::uint32_t t = 0; t <= 500; ++t) {
+    Bytes req;
+    const int cmd = poll_frame(fc, t, req);
+    if (cmd == sd::msp::kBoxIds) {
+      EXPECT_EQ(req[3], 0) << "page 0 only, no payload";
+      answer(fc, reply_frame(sd::msp::kBoxIds, page0), t);
+      ++pages;
+    } else if (cmd >= 0) {
+      answer(fc, reply_frame(static_cast<std::uint8_t>(cmd), payload_for(cmd)),
+             t);
+    }
+  }
+  EXPECT_EQ(pages, 1);
+  EXPECT_EQ(fc.override_box(), 28);
+}
+
+TEST(FcLinkTelemetry, ADebugReplyOfAnotherLengthIsRefused) {
+  // Betaflight 2026.6 sends 8 x i16 (16 bytes); 18 bytes is not that format.
+  sd::FcLink fc;
+  for (std::uint32_t t = 0; t <= 300; ++t) {
+    const int cmd = poll_cmd(fc, t);
+    if (cmd == sd::msp::kDebug) {
+      answer(fc, reply_frame(sd::msp::kDebug, Bytes(18, 1)), t);
+    } else if (cmd >= 0) {
+      answer(fc, reply_frame(static_cast<std::uint8_t>(cmd), payload_for(cmd)),
+             t);
+    }
+  }
+  EXPECT_FALSE(fc.telemetry().has_debug);
+  EXPECT_GE(fc.counters().unexpected, 1U);
 }

@@ -71,8 +71,10 @@ TEST(Msp, KnownRequestBytes) {
 TEST(Msp, AllowListRefusesEverythingElse) {
   std::uint8_t out[sd::msp::kMaxFrame];
   for (int cmd = 0; cmd < 256; ++cmd) {
-    const bool ok = cmd == 1 || cmd == 101 || cmd == 105 || cmd == 108 ||
-                    cmd == 110 || cmd == 119 || cmd == 200;
+    // #236 added the read-only 58, 104, 109 and 254.
+    const bool ok = cmd == 1 || cmd == 58 || cmd == 101 || cmd == 104 ||
+                    cmd == 105 || cmd == 108 || cmd == 109 || cmd == 110 ||
+                    cmd == 119 || cmd == 200 || cmd == 254;
     EXPECT_EQ(sd::msp::allowed(static_cast<std::uint8_t>(cmd)), ok) << cmd;
     const std::size_t n = sd::msp::encode_request(
         static_cast<std::uint8_t>(cmd), nullptr, 0, out, sizeof(out));
@@ -253,4 +255,126 @@ TEST(Msp, SetRawRcOnlyThroughTheTypedEncoder) {
   EXPECT_EQ(sd::msp::encode_set_raw_rc(ch, out, sizeof(out)), 22U);
   EXPECT_EQ(sd::msp::encode_set_raw_rc(ch, out, 21), 0U);
   EXPECT_EQ(sd::msp::encode_set_raw_rc(ch, nullptr, sizeof(out)), 0U);
+}
+
+// #236: the FC_TELEMETRY replies.
+TEST(MspDecode, AnalogTakesCurrentAndMah) {
+  sd::msp::Parser p;
+  // legacy 0.1 V, mAh 0x0138 = 312, rssi, amps 0xFF38 = -200 (-2.00 A),
+  // 0x0456 = 1110 (11.10 V).
+  feed(p, reply_frame(sd::msp::kAnalog,
+                      {111, 0x38, 0x01, 0, 0, 0x38, 0xFF, 0x56, 0x04}));
+  sd::msp::Analog a{};
+  ASSERT_TRUE(sd::msp::decode_analog(p.reply(), a));
+  EXPECT_EQ(a.mah_drawn, 312);
+  EXPECT_EQ(a.amperage_ca, -200);
+  EXPECT_EQ(a.vbat, 1110);
+}
+
+TEST(MspDecode, Rangefinder) {
+  sd::msp::Parser p;
+  feed(p, reply_frame(sd::msp::kSonarAltitude, {0x64, 0, 0, 0})); // 100 cm
+  sd::msp::Rangefinder r{};
+  ASSERT_TRUE(sd::msp::decode_rangefinder(p.reply(), r));
+  EXPECT_EQ(r.range_cm, 100);
+  feed(p, reply_frame(sd::msp::kSonarAltitude, {0xFF, 0xFF, 0xFF, 0xFF}));
+  ASSERT_TRUE(sd::msp::decode_rangefinder(p.reply(), r));
+  EXPECT_EQ(r.range_cm, -1); // out of range
+  feed(p, reply_frame(sd::msp::kSonarAltitude, Bytes(3, 0)));
+  EXPECT_FALSE(sd::msp::decode_rangefinder(p.reply(), r));
+  feed(p, reply_frame(sd::msp::kSonarAltitude, Bytes(4, 0), '!'));
+  EXPECT_FALSE(sd::msp::decode_rangefinder(p.reply(), r));
+  feed(p, reply_frame(sd::msp::kAltitude, Bytes(4, 0)));
+  EXPECT_FALSE(sd::msp::decode_rangefinder(p.reply(), r));
+}
+
+TEST(MspDecode, Altitude) {
+  sd::msp::Parser p;
+  // alt 0x0000007B = 123 cm, vario 0xFFF6 = -10 cm/s, then baro alt (ignored)
+  feed(p, reply_frame(sd::msp::kAltitude,
+                      {0x7B, 0, 0, 0, 0xF6, 0xFF, 1, 2, 3, 4}));
+  sd::msp::Altitude a{};
+  ASSERT_TRUE(sd::msp::decode_altitude(p.reply(), a));
+  EXPECT_EQ(a.alt_cm, 123);
+  EXPECT_EQ(a.vario_cms, -10);
+  feed(p, reply_frame(sd::msp::kAltitude, Bytes(5, 0)));
+  EXPECT_FALSE(sd::msp::decode_altitude(p.reply(), a));
+  feed(p, reply_frame(sd::msp::kSonarAltitude, Bytes(6, 0)));
+  EXPECT_FALSE(sd::msp::decode_altitude(p.reply(), a));
+}
+
+TEST(MspDecode, RcTakesTheFirstEightOfEighteen) {
+  sd::msp::Parser p;
+  Bytes payload;
+  for (std::uint16_t i = 0; i < 18; ++i) { // 1000, 1010, ... 1170 us
+    const std::uint16_t us = static_cast<std::uint16_t>(1000 + 10 * i);
+    payload.push_back(static_cast<std::uint8_t>(us & 0xFF));
+    payload.push_back(static_cast<std::uint8_t>(us >> 8));
+  }
+  feed(p, reply_frame(sd::msp::kRc, payload));
+  sd::msp::RcChannels rc{};
+  ASSERT_TRUE(sd::msp::decode_rc(p.reply(), rc));
+  for (std::size_t i = 0; i < sd::msp::kRcChannels; ++i) {
+    EXPECT_EQ(rc.channels[i], 1000 + 10 * i) << i;
+  }
+  feed(p, reply_frame(sd::msp::kRc, Bytes(15, 0))); // under 8 channels
+  EXPECT_FALSE(sd::msp::decode_rc(p.reply(), rc));
+  feed(p, reply_frame(sd::msp::kMotor, Bytes(16, 0)));
+  EXPECT_FALSE(sd::msp::decode_rc(p.reply(), rc));
+}
+
+TEST(MspDecode, MotorsTakeTheFirstFour) {
+  sd::msp::Parser p;
+  // 1100, 1200, 1300, 1400 (0x044C, 0x04B0, 0x0514, 0x0578), then 4 unused
+  Bytes payload = {0x4C, 0x04, 0xB0, 0x04, 0x14, 0x05, 0x78, 0x05};
+  payload.resize(16, 0);
+  feed(p, reply_frame(sd::msp::kMotor, payload));
+  sd::msp::Motors m{};
+  ASSERT_TRUE(sd::msp::decode_motors(p.reply(), m));
+  EXPECT_EQ(m.motor[0], 1100);
+  EXPECT_EQ(m.motor[1], 1200);
+  EXPECT_EQ(m.motor[2], 1300);
+  EXPECT_EQ(m.motor[3], 1400);
+  feed(p, reply_frame(sd::msp::kMotor, Bytes(7, 0)));
+  EXPECT_FALSE(sd::msp::decode_motors(p.reply(), m));
+  feed(p, reply_frame(sd::msp::kMotor, Bytes(16, 0), '!'));
+  EXPECT_FALSE(sd::msp::decode_motors(p.reply(), m));
+}
+
+TEST(MspDecode, DebugTakesTheFirstFourSigned) {
+  sd::msp::Parser p;
+  // 1, -1 (0xFFFF), 300 (0x012C), -300 (0xFED4), then 4 unused
+  Bytes payload = {1, 0, 0xFF, 0xFF, 0x2C, 0x01, 0xD4, 0xFE};
+  payload.resize(16, 0x7F);
+  feed(p, reply_frame(sd::msp::kDebug, payload));
+  sd::msp::Debug d{};
+  ASSERT_TRUE(sd::msp::decode_debug(p.reply(), d));
+  EXPECT_EQ(d.value[0], 1);
+  EXPECT_EQ(d.value[1], -1);
+  EXPECT_EQ(d.value[2], 300);
+  EXPECT_EQ(d.value[3], -300);
+  // Only the 16-byte reply of Betaflight 2026.6 (8 x i16): shorter or longer
+  // is refused.
+  for (const std::size_t len : {7U, 8U, 15U, 17U, 18U, 32U}) {
+    feed(p, reply_frame(sd::msp::kDebug, Bytes(len, 0)));
+    EXPECT_FALSE(sd::msp::decode_debug(p.reply(), d)) << len;
+  }
+  EXPECT_EQ(d.value[3], -300); // unchanged
+  feed(p, reply_frame(sd::msp::kRc, Bytes(16, 0)));
+  EXPECT_FALSE(sd::msp::decode_debug(p.reply(), d));
+}
+
+TEST(Msp, TelemetryPollRequestBytes) {
+  std::uint8_t out[sd::msp::kMaxFrame];
+  for (const std::uint8_t cmd : {sd::msp::kSonarAltitude, sd::msp::kMotor,
+                                 sd::msp::kAltitude, sd::msp::kDebug}) {
+    ASSERT_EQ(sd::msp::encode_request(cmd, nullptr, 0, out, sizeof(out)), 6U)
+        << int(cmd);
+    // empty payload: the checksum is the command itself
+    EXPECT_EQ(Bytes(out, out + 6), (Bytes{'$', 'M', '<', 0x00, cmd, cmd}));
+  }
+  EXPECT_EQ(sd::msp::kSonarAltitude, 58);
+  EXPECT_EQ(sd::msp::kMotor, 104);
+  EXPECT_EQ(sd::msp::kAltitude, 109);
+  EXPECT_EQ(sd::msp::kDebug, 254);
 }

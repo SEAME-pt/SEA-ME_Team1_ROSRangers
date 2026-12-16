@@ -7,8 +7,10 @@ plays the FC (bench.FakeFc).
 
 The gateway polls MSP_ATTITUDE (25 Hz), MSP_STATUS / MSP_ANALOG (5 Hz) and
 MSP_API_VERSION (1 Hz), one request at a time (ADR-009). It sends no RC until
-the FC has answered MSP_API_VERSION (BOOT, REQ-SAF-016), then neutral
-MSP_SET_RAW_RC at 50 Hz ahead of the polls (NO_SESSION).
+the FC has answered MSP_API_VERSION (BOOT, REQ-SAF-016) and a fresh
+MSP_STATUS has said disarmed (ADR-004 update 2026-12-16; FakeFc answers
+disarmed), then neutral MSP_SET_RAW_RC at 50 Hz ahead of the polls
+(NO_SESSION).
 """
 
 import time

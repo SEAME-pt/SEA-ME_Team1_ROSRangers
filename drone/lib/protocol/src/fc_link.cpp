@@ -4,6 +4,37 @@
 #include <iterator>
 
 namespace sd {
+namespace {
+
+// The permanent box IDs FcLink looks up in MSP_BOXIDS, in slot order
+// (kOverrideSlot, kAngleSlot, kAltHoldSlot, kPosHoldSlot, kFailsafeSlot).
+constexpr std::uint8_t kTrackedBoxIds[] = {msp::kBoxMspOverride, msp::kBoxAngle,
+                                           msp::kBoxAltHold, msp::kBoxPosHold,
+                                           msp::kBoxFailsafe};
+
+// A value's age for FC_TELEMETRY.max_age_ms, saturated at kAgeMax.
+std::uint16_t age_of(std::uint32_t at_ms, std::uint32_t now_ms) {
+  const std::uint32_t age = now_ms - at_ms;
+  if (age > kAgeMax) {
+    return kAgeMax;
+  }
+  return static_cast<std::uint16_t>(age);
+}
+
+// MSP_SONAR_ALTITUDE (i32) to FC_TELEMETRY.range_cm (i16): any negative value
+// (no reading, sensor failure) is kRangeUnknown, a value over the i16 range
+// is clamped.
+std::int16_t range_to_i16(std::int32_t range_cm) {
+  if (range_cm < 0) {
+    return kRangeUnknown;
+  }
+  if (range_cm > INT16_MAX) {
+    return INT16_MAX;
+  }
+  return static_cast<std::int16_t>(range_cm);
+}
+
+} // namespace
 
 FcLink::FcLink()
     : polls_{{msp::kAttitude, kAttitudePeriodMs, 0, false, 0, 0},
@@ -11,7 +42,13 @@ FcLink::FcLink()
              {msp::kAnalog, kAnalogPeriodMs, 0, false, 0, 0},
              // Last: at start-up the polls above go first, as before.
              {msp::kApiVersion, kApiVersionPeriodMs, 0, false, 0, 0},
-             {msp::kBoxIds, kBoxIdsPeriodMs, 0, false, 0, 0}} {}
+             {msp::kBoxIds, kBoxIdsPeriodMs, 0, false, 0, 0},
+             // #236, FC_TELEMETRY: after the polls above at start-up.
+             {msp::kSonarAltitude, kRangePeriodMs, 0, false, 0, 0},
+             {msp::kAltitude, kAltitudePeriodMs, 0, false, 0, 0},
+             {msp::kRc, kRcReadPeriodMs, 0, false, 0, 0},
+             {msp::kMotor, kMotorPeriodMs, 0, false, 0, 0},
+             {msp::kDebug, kDebugPeriodMs, 0, false, 0, 0}} {}
 
 void FcLink::set_rc(const std::uint16_t channels[msp::kRcChannels]) {
   if (rc_pending_) {
@@ -39,6 +76,22 @@ void FcLink::expire(std::uint32_t now_ms) {
   if (telemetry_.has_api_version &&
       now_ms - telemetry_.api_version_ms > kMaxValueAgeMs) {
     telemetry_.has_api_version = false;
+  }
+  if (telemetry_.has_range && now_ms - telemetry_.range_ms > kMaxValueAgeMs) {
+    telemetry_.has_range = false;
+  }
+  if (telemetry_.has_altitude &&
+      now_ms - telemetry_.altitude_ms > kMaxValueAgeMs) {
+    telemetry_.has_altitude = false;
+  }
+  if (telemetry_.has_rc && now_ms - telemetry_.rc_ms > kMaxValueAgeMs) {
+    telemetry_.has_rc = false;
+  }
+  if (telemetry_.has_motors && now_ms - telemetry_.motors_ms > kMaxValueAgeMs) {
+    telemetry_.has_motors = false;
+  }
+  if (telemetry_.has_debug && now_ms - telemetry_.debug_ms > kMaxValueAgeMs) {
+    telemetry_.has_debug = false;
   }
   if (has_boxes_ && now_ms - boxes_ms_ > kMaxValueAgeMs) {
     forget_boxes();
@@ -314,6 +367,41 @@ void FcLink::on_reply(const msp::Reply &reply, std::uint32_t now_ms) {
       telemetry_.api_version_ms = now_ms;
     }
     break;
+  case msp::kSonarAltitude:
+    ok = msp::decode_rangefinder(reply, telemetry_.range);
+    if (ok) {
+      telemetry_.has_range = true;
+      telemetry_.range_ms = now_ms;
+    }
+    break;
+  case msp::kAltitude:
+    ok = msp::decode_altitude(reply, telemetry_.altitude);
+    if (ok) {
+      telemetry_.has_altitude = true;
+      telemetry_.altitude_ms = now_ms;
+    }
+    break;
+  case msp::kRc:
+    ok = msp::decode_rc(reply, telemetry_.rc);
+    if (ok) {
+      telemetry_.has_rc = true;
+      telemetry_.rc_ms = now_ms;
+    }
+    break;
+  case msp::kMotor:
+    ok = msp::decode_motors(reply, telemetry_.motors);
+    if (ok) {
+      telemetry_.has_motors = true;
+      telemetry_.motors_ms = now_ms;
+    }
+    break;
+  case msp::kDebug:
+    ok = msp::decode_debug(reply, telemetry_.debug);
+    if (ok) {
+      telemetry_.has_debug = true;
+      telemetry_.debug_ms = now_ms;
+    }
+    break;
   case msp::kBoxIds:
     ok = true; // any list of IDs is valid, an empty one too
     on_box_ids(reply, now_ms);
@@ -344,22 +432,26 @@ void FcLink::on_reply(const msp::Reply &reply, std::uint32_t now_ms) {
 }
 
 void FcLink::on_box_ids(const msp::Reply &reply, std::uint32_t now_ms) {
+  if (box_page_ == 0) { // the first page of a new read of the list
+    std::fill(std::begin(pending_pos_), std::end(pending_pos_), -1);
+  }
   for (std::size_t i = 0; i < reply.len; ++i) {
-    if (reply.payload[i] == msp::kBoxMspOverride) {
-      override_box_ = static_cast<int>(box_page_ * msp::kBoxesPerPage + i);
-      if (!has_boxes_) {
-        boxes_since_ms_ = now_ms;
+    for (std::size_t slot = 0; slot < kTrackedBoxes; ++slot) {
+      if (reply.payload[i] == kTrackedBoxIds[slot]) {
+        pending_pos_[slot] =
+            static_cast<int>(box_page_ * msp::kBoxesPerPage + i);
       }
-      has_boxes_ = true;
-      boxes_ms_ = now_ms;
-      box_page_ = 0;
-      return;
     }
   }
-  // A full page: the box may be on the next one (Betaflight sends at most
-  // 128 mode bits, 4 pages). Ask for it at once.
-  if (reply.len == msp::kBoxesPerPage &&
-      box_page_ + 1U < msp::kMaxModeBytes * 8 / msp::kBoxesPerPage) {
+  // A full page: the boxes not found yet may be on the next one (Betaflight
+  // sends at most 128 mode bits, 4 pages). Ask for it at once.
+  const bool all_found =
+      std::none_of(std::begin(pending_pos_), std::end(pending_pos_),
+                   [](int pos) { return pos < 0; });
+  const bool full_page = reply.len == msp::kBoxesPerPage;
+  const bool page_left =
+      box_page_ + 1U < msp::kMaxModeBytes * 8 / msp::kBoxesPerPage;
+  if (!all_found && full_page && page_left) {
     ++box_page_;
     for (Poll &p : polls_) {
       if (p.cmd == msp::kBoxIds) {
@@ -368,7 +460,9 @@ void FcLink::on_box_ids(const msp::Reply &reply, std::uint32_t now_ms) {
     }
     return;
   }
-  override_box_ = -1; // the FC has no MSP OVERRIDE box
+  // The list is read: a box not found is not on this FC (-1).
+  std::copy(std::begin(pending_pos_), std::end(pending_pos_),
+            std::begin(box_pos_));
   if (!has_boxes_) {
     boxes_since_ms_ = now_ms;
   }
@@ -379,23 +473,109 @@ void FcLink::on_box_ids(const msp::Reply &reply, std::uint32_t now_ms) {
 
 void FcLink::forget_boxes() {
   has_boxes_ = false;
-  override_box_ = -1;
+  std::fill(std::begin(box_pos_), std::end(box_pos_), -1);
+  std::fill(std::begin(pending_pos_), std::end(pending_pos_), -1);
   box_page_ = 0;
 }
 
 OverrideState FcLink::override_state(std::uint32_t now_ms) const {
   // The STATUS must come from the same FC boot as the box list (#198 review).
-  if (!has_boxes_ || override_box_ < 0 ||
+  const int override_box = box_pos_[kOverrideSlot];
+  if (!has_boxes_ || override_box < 0 ||
       !status_fresh(now_ms, kOverrideStatusMaxAgeMs) ||
       static_cast<std::int32_t>(telemetry_.status_ms - boxes_since_ms_) < 0) {
     return OverrideState::kUnknown;
   }
-  const std::size_t box = static_cast<std::size_t>(override_box_);
+  const std::size_t box = static_cast<std::size_t>(override_box);
   if (box / 8 >= telemetry_.status.mode_bytes) {
     return OverrideState::kUnknown; // the FC sent no bit for it
   }
   return msp::mode_active(telemetry_.status, box) ? OverrideState::kOn
                                                   : OverrideState::kOff;
+}
+
+bool FcLink::box_on(std::size_t slot) const {
+  const int pos = box_pos_[slot];
+  if (!has_boxes_ || pos < 0 || !telemetry_.has_status) {
+    return false;
+  }
+  // The STATUS must come from the same FC boot as the box list (#198).
+  const bool same_boot =
+      static_cast<std::int32_t>(telemetry_.status_ms - boxes_since_ms_) >= 0;
+  if (!same_boot) {
+    return false;
+  }
+  return msp::mode_active(telemetry_.status, static_cast<std::size_t>(pos));
+}
+
+std::uint8_t FcLink::modes() const {
+  std::uint8_t bits = 0;
+  if (telemetry_.has_status && telemetry_.status.armed) {
+    bits |= kModeArmed;
+  }
+  if (box_on(kAngleSlot)) {
+    bits |= kModeAngle;
+  }
+  if (box_on(kAltHoldSlot)) {
+    bits |= kModeAltHold;
+  }
+  if (box_on(kPosHoldSlot)) {
+    bits |= kModePosHold;
+  }
+  if (box_on(kOverrideSlot)) {
+    bits |= kModeMspOverride;
+  }
+  if (box_on(kFailsafeSlot)) {
+    bits |= kModeFailsafe;
+  }
+  return bits;
+}
+
+FcTelemetry FcLink::fc_telemetry(std::uint32_t now_ms) const {
+  const FcValues &v = telemetry_;
+  FcTelemetry m{};
+  m.range_cm = kRangeUnknown;
+  if (v.has_range) {
+    m.range_cm = range_to_i16(v.range.range_cm);
+  }
+  if (v.has_altitude) {
+    m.alt_cm = v.altitude.alt_cm;
+    m.vario_cms = v.altitude.vario_cms;
+  }
+  if (v.has_rc) {
+    std::copy(std::begin(v.rc.channels), std::end(v.rc.channels),
+              std::begin(m.rc));
+  }
+  if (v.has_motors) {
+    std::copy(std::begin(v.motors.motor), std::end(v.motors.motor),
+              std::begin(m.motor));
+  }
+  if (v.has_debug) {
+    std::copy(std::begin(v.debug.value), std::end(v.debug.value),
+              std::begin(m.debug));
+  }
+  if (v.has_analog) {
+    m.amperage_ca = v.analog.amperage_ca;
+    m.mah_drawn = v.analog.mah_drawn;
+  }
+  m.modes = modes();
+  // max_age_ms: the oldest of the values sent. One never received (the box
+  // list for the mode bits too) makes it kAgeUnknown. The box list's own age
+  // is not counted: it only changes when the FC reboots.
+  const bool all_known = v.has_range && v.has_altitude && v.has_rc &&
+                         v.has_motors && v.has_debug && v.has_analog &&
+                         v.has_status && has_boxes_;
+  if (!all_known) {
+    m.max_age_ms = kAgeUnknown;
+    return m;
+  }
+  const std::uint16_t ages[] = {
+      age_of(v.range_ms, now_ms), age_of(v.altitude_ms, now_ms),
+      age_of(v.rc_ms, now_ms),    age_of(v.motors_ms, now_ms),
+      age_of(v.debug_ms, now_ms), age_of(v.analog_ms, now_ms),
+      age_of(v.status_ms, now_ms)};
+  m.max_age_ms = *std::max_element(std::begin(ages), std::end(ages));
+  return m;
 }
 
 bool FcLink::fc_up(bool was_up, std::uint32_t now_ms) const {

@@ -3,7 +3,7 @@ title: Safety Rules
 type: safety
 status: active
 date: 2026-10-20
-updated: 2026-12-09
+updated: 2026-12-16
 project: SEA autonomous drone
 tags:
   - safety
@@ -66,7 +66,8 @@ tags:
 
 ## 3. Safety roles
 
-- **Safety pilot:** BrunoBMFT. **One trained safety pilot is enough** (team decision 2026-10-23). The safety induction is done (GitHub #13, closed). The second person is **rotated** among team members per session, so no fixed name ([[Team Tracks]] §2, rule #15).
+- **Safety pilot:** ~~BrunoBMFT. **One trained safety pilot is enough** (team decision 2026-10-23).~~ Replaced by the update below.
+- **Update 2026-12-16 (hardware owner ThiagoTEP, #236, PR #320):** there is no fixed official safety pilot. The drone flies only from the PC (no radio flights), so the person at the radio arms with SA, disarms with SA and takes over with SD. Any of the 4 team members can be that person; all did the safety induction (GitHub #13). The rest of the rules (two people per session, hands off an armed drone) stay. The safety induction is done (GitHub #13, closed). The second person is **rotated** among team members per session, so no fixed name ([[Team Tracks]] §2, rule #15).
 
 ### 3.1 Stops and switches (team definitions, 2026-10-23)
 

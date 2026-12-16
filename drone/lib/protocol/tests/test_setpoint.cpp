@@ -84,3 +84,34 @@ TEST(SetpointToRc, AxisOrderIsAetr) {
   EXPECT_EQ(ch[2], 2000); // throttle
   EXPECT_EQ(ch[3], 1500); // yaw
 }
+
+// #236, spec v1.7: SETPOINT.flags bit 0 (HOLD) -> AUX3 (index 6) 2000 us,
+// ALTHOLD + POS HOLD on; clear -> 1500. The other bits are ignored.
+TEST(SetpointToRc, HoldFlagDrivesAux3Only) {
+  std::uint16_t ch[sd::kRcChannels] = {};
+  sd::setpoint_to_rc(sd::Setpoint{1, 0, 0, 0, 500, sd::kSetpointFlagHold}, ch);
+  EXPECT_EQ(sd::kRcHoldChannel, 6U);
+  EXPECT_EQ(ch[6], 2000);
+  EXPECT_EQ(ch[2], 1500); // throttle centre
+  EXPECT_EQ(ch[4], 1500); // AUX1 (SA arm): never driven
+  EXPECT_EQ(ch[5], 1500); // AUX2: ANGLE stays on (1300-2100)
+  EXPECT_EQ(ch[7], 1500); // AUX4 (SD takeover): never driven
+
+  sd::setpoint_to_rc(sd::Setpoint{1, 0, 0, 0, 500, 0}, ch);
+  EXPECT_EQ(ch[6], 1500);
+  // Reserved bits alone: HOLD stays off.
+  sd::setpoint_to_rc(sd::Setpoint{1, 0, 0, 0, 500, 0xFE}, ch);
+  EXPECT_EQ(ch[6], 1500);
+  sd::setpoint_to_rc(sd::Setpoint{1, 0, 0, 0, 500, 0xFF}, ch);
+  EXPECT_EQ(ch[6], 2000);
+}
+
+TEST(SetpointToRc, NeutralIsUnchanged) {
+  std::uint16_t ch[sd::kRcChannels] = {};
+  sd::setpoint_to_rc(sd::Setpoint{}, ch);
+  const std::uint16_t want[sd::kRcChannels] = {1500, 1500, 1000, 1500,
+                                               1500, 1500, 1500, 1500};
+  for (std::size_t i = 0; i < sd::kRcChannels; ++i) {
+    EXPECT_EQ(ch[i], want[i]) << i;
+  }
+}

@@ -7,7 +7,7 @@ not range-checked. Encode raises ValueError for fields that do not fit.
 
 import struct
 from dataclasses import dataclass
-from enum import IntEnum
+from enum import IntEnum, IntFlag
 
 from sd_protocol.crypto import NONCE_SIZE
 from sd_protocol.frame import MsgType
@@ -71,6 +71,7 @@ class EventCode(IntEnum):
     LINK_FAILSAFE_ENTERED = 0x0102
     LINK_RESUMED = 0x0103
     FAILSAFE_OUTPUT_ACTIVE = 0x0104  # new session while the ADR-004 output runs
+    HOLD_FAILSAFE = 0x0105  # v1.7: link lost with HOLD, the ESP holds until the pilot
     FC_LINK_LOST = 0x0201  # no FC reply for 250 ms (#179, D1)
     FC_LINK_RESTORED = 0x0202  # after 250 ms of FC replies with no timeout (#188)
 
@@ -98,7 +99,7 @@ class Role(IntEnum):
     GROUND = 1
 
 
-# Spec §2 (v1.4): what each side receives, i.e. what the other side sends. BYE
+# Spec §2 (v1.7): what each side receives, i.e. what the other side sends. BYE
 # goes both ways. HELLO and HELLO_ACK are pre-session: receive_handshake().
 _RECEIVES = {
     Role.ESP: frozenset(
@@ -115,6 +116,7 @@ _RECEIVES = {
         {
             MsgType.STATE,
             MsgType.FC_HEALTH,
+            MsgType.FC_TELEMETRY,
             MsgType.ARM_CONTROL_ACK,
             MsgType.RESUME_ACK,
             MsgType.BYE,
@@ -144,6 +146,7 @@ EVENT_MIN_SIZE = 2
 EVENT_MAX_SIZE = 2 + EVENT_TEXT_MAX
 STATE_SIZE = 28
 FC_HEALTH_SIZE = 42
+FC_TELEMETRY_SIZE = 48
 AGE_MAX = 0xFFFE  # FC_HEALTH ages saturate here
 AGE_UNKNOWN = 0xFFFF  # never received, or expired (10 s)
 ARMED_UNKNOWN = 0xFF  # no fresh MSP_STATUS
@@ -332,6 +335,95 @@ def decode_fc_health(payload: bytes) -> FcHealth | None:
     if len(payload) != FC_HEALTH_SIZE:
         return None
     return FcHealth(*_FC_HEALTH.unpack(payload))
+
+
+# range_cm, alt_cm, vario_cms, rc[8], motor[4], debug[4], amperage_ca,
+# mah_drawn, modes, reserved (0), max_age_ms
+_FC_TELEMETRY = struct.Struct("<hih8H4H4hhHBBH")
+
+FC_TELEMETRY_RC = 8  # rc[0..7]: the first 8 channels of MSP_RC
+FC_TELEMETRY_MOTORS = 4  # motor[0..3]: the first 4 of MSP_MOTOR
+FC_TELEMETRY_DEBUG = 4  # debug[0..3]: the first 4 of MSP_DEBUG
+RANGE_NONE = -1  # FC_TELEMETRY.range_cm: no rangefinder reading
+
+
+class FcMode(IntFlag):
+    """FC_TELEMETRY.modes (spec v1.7, #236): Betaflight flight modes, from
+    MSP_STATUS mapped through the MSP_BOXIDS list."""
+
+    ARMED = 1 << 0
+    ANGLE = 1 << 1
+    ALTHOLD = 1 << 2
+    POSHOLD = 1 << 3
+    MSP_OVERRIDE = 1 << 4
+    FAILSAFE = 1 << 5
+
+
+@dataclass(frozen=True)
+class FcTelemetry:
+    """FC_TELEMETRY (0x82, spec v1.7, #236): what the FC measures and uses, as
+    the ESP last read it over MSP. Values not received yet: range_cm RANGE_NONE,
+    the others 0, max_age_ms AGE_UNKNOWN. The reserved byte is sent as 0 and
+    ignored on receive."""
+
+    range_cm: int  # rangefinder height, cm; RANGE_NONE = no reading
+    alt_cm: int  # FC altitude estimate, cm
+    vario_cms: int  # vertical speed, cm/s
+    rc: tuple[int, ...]  # FC_TELEMETRY_RC channels the FC is using, us
+    motor: tuple[int, ...]  # FC_TELEMETRY_MOTORS motor outputs
+    debug: tuple[int, ...]  # FC_TELEMETRY_DEBUG Betaflight debug values
+    amperage_ca: int  # 0.01 A
+    mah_drawn: int
+    modes: int  # FcMode bits
+    max_age_ms: int  # oldest value, AGE_MAX saturated, AGE_UNKNOWN never received
+
+
+def encode_fc_telemetry(m: FcTelemetry) -> bytes:
+    """Raises ValueError if rc, motor or debug has the wrong length."""
+    arrays = (
+        ("rc", m.rc, FC_TELEMETRY_RC),
+        ("motor", m.motor, FC_TELEMETRY_MOTORS),
+        ("debug", m.debug, FC_TELEMETRY_DEBUG),
+    )
+    for name, values, count in arrays:
+        if len(values) != count:
+            raise ValueError(f"{name} must have {count} values, got {len(values)}")
+    reserved = 0
+    return _FC_TELEMETRY.pack(
+        m.range_cm,
+        m.alt_cm,
+        m.vario_cms,
+        *m.rc,
+        *m.motor,
+        *m.debug,
+        m.amperage_ca,
+        m.mah_drawn,
+        m.modes,
+        reserved,
+        m.max_age_ms,
+    )
+
+
+def decode_fc_telemetry(payload: bytes) -> FcTelemetry | None:
+    if len(payload) != FC_TELEMETRY_SIZE:
+        return None
+    v = _FC_TELEMETRY.unpack(payload)
+    rc_end = 3 + FC_TELEMETRY_RC
+    motor_end = rc_end + FC_TELEMETRY_MOTORS
+    debug_end = motor_end + FC_TELEMETRY_DEBUG
+    amperage_ca, mah_drawn, modes, _reserved, max_age_ms = v[debug_end:]
+    return FcTelemetry(
+        range_cm=v[0],
+        alt_cm=v[1],
+        vario_cms=v[2],
+        rc=v[3:rc_end],
+        motor=v[rc_end:motor_end],
+        debug=v[motor_end:debug_end],
+        amperage_ca=amperage_ca,
+        mah_drawn=mah_drawn,
+        modes=modes,
+        max_age_ms=max_age_ms,
+    )
 
 
 def encode_state(m: State) -> bytes:

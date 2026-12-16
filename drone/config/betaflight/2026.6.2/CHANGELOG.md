@@ -144,7 +144,7 @@ Two load baselines, compare only like with like (ADR-009, agreed by BrunoBMFT on
 
 Link while streaming, same session (`link_logs/a252_2026-12-04.log`, `link_logs/a252_100hz_2026-12-04.log`; `ground_link.py` output, FC_HEALTH every 0.5 s). Each log has one ~1.1 s FC dropout (`FC_LINK_LOST` → `FC_LINK_RESTORED`, `vbat` restarting from 0.65 V): the FC rebooting when `fc_cli.py dump` leaves the CLI after the `tasks` capture (`diff all` written at 10:14:45 and 10:22:07, the link lost about 1 s later), as planned. The figures below are with the FC up; during the dropout status reaches 1088 ms (500 Hz) and 1119 ms (100 Hz). At 500 Hz status age at most 109 ms, attitude at most 52 ms, 87 requests a second, RC 50 a second with none replaced, and `override` ON / OFF following SD (#236, mask 8); at 100 Hz status up to 322 ms, attitude up to 3.4 s, RC 45 a second with 189 replaced in 40 s, `override` OFF (SD not flipped in that run). The FC was set back to 100 and saved at 10:15: `diff_all_2026-12-04_102207.txt` is the same as `diff_all_2026-12-03_175812.txt`. Before-files: `diff_all_2026-12-04_100925_before.txt`, `diff_all_2026-12-04_101542_before.txt`.
 
-## 2026-12-09 · `diff_all_2026-12-09_142221.txt` (current)
+## 2026-12-09 · `diff_all_2026-12-09_142221.txt`
 
 | Setting | Before | After | Why |
 |---|---|---|---|
@@ -153,3 +153,55 @@ Link while streaming, same session (`link_logs/a252_2026-12-04.log`, `link_logs/
 Set on the FC on 2026-12-09 at 14:21, props off, battery in: `fc_cli.py --write run "set alt_hold_deadband = 40" --save`, then `fc_cli.py dump`. The before-file `diff_all_2026-12-09_142152_before.txt` is identical to `diff_all_2026-12-04_115330.txt`, and the new `diff_all_2026-12-09_142221.txt` differs from it only by `set alt_hold_deadband = 40`. CLI read: `cli_read_2026-12-09_142216.txt`.
 
 Radio (RadioMaster Pocket, model MODEL06), same day, props off (#236, the safety pilot's condition): SD's type in SYS → HARDWARE changed from Toggle to **2POS**, and the start-up switch warning for SD turned on (model setup → Preflight Checks → S-Warning: D, stored at the pilot position, LED on). Powering the radio on with SD at ground control (LED off) shows "Switch warning SD↓" until SD goes to LED on; with LED on there is no warning. SA's type was left unchanged. `MSP_RC` over USB afterwards: LED on = AUX4 2000 µs (MSP Override off), LED off = AUX4 1000 µs (on), AUX1 (SA) 1000 µs, the same as before the change.
+
+## 2026-12-10 · mask 111 bench test (#236), then back to mask 8: `diff_all_2026-12-10_155826.txt`
+
+| Time | File | Change |
+|---|---|---|
+| 11:48 | `diff_all_2026-12-10_114843_before.txt` | Identical to `diff_all_2026-12-09_142221.txt` |
+| 11:49 | `diff_all_2026-12-10_114904.txt` | `msp_override_channels_mask` 8 → **111** (PC take-off bench test, props off, #236). The ESP ran sd-gw 0.3.0 for the test |
+| 15:57 | `diff_all_2026-12-10_155753_before.txt` | Also differs from 11:49 by `set acc_trim_roll = -2` (added) and `vtx_channel = 1` / `vtx_freq = 5865` (no longer in the diff, so back to their defaults). These were not made with `fc_cli.py`, and who made them, and how, was not recorded |
+| 15:58 | `diff_all_2026-12-10_155826.txt` | `msp_override_channels_mask` 111 → **8**. The ESP went back to the `dev` firmware the same minute |
+
+## 2026-12-14 · `diff_all_2026-12-14_162437.txt`
+
+| Setting | Before | After | Why |
+|---|---|---|---|
+| `altitude_source` | `RANGEFINDER_PREFER` | **`RANGEFINDER_ONLY`** | The barometer drifts (+123 cm in 5 min at rest, #200; −2 to 83 cm on the bench on 2026-12-14). `RANGEFINDER_PREFER` still fuses it into the height that ALTHOLD uses (`position_estimator.c` L430–L446: baro R 1500 cm², rangefinder R 25 cm²). With `RANGEFINDER_ONLY` the baro is skipped (L430–L431) |
+
+Set on the FC on 2026-12-14 at 16:24, props off, battery in: `fc_cli.py --write run "set altitude_source = RANGEFINDER_ONLY" --save`, then `fc_cli.py dump`. The before-file `diff_all_2026-12-14_162408_before.txt` is identical to `diff_all_2026-12-10_155826.txt`, and the new file differs from it only by `set altitude_source = RANGEFINDER_ONLY`. CLI read: `cli_read_2026-12-14_162432.txt`.
+
+Known limit, from the 2026.6.2 source: the estimator drops every rangefinder reading below 10 cm (`RANGEFINDER_MIN_ALT_CM`, `position_estimator.c` L96 and L106). With the baro skipped, the FC height is invalid 2 s after the last reading above 10 cm (L94, L639–L640), and ALTHOLD switches off while it is invalid (`core.c` L1166–L1185).
+
+## 2026-12-14 · Custom firmware `seame_min1` (rangefinder minimum 10 → 1 cm): `diff_all_2026-12-14_184001.txt` (current)
+
+The FC runs a local build of Betaflight 2026.6.2 with one source line changed. The configuration is unchanged: the settings in `diff_all_2026-12-14_184001.txt` are identical to `diff_all_2026-12-14_182824.txt` (`fc_cli.py compare-diffs`); only the version header line differs.
+
+| Item | Value |
+|---|---|
+| Source | Betaflight `e0b7bb01b` (the 2026.6.2 release), target config `ODDITYRCF7AIO` at config rev `3a406c5`, ARM GCC 13.3 in the Betaflight `tools/` folder |
+| Change | `src/main/flight/position_estimator.c` L96: `#define RANGEFINDER_MIN_ALT_CM 10` → `1`. Nothing else |
+| Build options | The same 14 as the cloud build `d093b8fa48a8292d13ad3552d950be36` that was on the FC: `CLOUD_BUILD USE_ALTITUDE_HOLD USE_DSHOT USE_OPTICALFLOW USE_OSD USE_OSD_SD USE_PINIO USE_POSITION_HOLD USE_RANGEFINDER USE_SERIALRX USE_SERIALRX_CRSF USE_TELEMETRY USE_TELEMETRY_CRSF USE_VTX` |
+| Reproducibility | The unchanged source built the same way differs from the official cloud hex (SHA-256 `81f5d6e157857d198d7b4be1f79d19153001da0465eabf5cee43eab7df1a9863`) only by 22 bytes, the build date and time strings |
+| Hex | `betaflight_2026.6.2_ODDITYRCF7AIO_seame_min1.hex`, 1 060 777 bytes, SHA-256 `d7c9c990955afa7721df2a213ff7b9aa8d9eb54459e31d8bd24dcccdc457d97b`. Not in Git: kept in `~/Projects/SEAME/backups/betaflight/` on the bench PC with the patch (`seame_min1.patch`) and the official cloud hex (`betaflight_2026.6.2_ODDITYRCF7AIO_cloud_d093b8fa.hex`, SHA-256 above), to be attached to PR #320 |
+| How to tell it from the official build | `version` shows `Dec 14 2026 / 18:11:38 (norevision)`. `status` still shows `BUILD KEY: d093b8fa…`, because the cloud build key was passed to the build (`version.c` L33–L34), so the build key alone does not tell them apart |
+| Backup before the flash | Full 512 KB flash read twice over DFU, identical: `~/Projects/SEAME/backups/betaflight/betaflight_2026.6.2_flash_2026-12-14.bin`, SHA-256 `f2d900fe8a98fff74bdeb417055497c2ddf205facbfbbeb5fdc7c3663e2806e6`. Its program areas are byte-identical to the official cloud hex |
+| Flash | 18:39, props off, **battery out** (see below). `dfu-util` wrote only the two program areas of the hex, `0x08000000` (480 bytes) and `0x08008000` (376 614 bytes). The configuration sector `0x08004000` (`stm32_flash_f722.ld` L29–L32) was not touched, so no settings had to be re-entered |
+| Restore | Same way with `betaflight_2026.6.2_ODDITYRCF7AIO_cloud_d093b8fa.hex` (same two areas), battery out |
+
+**Why.** With the official firmware the estimator drops every MTF-02P reading below 10 cm (L96, L106). Bench, 2026-12-14, props off, drone held level over the floor, MSP 58 (MTF only):
+
+| Real height | 0 | 2 | 5 | 8 | 10 | 15 | 20 cm |
+|---|---|---|---|---|---|---|---|
+| MTF-02P | 1 | 1 | 2 | 2 | 4–5 | 10 | 14 cm |
+
+In `results/sensor_dash_2026-12-14_175324.csv` (10 Hz rows of the latest MSP 58 value; `results/` is not in Git) no row shows 0 or out of range while the drone stood on the floor; it read 1 cm. 685 rows between t 695 and 1006 s have an empty `range_cm` (MSP 58 gave a negative value, no reading); all of them are while the drone was held by hand for the 5–20 cm steps. Effects with the official firmware, same file:
+
+- Below about 15 cm real the FC height had no measurement and drifted (to −52 m in 6 min).
+- The height zero is the first accepted reading since power-up or since arming (L472–L474; cleared at init L258 and on arming L718–L719), not the floor. In that run, with the drone held still at 15 cm and 20 cm (MTF 10 and 14 cm), the FC read −12 and −8 cm.
+
+With `seame_min1` (`results/sensor_dash_2026-12-14_184328.csv`): on the ground MTF 1, FC −1 to 0 cm, steady; 10 cm real: MTF 4, FC 2; 15 cm: MTF 10, FC 8; 20 cm: MTF 14, FC 12. The FC height followed the MTF the whole time and did not drift. The zero is the floor. Optical flow is not affected: the MTF driver marks flow out of range below 80 mm (`rangefinder_lidarmt.c` L43, L170, L188).
+
+**DFU needs the battery out.** With the battery in, `bl` left the FC unable to enumerate (kernel: `device descriptor read/64, error -110` four times, then `unable to enumerate USB device`; recovery only by removing battery and USB). The MTF-02P on UART1 streams into PA10 (`config.h` L55), which is the STM32F72x ROM bootloader's USART1 RX (ST AN2606 Rev 71, Table 98, Figure 58: the bootloader locks onto the first interface with activity). With the battery out the DFU device (`0483:df11`) enumerated in under 1 s on the same cable and port.
+
+**Heading drift after power-up.** After the 18:46 power-up the heading drifted 0.57°/s with the drone still; `MSP_RAW_IMU` gyro Z read 9 LSB (× 0.061°/s = 0.55°/s, `gyro_init.c` L817, `accgyro.h` L41). A reboot with `fc_cli.py reboot` at about 18:56, drone still, gave 0° in 30 s. Why the 18:46 calibration kept an offset is not known.

@@ -3,7 +3,7 @@ title: Decision Register (ADR index)
 type: adr-index
 status: active
 date: 2026-10-12
-updated: 2026-12-14
+updated: 2026-12-16
 project: SEA autonomous drone
 aliases:
   - ADR Register
@@ -145,11 +145,26 @@ tags:
 - New [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]: the Module 2 application is highway maintenance inspection. The drone-camera detector looks for anything on the road that should not be there or differs from normal, instead of a placeholder marker, with both a trained detector and anomaly detection. Gestures are dropped for Module 2 ([[ADR-015 Gesture Input Source|ADR-015]] update). The facilitators accept the use case. Training data, the detections' topic and what flies the drone are open ([[Open Questions]] §2).
 - [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] updated: Module 2 has **two use cases**. The original follow-and-record use case (the drone follows a person and records them, with a person detector on the drone's video) stays next to highway inspection (ADR-026 §2.1, team). Team decision only; the facilitators are asked in #303. Still no gestures. The follow target is clamped to the flight-area bounds (draft REQ-SAF-027); the followed person stays outside the cage net or is a stand-in ([[Safety Rules]] #18, binding). New draft REQs: REQ-SW-011, REQ-NAV-007, REQ-SAF-027 (#312). Follow distance and speed (#315) and the `v0.2.0` split are open.
 
-## 17. Still open
+## 17. What changed on 2026-12-15
+
+- **Proposed, not accepted** (ThiagoTEP, #236, PR #320; the team and the safety pilot decide):
+  - [[ADR-014 Betaflight Version|ADR-014]] update 2026-12-15: the FC runs `seame_min1`, a local build of 2026.6.2 with the rangefinder floor `RANGEFINDER_MIN_ALT_CM` 10 → 1. The stock floor leaves the FC height without a measurement in the first ~15 cm. Until the team decides, the cloud build stays the decision, and the FC goes back to it if the team says no.
+  - [[ADR-016 Flow Sensor Path|ADR-016]] update 2026-12-15: `altitude_source = RANGEFINDER_ONLY` (MTF-02P only, barometer skipped) instead of `RANGEFINDER_PREFER`.
+  - Evidence for both: `drone/config/betaflight/2026.6.2/CHANGELOG.md`.
+- Fact recorded in ADR-014: DFU on this FC only works with the battery out, because the MTF-02P on UART1 (PA10) takes over the STM32 ROM bootloader.
+- **Proposed** (software owner, #236, PR #320): [[ADR-010 MSP Override|ADR-010]] update 2026-12-15: the PC take-off engages ALTHOLD on the ground, climbs and lands at 20 cm/s with sticks computed from the FC's `diff all`, and lands by itself after a 60 s hold. FC settings approved for the first tests: `ap_hover_throttle` 1230, `ap_throttle_max` 1500, `alt_hold_climb_rate` 5, `debug_mode` AUTOPILOT_ALTITUDE (not yet written to the FC). SD handed back in the air: hold, and an interrupted PC flight lands by itself `--hold-s` later; ground or air is one decision taken on evidence only; a landing ends only with the FC altitude target (`debug[2]`, with ALTHOLD on) down and evidence that the drone came down, and a floor reading is the ground only with an FC target that ALTHOLD held since before it (else a disarm with SA); a red alarm when the FC target and altitude are more than 60 cm apart (a false reading or a fall).
+
+## 18. What changed on 2026-12-16
+
+- **Proposed** (software owner, #236, PR #320): [[ADR-010 MSP Override|ADR-010]] update 2026-12-16: `pc_hold.py` never sends throttle low while the FC is armed or its armed state is unknown. Landings and every other ground decision end in LANDED (land stick, HOLD on) until the pilot disarms with SA; the only exception is idle before the first take-off of an arm the PC saw start disarmed.
+- **Proposed** (#236, PR #320 review): [[ADR-004 ESP Failsafe|ADR-004]] update 2026-12-16: after a boot the ESP sends no RC until the FC is seen disarmed, so an ESP reboot in the air no longer sends throttle 1000 to an armed FC.
+- Hardware owner (ThiagoTEP, 2026-12-16, PR #320), in [[ADR-010 MSP Override|ADR-010]]: the PC take-off target stays 1.0 m and `ap_throttle_max` 1500 (the team voted 0.7 m and 1450 on 2026-12-15). [[Safety Rules]] §3: no fixed official safety pilot; the drone flies only from the PC, and any of the 4 team members can hold the radio (SA, SD).
+
+## 19. Still open
 
 See [[Open Questions]] and the remaining **Open** rows in [[PC_to_ESP]] §12, [[ESP_to_FC]] §12.2 and [[ThoneFlow]] §10.2.
 
-## 18. Glossary
+## 20. Glossary
 
 | Term | Meaning |
 | --- | --- |

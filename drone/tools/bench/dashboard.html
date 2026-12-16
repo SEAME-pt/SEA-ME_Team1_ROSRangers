@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flight dashboard - sensor check</title>
+<style>
+  :root { --bg:#14171c; --panel:#1d2229; --line:#2c333d; --txt:#d8dee6; --dim:#8a95a3;
+          --ok:#3fb950; --warn:#d29922; --bad:#f85149; --acc:#58a6ff; --front:#ff5b4f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:13px/1.35 system-ui,sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:8px 14px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0 8px 0 0; }
+  .demo { background:#5a3d00; color:#ffd479; padding:3px 8px; border-radius:4px; font-weight:600; }
+  .badge { padding:3px 8px; border-radius:4px; background:#2a3038; color:var(--dim); font-weight:600; font-size:12px; }
+  .badge.on { background:#12361d; color:var(--ok); }
+  .badge.sd.on { background:#10304f; color:var(--acc); }
+  .badge.fs.on { background:#4a1515; color:var(--bad); }
+  .phase { font-size:15px; font-weight:700; padding:3px 10px; border-radius:4px; background:#10304f; color:var(--acc); }
+  main { display:grid; grid-template-columns: 1.35fr 0.55fr 1fr; gap:10px; padding:10px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:8px 10px; }
+  .panel h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 6px; }
+  canvas { display:block; width:100%; }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  td, th { padding:2px 4px; text-align:right; border-bottom:1px solid #262c34; }
+  th { color:var(--dim); font-weight:500; }
+  td:first-child, th:first-child { text-align:left; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); } .dim { color:var(--dim); }
+  .big { font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .row { display:flex; gap:14px; flex-wrap:wrap; }
+  .kv { min-width:88px; } .kv .k { color:var(--dim); font-size:11px; }
+  .charts { grid-column: 1 / 4; display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; }
+  .bottom { grid-column: 1 / 4; display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
+  button { background:#2a3038; color:var(--txt); border:1px solid #3a424d; border-radius:4px; padding:6px 12px; font-weight:600; cursor:pointer; }
+  button.go { background:#14432a; border-color:#2d7a4a; }
+  button.land { background:#4d3a0d; border-color:#8a6a1a; }
+  input { width:60px; background:#0f1216; color:var(--txt); border:1px solid #3a424d; border-radius:4px; padding:5px; }
+  .linkbar { margin:10px 10px 0; padding:10px 14px; border-radius:6px; display:flex; gap:24px; align-items:center; flex-wrap:wrap; font-size:14px; }
+  .linkbar .state { font-size:20px; font-weight:800; }
+  .linkbar.ok { background:#0f2e1a; border:1px solid #2d7a4a; } .linkbar.ok .state { color:var(--ok); }
+  .linkbar.warn { background:#3a2c06; border:1px solid #8a6a1a; } .linkbar.warn .state { color:var(--warn); }
+  .linkbar.bad { background:#3d1010; border:1px solid #a03030; } .linkbar.bad .state { color:var(--bad); }
+  .battbox { margin-top:10px; padding:10px 12px; border-radius:6px; text-align:center; }
+  .battbox .v { font-size:30px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .battbox.ok { background:#0f2e1a; border:1px solid #2d7a4a; } .battbox.ok .v { color:var(--ok); }
+  .battbox.warn { background:#3a2c06; border:1px solid #8a6a1a; } .battbox.warn .v { color:var(--warn); }
+  .battbox.bad { background:#3d1010; border:1px solid #a03030; } .battbox.bad .v { color:var(--bad); }
+  #alerts { height:150px; overflow:auto; font-family:ui-monospace,monospace; font-size:12px; }
+  .stack > * + * { margin-top:10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Flight dashboard</h1>
+  <span class="demo" id="source">LIVE: FC over USB (sensor check, props off)</span>
+  <span class="phase" id="phase">SENSOR CHECK</span>
+  <span class="badge" id="b-armed">ARMED</span>
+  <span class="badge" id="b-sa">SA</span>
+  <span class="badge" id="b-sb">SB</span>
+  <span class="badge" id="b-sc">SC</span>
+  <span class="badge sd" id="b-sd">SD</span>
+  <span style="flex:1"></span>
+  <span class="dim">t = <span id="clock">0.0</span> s</span>
+</header>
+
+<div class="linkbar bad" id="linkbar">
+  <span class="state" id="link-state">WAITING FOR DATA</span>
+  <span>Last attitude: <b id="age-st">-</b></span>
+  <span>Last height: <b id="age-tel">-</b></span>
+  <span>Timeouts: <b id="timeouts">0</b></span>
+  <span class="dim" id="link-hint"></span>
+</div>
+
+<main>
+  <section class="panel">
+    <h2>Drone (attitude 25 Hz, motors 10 Hz)</h2>
+    <canvas id="c3d" height="420"></canvas>
+    <div class="row" style="margin-top:6px">
+      <div class="kv"><div class="k">Roll</div><div class="big" id="v-roll">-</div></div>
+      <div class="kv"><div class="k">Pitch</div><div class="big" id="v-pitch">-</div></div>
+      <div class="kv"><div class="k">Heading</div><div class="big" id="v-head">-</div></div>
+      <div class="kv"><div class="k">Tilt</div><div class="big" id="v-tilt">-</div></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Height</h2>
+    <canvas id="calt" height="420"></canvas>
+    <input id="target" type="hidden" value="">
+    <div class="row" style="margin-top:6px">
+      <div class="kv"><div class="k">MTF-02P</div><div class="big" id="v-range">-</div></div>
+      <div class="kv"><div class="k">Vario</div><div class="big" id="v-vario">-</div></div>
+    </div>
+    <div class="battbox ok" id="battbox">
+      <div class="dim">BATTERY (4S)</div>
+      <div class="v" id="batt-v">-</div>
+      <div id="batt-cell">-</div>
+      <div class="dim" id="batt-msg" style="margin-top:4px"></div>
+    </div>
+  </section>
+
+  <section class="stack">
+    <div class="panel">
+      <h2>Sensor check (tick when it matches)</h2>
+      <div id="checks"></div>
+      <div class="row" style="margin-top:8px"><button id="btn-zero">Reset heading (drone points front)</button><button id="btn-csv">Download what this page saw (CSV)</button></div>
+    </div>
+    <div class="panel">
+      <h2>Radio switches (channels the FC uses)</h2>
+      <table id="tbl-rc"></table>
+    </div>
+    <div class="panel">
+      <h2>All sensors</h2>
+      <table id="tbl-sens"></table>
+    </div>
+  </section>
+
+  <div class="charts">
+    <section class="panel"><h2>Height (cm): MTF-02P, FC estimate</h2><canvas id="ch-alt" height="150"></canvas></section>
+    <section class="panel"><h2>Motors (%): M1 M2 M3 M4</h2><canvas id="ch-mot" height="150"></canvas></section>
+    <section class="panel"><h2>Attitude (deg): roll, pitch</h2><canvas id="ch-att" height="150"></canvas></section>
+  </div>
+
+  <div class="bottom">
+    <section class="panel"><h2>Alerts</h2><div id="alerts"></div></section>
+    <section class="panel">
+      <h2>About this page</h2>
+      <div class="dim">
+        Data: read-only MSP over the FC USB (sensor_dash.py). Nothing goes through the ESP and nothing is written to the FC.<br>
+        Motor layout (Betaflight Setup, QUADX): M1 rear right, M2 front right, M3 rear left, M4 front left. Red arms = front.<br>
+        Switches (FC aux config): SA = AUX1, ARM from 1700; SB = AUX2, ANGLE from 1300; SC = AUX3, ALTHOLD + POSHOLD from 1700;
+        SD = AUX4, MSP OVERRIDE (PC) from 900 to 1300.<br>
+        Battery: yellow at 14.5 V, red at 14.2 V, never below 14.0 V (3.5 V per cell).<br>
+        Optical flow and raw gyro / accelerometer are not read yet.
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+const CELLS = 4;
+const VBAT_FLOOR = 3.5 * CELLS;
+const VBAT_YELLOW = 14.5;
+const VBAT_RED = 14.2;
+const LINK_OK_MS = 250;
+const LINK_LOST_MS = 1000;
+const MOTORS = [
+  { name: "M1", x: -1, y:  1 },
+  { name: "M2", x:  1, y:  1 },
+  { name: "M3", x: -1, y: -1 },
+  { name: "M4", x:  1, y: -1 },
+];
+const CHECKS = [
+  "Tilt right: roll goes positive and the drawing tilts right",
+  "Nose down: the drawing's nose goes down",
+  "Turn clockwise (from above): heading goes up, the drawing turns",
+  "Lift the drone 30 cm: MTF-02P shows about 30 cm more",
+  "SA, SB, SC, SD: each switch changes its row",
+  "Battery: the voltage matches a meter",
+];
+
+// S holds what the drawing functions read (same names as the demo).
+const S = { t: 0, st: null, tel: null, hist: [], rows: [] };
+// Heading offset: the drawing shows the heading relative to the moment of the reset,
+// like "Reset Z axis" in Betaflight Configurator. Set at the first reading.
+let headingZero = null;
+function relHeading(h) { return ((h - headingZero) % 360 + 540) % 360 - 180; }
+let fetchFailedSince = null;
+let lastLinkState = "";
+
+function motorPct(v) { return Math.max(0, Math.min(100, (v - 1000) / 10)); }
+
+const lastAlert = {};
+function alert_(level, msg, key) {
+  if (key) {
+    if (lastAlert[key] && S.t - lastAlert[key] < 3) return;
+    lastAlert[key] = S.t;
+  }
+  const el = document.getElementById("alerts");
+  const cls = level === "bad" ? "bad" : level === "warn" ? "warn" : level === "ok" ? "ok" : "dim";
+  const line = document.createElement("div");
+  line.className = cls;
+  line.textContent = `[${S.t.toFixed(1).padStart(6)} s] ${msg}`;
+  el.prepend(line);
+}
+
+// ---------- 3D drawing ----------
+function rot(p, roll, pitch, yaw) {
+  // body (x fwd, y right, z up) -> world. roll about x, pitch about y, yaw about z.
+  const r = roll * Math.PI / 180, pi = pitch * Math.PI / 180, y = yaw * Math.PI / 180;
+  const { x, y: yy, z } = p;
+  // Betaflight MSP_ATTITUDE (checked on the drone 2026-12-14): roll + = right side down, pitch + = nose down
+  const y1 = yy * Math.cos(r) + z * Math.sin(r);
+  const z1 = -yy * Math.sin(r) + z * Math.cos(r);
+  let x2 = x * Math.cos(pi) + z1 * Math.sin(pi);
+  let z2 = -x * Math.sin(pi) + z1 * Math.cos(pi);
+  let x3 = x2 * Math.cos(y) - y1 * Math.sin(y);
+  let y3 = x2 * Math.sin(y) + y1 * Math.cos(y);
+  return { x: x3, y: y3, z: z2 };
+}
+
+function project(p, w, h) {
+  // camera behind and above the drone, looking forward and down
+  const camEl = 28 * Math.PI / 180, camAz = 0;
+  // world: x fwd, y right, z up. screen: right = y, depth = x
+  const cx = p.y, cy = p.x * Math.sin(camEl) + p.z * Math.cos(camEl), cz = p.x * Math.cos(camEl) - p.z * Math.sin(camEl);
+  const d = 4.6, f = Math.min(w, h) * 1.25;
+  const s = f / (d + cz);
+  return { x: w / 2 + cx * s, y: h * 0.52 - cy * s, depth: cz, s: s };
+}
+
+function drawDrone() {
+  const cv = document.getElementById("c3d");
+  const ctx = fitCanvas(cv);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  ctx.clearRect(0, 0, w, h);
+  const st = S.st || { roll: 0, pitch: 0, head: 0 };
+  const tel = S.tel;
+  const roll = st.roll, pitch = st.pitch, yaw = st.head;   // heading turns the drone (clockwise from above)
+  const P = (x, y, z) => project(rot({ x, y, z }, roll, pitch, yaw), w, h);
+
+  // ground grid, drops as the drone climbs
+  const hm = tel ? tel.range / 100 : 0;
+  const gz = -0.35 - Math.min(hm, 1.6) * 1.1;
+  ctx.strokeStyle = "#262d36"; ctx.lineWidth = 1;
+  for (let i = -4; i <= 4; i++) {
+    let a = project({ x: -4, y: i, z: gz }, w, h), b = project({ x: 4, y: i, z: gz }, w, h);
+    line(ctx, a, b);
+    a = project({ x: i, y: -4, z: gz }, w, h); b = project({ x: i, y: 4, z: gz }, w, h);
+    line(ctx, a, b);
+  }
+  // shadow
+  const sh = project({ x: 0, y: 0, z: gz }, w, h);
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.beginPath(); ctx.ellipse(sh.x, sh.y, 70 * sh.s / 60, 22 * sh.s / 60, 0, 0, 7); ctx.fill();
+
+  const R = 1.25;  // arm length
+  // body
+  const body = [P(0.45, 0.3, 0), P(0.45, -0.3, 0), P(-0.45, -0.3, 0), P(-0.45, 0.3, 0)];
+  // arms, front ones red
+  const order = MOTORS.map((m, i) => ({ i, m, c: P(m.x * R / Math.SQRT2 * 1.0, m.y * R / Math.SQRT2 * 1.0, 0) }))
+    .sort((a, b) => b.c.depth - a.c.depth);
+  const ctr = P(0, 0, 0);
+  for (const o of order) {
+    ctx.strokeStyle = o.m.x > 0 ? "#ff5b4f" : "#9aa5b1"; ctx.lineWidth = 7;
+    line(ctx, ctr, o.c);
+  }
+  ctx.fillStyle = "#3a434e"; ctx.strokeStyle = "#5b6672"; ctx.lineWidth = 1.5;
+  poly(ctx, body, true);
+  // front arrow
+  const a1 = P(0.9, 0, 0.02), a2 = P(0.55, 0.18, 0.02), a3 = P(0.55, -0.18, 0.02);
+  ctx.fillStyle = "#ff5b4f"; poly(ctx, [a1, a2, a3], false);
+
+  // motors + bars, far first
+  for (const o of order) {
+    const mx = o.m.x * R / Math.SQRT2, my = o.m.y * R / Math.SQRT2;
+    const disc = [];
+    for (let k = 0; k < 24; k++) {
+      const ang = k / 24 * Math.PI * 2;
+      disc.push(P(mx + 0.42 * Math.cos(ang), my + 0.42 * Math.sin(ang), 0.05));
+    }
+    ctx.fillStyle = "rgba(120,140,160,0.18)"; ctx.strokeStyle = "#6c7884"; ctx.lineWidth = 1;
+    poly(ctx, disc, true);
+    const pct = tel ? motorPct(tel.motor[o.i]) : 0;
+    const hb = 0.06 + pct / 100 * 1.5;      // bar height in body units
+    const base = P(mx, my, 0.06), top = P(mx, my, 0.06 + hb);
+    // bar as a thick prism facing the camera
+    const dx = top.x - base.x, dy = top.y - base.y, L = Math.hypot(dx, dy) || 1;
+    const nx = -dy / L, ny = dx / L, half = 9 * base.s / 60;
+    const quad = [
+      { x: base.x + nx * half, y: base.y + ny * half }, { x: base.x - nx * half, y: base.y - ny * half },
+      { x: top.x - nx * half, y: top.y - ny * half }, { x: top.x + nx * half, y: top.y + ny * half }];
+    ctx.fillStyle = barColor(pct); ctx.strokeStyle = "rgba(0,0,0,0.5)";
+    poly(ctx, quad, true);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 12px system-ui"; ctx.textAlign = "center";
+    ctx.fillText(`${o.m.name} ${pct.toFixed(0)}%`, top.x, top.y - 8);
+  }
+  ctx.textAlign = "left"; ctx.fillStyle = "#8a95a3"; ctx.font = "11px system-ui";
+  ctx.fillText("view from behind; red = front", 8, h - 8);
+}
+
+function barColor(p) {
+  if (p < 45) return "#3fb950";
+  if (p < 70) return "#d29922";
+  return "#f85149";
+}
+
+// ---------- altitude ruler ----------
+function drawAlt() {
+  const cv = document.getElementById("calt");
+  const ctx = fitCanvas(cv);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  ctx.clearRect(0, 0, w, h);
+  const top = 12, bot = h - 16, maxCm = 150;
+  const Y = cm => bot - (Math.max(0, Math.min(maxCm, cm)) / maxCm) * (bot - top);
+  ctx.strokeStyle = "#3a424d"; ctx.fillStyle = "#8a95a3"; ctx.font = "11px system-ui";
+  for (let cm = 0; cm <= maxCm; cm += 10) {
+    const y = Y(cm), major = cm % 50 === 0;
+    ctx.beginPath(); ctx.moveTo(34, y); ctx.lineTo(major ? 58 : 48, y); ctx.stroke();
+    if (major) ctx.fillText((cm / 100).toFixed(1) + " m", 0, y + 4);
+  }
+  const tgt = parseFloat(document.getElementById("target").value) * 100;
+  ctx.strokeStyle = "#58a6ff"; ctx.setLineDash([5, 4]); ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(34, Y(tgt)); ctx.lineTo(w - 4, Y(tgt)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = "#58a6ff"; ctx.fillText("target", w - 42, Y(tgt) - 4);
+  // ±10 cm band
+  ctx.fillStyle = "rgba(88,166,255,0.08)";
+  ctx.fillRect(34, Y(tgt + 10), w - 38, Y(tgt - 10) - Y(tgt + 10));
+  if (S.tel) {
+    const yr = Y(S.tel.range), ya = Y(S.tel.alt);
+    ctx.fillStyle = "#3fb950"; ctx.fillRect(66, yr, 22, bot - yr);
+    ctx.fillStyle = "#c9a0ff"; ctx.fillRect(94, ya, 10, bot - ya);
+    ctx.fillStyle = "#d8dee6"; ctx.font = "bold 13px system-ui";
+    ctx.fillText(`${S.tel.range.toFixed(0)} cm`, 108, yr + 4);
+  }
+  ctx.font = "11px system-ui"; ctx.fillStyle = "#3fb950"; ctx.fillText("MTF-02P", 60, h - 2);
+  ctx.fillStyle = "#c9a0ff"; ctx.fillText("FC", 110, h - 2);
+}
+
+// ---------- charts ----------
+function chart(id, series, lo, hi) {
+  const cv = document.getElementById(id);
+  const ctx = fitCanvas(cv);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  ctx.clearRect(0, 0, w, h);
+  const t1 = S.t, t0 = t1 - 30;
+  const X = t => 30 + (t - t0) / 30 * (w - 34);
+  const Yv = v => h - 14 - (v - lo) / (hi - lo) * (h - 22);
+  ctx.strokeStyle = "#262d36"; ctx.fillStyle = "#8a95a3"; ctx.font = "10px system-ui";
+  for (let k = 0; k <= 4; k++) {
+    const v = lo + (hi - lo) * k / 4, y = Yv(v);
+    ctx.beginPath(); ctx.moveTo(30, y); ctx.lineTo(w, y); ctx.stroke();
+    ctx.fillText(v.toFixed(0), 0, y + 3);
+  }
+  ctx.fillText("-30 s", 30, h - 2); ctx.fillText("now", w - 22, h - 2);
+  for (const s of series) {
+    ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.5; ctx.setLineDash(s.dash || []);
+    ctx.beginPath(); let started = false;
+    for (const p of S.hist) {
+      const v = s.get(p);
+      if (v === null || v === undefined) { started = false; continue; }
+      const x = X(p.t), y = Yv(Math.max(lo, Math.min(hi, v)));
+      if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+    }
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  let lx = 36;
+  for (const s of series) {
+    ctx.fillStyle = s.color; ctx.fillRect(lx, 4, 10, 3); ctx.fillText(s.name, lx + 13, 9); lx += 18 + ctx.measureText(s.name).width;
+  }
+}
+
+// ---------- helpers ----------
+function fitCanvas(cv) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.getAttribute("height") | 0;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + "px";
+  }
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return ctx;
+}
+function line(ctx, a, b) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+function poly(ctx, pts, stroke) {
+  ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+  for (const p of pts.slice(1)) ctx.lineTo(p.x, p.y);
+  ctx.closePath(); ctx.fill(); if (stroke) ctx.stroke();
+}
+
+
+
+function onData(d) {
+  S.t = d.t;
+  if (d.attitude) {
+    if (headingZero === null) headingZero = d.attitude.heading;
+    S.st = { roll: d.attitude.roll, pitch: d.attitude.pitch, head: relHeading(d.attitude.heading), headAbs: d.attitude.heading, vbat: d.vbat_v };
+  }
+  const range = d.range_cm;
+  S.tel = {
+    range: range === null ? 0 : range,
+    rangeValid: range !== null,
+    alt: d.alt_cm === null ? 0 : d.alt_cm,
+    vario: d.vario_cms === null ? 0 : d.vario_cms,
+    motor: d.motors || [1000, 1000, 1000, 1000],
+    rc: d.rc,
+  };
+  S.d = d;
+  const last = S.hist.length ? S.hist[S.hist.length - 1].t : -1;
+  if (d.t > last) {
+    S.hist.push({ t: d.t, range: range, alt: d.alt_cm, target: null,
+      m: (d.motors || [1000, 1000, 1000, 1000]).map(motorPct),
+      roll: d.attitude ? d.attitude.roll : null, pitch: d.attitude ? d.attitude.pitch : null });
+    while (S.hist.length && d.t - S.hist[0].t > 30) S.hist.shift();
+    S.rows.push([d.t, d.attitude ? d.attitude.roll : "", d.attitude ? d.attitude.pitch : "",
+      d.attitude ? d.attitude.heading : "", range === null ? "" : range, d.alt_cm === null ? "" : d.alt_cm,
+      ...(d.motors || ["", "", "", ""]), ...(d.rc || ["", "", "", "", "", "", "", ""]),
+      d.vbat_v === null ? "" : d.vbat_v].join(","));
+  }
+  checkAlerts(d);
+}
+
+function checkAlerts(d) {
+  if (d.attitude) {
+    const tilt = Math.hypot(d.attitude.roll, d.attitude.pitch);
+    if (tilt > 20) alert_("warn", `Tilt ${tilt.toFixed(0)} deg.`, "tilt");
+  }
+  if (d.ages_ms.range !== null && d.range_cm === null) alert_("warn", "MTF-02P: no reading (out of range or failure).", "norange");
+  if (d.vbat_v !== null) {
+    if (d.vbat_v <= VBAT_RED) alert_("bad", `Battery ${d.vbat_v.toFixed(2)} V: at or below ${VBAT_RED} V.`, "vred");
+    else if (d.vbat_v <= VBAT_YELLOW) alert_("warn", `Battery ${d.vbat_v.toFixed(2)} V: at or below ${VBAT_YELLOW} V.`, "vyel");
+  }
+  if (d.port_error) alert_("bad", `FC USB lost: ${d.port_error}`, "port");
+}
+
+function switchText(i, v) {
+  if (v === null || v === undefined) return "-";
+  if (i === 4) return v >= 1700 ? "SA: ARM" : "SA: disarmed";
+  if (i === 5) return v >= 1300 ? "SB: ANGLE" : "SB: off";
+  if (i === 6) return v >= 1700 ? "SC: ALTHOLD + POSHOLD" : "SC: off";
+  if (i === 7) return v >= 900 && v <= 1300 ? "SD: PC (LED off)" : "SD: pilot (LED on)";
+  return "";
+}
+
+function updateTables() {
+  const d = S.d;
+  const names = ["Roll", "Pitch", "Yaw", "Throttle", "AUX1 (SA)", "AUX2 (SB)", "AUX3 (SC)", "AUX4 (SD)"];
+  const rc = d && d.rc ? d.rc : null;
+  let html = "<tr><th>Channel</th><th>Value (us)</th><th>Meaning</th></tr>";
+  for (let i = 0; i < 8; i++) {
+    const v = rc ? rc[i] : null;
+    html += `<tr><td>${names[i]}</td><td>${v === null ? "-" : v}</td><td class="dim">${switchText(i, v)}</td></tr>`;
+  }
+  document.getElementById("tbl-rc").innerHTML = html;
+  if (!d) return;
+  const age = k => d.ages_ms[k] === null ? "never" : `${d.ages_ms[k]} ms`;
+  const rate = k => d.rates_hz[k] === undefined ? "-" : `${d.rates_hz[k]} Hz`;
+  const a = d.attitude;
+  const rows = [
+    ["MTF-02P height", d.range_cm === null ? (d.ages_ms.range === null ? "-" : "no reading") : `${d.range_cm} cm`, "range"],
+    ["FC altitude estimate", d.alt_cm === null ? "-" : `${d.alt_cm} cm`, "altitude"],
+    ["Vertical speed", d.vario_cms === null ? "-" : `${d.vario_cms} cm/s`, "altitude"],
+    ["Roll / pitch", a ? `${a.roll.toFixed(1)} / ${a.pitch.toFixed(1)} deg` : "-", "attitude"],
+    ["Heading", a ? `${a.heading} deg` : "-", "attitude"],
+    ["Motors M1-M4", d.motors ? d.motors.join(" ") : "-", "motors"],
+    ["Battery", d.vbat_v === null ? "-" : `${d.vbat_v.toFixed(2)} V`, "analog"],
+    ["Current / used", d.amps === null ? "-" : `${d.amps.toFixed(2)} A / ${d.mah} mAh`, "analog"],
+    ["Armed", d.armed === null ? "-" : (d.armed ? "yes" : "no"), "status"],
+    ["Arming blocked by (flags)", d.arming_disable_flags === null || d.arming_disable_flags === undefined ? "-" : `0x${d.arming_disable_flags.toString(16)}`, "status"],
+  ];
+  let s = "<tr><th>Sensor</th><th>Value</th><th>Age</th><th>Rate</th></tr>";
+  for (const r of rows) {
+    const ag = d.ages_ms[r[2]];
+    const cls = ag === null ? "warn" : ag > 1000 ? "bad" : "";
+    s += `<tr><td>${r[0]}</td><td>${r[1]}</td><td class="${cls}">${age(r[2])}</td><td class="dim">${rate(r[2])}</td></tr>`;
+  }
+  s += `<tr><td>Optical flow X/Y</td><td class="warn">not read yet</td><td></td><td></td></tr>`;
+  s += `<tr><td>Gyro / accelerometer raw</td><td class="warn">not read yet</td><td></td><td></td></tr>`;
+  document.getElementById("tbl-sens").innerHTML = s;
+}
+
+function updateHeader() {
+  const d = S.d;
+  document.getElementById("clock").textContent = S.t.toFixed(1);
+  document.getElementById("b-armed").classList.toggle("on", !!(d && d.armed));
+  if (S.st) {
+    document.getElementById("v-roll").textContent = S.st.roll.toFixed(1) + "°";
+    document.getElementById("v-pitch").textContent = S.st.pitch.toFixed(1) + "°";
+    document.getElementById("v-head").textContent = `${S.st.head.toFixed(0)}° (FC ${S.st.headAbs}°)`;
+    const tilt = Math.hypot(S.st.roll, S.st.pitch);
+    const el = document.getElementById("v-tilt");
+    el.textContent = tilt.toFixed(1) + "°"; el.className = "big " + (tilt > 20 ? "bad" : tilt > 10 ? "warn" : "ok");
+  }
+  if (d) {
+    document.getElementById("v-range").textContent = d.range_cm === null ? "no reading" : (d.range_cm / 100).toFixed(2) + " m";
+    document.getElementById("v-vario").textContent = d.vario_cms === null ? "-" : d.vario_cms + " cm/s";
+  }
+  updateSwitches(d && d.rc ? d.rc : null);
+  updateLink(); updateBattery();
+}
+
+function updateSwitches(rc) {
+  const ids = ["b-sa", "b-sb", "b-sc", "b-sd"];
+  for (let k = 0; k < 4; k++) {
+    const el = document.getElementById(ids[k]);
+    const v = rc ? rc[4 + k] : null;
+    el.textContent = v === null ? ids[k].slice(2).toUpperCase() + ": -" : switchText(4 + k, v) + ` (${v})`;
+    let on = false;
+    if (v !== null) {
+      if (k === 0) on = v >= 1700;
+      if (k === 1) on = v >= 1300;
+      if (k === 2) on = v >= 1700;
+      if (k === 3) on = v >= 900 && v <= 1300;
+    }
+    el.classList.toggle("on", on);
+  }
+}
+
+function updateLink() {
+  const d = S.d;
+  let state, cls, hint;
+  if (fetchFailedSince !== null) {
+    state = "TOOL STOPPED"; cls = "bad"; hint = "sensor_dash.py is not answering: start it again";
+  } else if (!d || d.ages_ms.attitude === null) {
+    state = "WAITING FOR DATA"; cls = "bad"; hint = "no answer from the FC yet";
+  } else if (d.port_error) {
+    state = "FC USB LOST"; cls = "bad"; hint = "check the cable and the FC power";
+  } else {
+    const ageSt = d.ages_ms.attitude;
+    const ageTel = d.ages_ms.range === null ? Infinity : d.ages_ms.range;
+    const age = Math.max(ageSt, ageTel - 100);
+    if (age <= LINK_OK_MS) { state = "CONNECTED TO FC (USB)"; cls = "ok"; hint = "answers arriving"; }
+    else if (age <= LINK_LOST_MS) { state = "SIGNAL LATE"; cls = "warn"; hint = "no answer for more than 250 ms"; }
+    else { state = "SIGNAL LOST"; cls = "bad"; hint = "no answer for more than 1 s"; }
+  }
+  if (state !== lastLinkState) { alert_(cls, `Link: ${state}.`); lastLinkState = state; }
+  document.getElementById("linkbar").className = "linkbar " + cls;
+  document.getElementById("link-state").textContent = state;
+  document.getElementById("age-st").textContent = d && d.ages_ms.attitude !== null ? d.ages_ms.attitude + " ms ago" : "never";
+  document.getElementById("age-tel").textContent = d && d.ages_ms.range !== null ? d.ages_ms.range + " ms ago" : "never";
+  document.getElementById("timeouts").textContent = d ? d.timeouts : "-";
+  document.getElementById("link-hint").textContent = hint;
+}
+
+function updateBattery() {
+  const d = S.d;
+  const box = document.getElementById("battbox");
+  if (!d || d.vbat_v === null) {
+    box.className = "battbox warn";
+    document.getElementById("batt-v").textContent = "-";
+    document.getElementById("batt-cell").textContent = "no battery reading";
+    document.getElementById("batt-msg").textContent = "USB only? The battery is needed for a voltage";
+    return;
+  }
+  const v = d.vbat_v;
+  let cls = "ok", msg = "OK. Yellow at 14.5 V, red at 14.2 V, never below 14.0 V (3.5 V/cell)";
+  if (v <= VBAT_FLOOR) { cls = "bad"; msg = "BELOW 3.5 V/cell: battery limit passed"; }
+  else if (v <= VBAT_RED) { cls = "bad"; msg = "RED: land now"; }
+  else if (v <= VBAT_YELLOW) { cls = "warn"; msg = "YELLOW: plan to land"; }
+  box.className = "battbox " + cls;
+  document.getElementById("batt-v").textContent = v.toFixed(2) + " V";
+  document.getElementById("batt-cell").textContent = (v / CELLS).toFixed(2) + " V per cell";
+  document.getElementById("batt-msg").textContent = msg;
+}
+
+function buildChecks() {
+  const el = document.getElementById("checks");
+  el.innerHTML = CHECKS.map((c, i) =>
+    `<label style="display:block;margin:3px 0"><input type="checkbox" id="chk${i}" style="width:auto"> ${c}</label>`).join("");
+  CHECKS.forEach((c, i) => {
+    document.getElementById("chk" + i).onchange = (e) => alert_(e.target.checked ? "ok" : "warn", (e.target.checked ? "Checked: " : "Unchecked: ") + c);
+  });
+}
+
+document.getElementById("btn-zero").onclick = () => {
+  if (S.st) { headingZero = S.st.headAbs; alert_("info", `Heading reset: FC heading ${headingZero}° is now the front.`); }
+};
+document.getElementById("btn-csv").onclick = () => {
+  const head = "t_s,roll,pitch,heading,range_cm,alt_cm,m1,m2,m3,m4,rc_roll,rc_pitch,rc_yaw,rc_throttle,aux1,aux2,aux3,aux4,vbat";
+  const blob = new Blob([head + "\n" + S.rows.join("\n") + "\n"], { type: "text/csv" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "sensor_check.csv"; a.click();
+};
+
+async function poll() {
+  try {
+    const r = await fetch("/data.json", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    onData(await r.json());
+    fetchFailedSince = null;
+  } catch (e) {
+    if (fetchFailedSince === null) fetchFailedSince = performance.now();
+  }
+  setTimeout(poll, 50);
+}
+
+function frame() {
+  drawDrone(); drawAlt();
+  chart("ch-alt", [
+    { name: "MTF-02P", color: "#3fb950", get: p => p.range, width: 2 },
+    { name: "FC", color: "#c9a0ff", get: p => p.alt },
+  ], 0, 150);
+  chart("ch-mot", [
+    { name: "M1", color: "#f0883e", get: p => p.m[0] }, { name: "M2", color: "#f85149", get: p => p.m[1] },
+    { name: "M3", color: "#58a6ff", get: p => p.m[2] }, { name: "M4", color: "#d2a8ff", get: p => p.m[3] },
+  ], 0, 100);
+  chart("ch-att", [
+    { name: "roll", color: "#3fb950", get: p => p.roll }, { name: "pitch", color: "#d29922", get: p => p.pitch },
+  ], -30, 30);
+  updateTables(); updateHeader();
+  requestAnimationFrame(frame);
+}
+
+buildChecks();
+poll();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
