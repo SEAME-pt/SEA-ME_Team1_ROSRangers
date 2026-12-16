@@ -3,7 +3,7 @@ title: Decision Register (ADR index)
 type: adr-index
 status: active
 date: 2026-10-12
-updated: 2026-12-14
+updated: 2026-12-16
 project: SEA autonomous drone
 aliases:
   - ADR Register
@@ -152,12 +152,17 @@ tags:
   - [[ADR-016 Flow Sensor Path|ADR-016]] update 2026-12-15: `altitude_source = RANGEFINDER_ONLY` (MTF-02P only, barometer skipped) instead of `RANGEFINDER_PREFER`.
   - Evidence for both: `drone/config/betaflight/2026.6.2/CHANGELOG.md`.
 - Fact recorded in ADR-014: DFU on this FC only works with the battery out, because the MTF-02P on UART1 (PA10) takes over the STM32 ROM bootloader.
+- **Proposed** (software owner, #236, PR #320): [[ADR-010 MSP Override|ADR-010]] update 2026-12-15: the PC take-off engages ALTHOLD on the ground, climbs and lands at 20 cm/s with sticks computed from the FC's `diff all`, and lands by itself after a 60 s hold. FC settings approved for the first tests: `ap_hover_throttle` 1230, `ap_throttle_max` 1500, `alt_hold_climb_rate` 5, `debug_mode` AUTOPILOT_ALTITUDE (not yet written to the FC). SD handed back in the air: hold, and an interrupted PC flight lands by itself `--hold-s` later; ground or air is one decision taken on evidence only; a landing ends only with the FC altitude target (`debug[2]`, with ALTHOLD on) down and evidence that the drone came down, and a floor reading is the ground only with an FC target that ALTHOLD held since before it (else a disarm with SA); a red alarm when the FC target and altitude are more than 60 cm apart (a false reading or a fall).
 
-## 18. Still open
+## 18. What changed on 2026-12-16
+
+- **Proposed** (software owner, #236, PR #320): [[ADR-010 MSP Override|ADR-010]] update 2026-12-16: `pc_hold.py` never sends throttle low while the FC is armed or its armed state is unknown. Landings and every other ground decision end in LANDED (land stick, HOLD on) until the pilot disarms with SA; the only exception is idle before the first take-off of an arm the PC saw start disarmed.
+
+## 19. Still open
 
 See [[Open Questions]] and the remaining **Open** rows in [[PC_to_ESP]] §12, [[ESP_to_FC]] §12.2 and [[ThoneFlow]] §10.2.
 
-## 19. Glossary
+## 20. Glossary
 
 | Term | Meaning |
 | --- | --- |
