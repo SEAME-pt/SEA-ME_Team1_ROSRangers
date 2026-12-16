@@ -17,10 +17,14 @@ MSP_FC_VARIANT = 2
 MSP_FC_VERSION = 3
 MSP_BOARD_INFO = 4
 MSP_STATUS = 101
+MSP_RAW_IMU = 102
 MSP_RC = 105
 MSP_ATTITUDE = 108
+MSP_ALTITUDE = 109
 MSP_ANALOG = 110
+MSP_ATTITUDE_QUATERNION = 167
 MSP_SET_RAW_RC = 200
+MSP_DEBUG = 254
 
 READ_ONLY_COMMANDS = {
     MSP_API_VERSION,
@@ -28,14 +32,23 @@ READ_ONLY_COMMANDS = {
     MSP_FC_VERSION,
     MSP_BOARD_INFO,
     MSP_STATUS,
+    MSP_RAW_IMU,
     MSP_RC,
     MSP_ATTITUDE,
+    MSP_ALTITUDE,
     MSP_ANALOG,
+    MSP_ATTITUDE_QUATERNION,
+    MSP_DEBUG,
 }
 WRITE_COMMANDS = {MSP_SET_RAW_RC}
 
 # Betaflight keeps rcData as roll, pitch, yaw, throttle, then AUX1...
 RC_NAMES = ("roll", "pitch", "yaw", "throttle")
+
+# MSP_ATTITUDE_QUATERNION sends each component times 32767 (2026.6.2 msp.c).
+QUATERNION_SCALE = 32767
+# MSP_DEBUG sends 8 int16 values (DEBUG16_VALUE_COUNT in 2026.6.2 build/debug.h).
+DEBUG_VALUE_COUNT = 8
 
 
 def checksum(data: bytes) -> int:
@@ -141,6 +154,22 @@ def decode(cmd: int, p: bytes) -> dict:
     if cmd == MSP_ATTITUDE and len(p) >= 6:
         roll, pitch, yaw = struct.unpack_from("<hhh", p)
         return {"roll_deg": roll / 10, "pitch_deg": pitch / 10, "yaw_deg": yaw}
+    if cmd == MSP_RAW_IMU and len(p) >= 18:
+        return decode_raw_imu(p)
+    if cmd == MSP_ALTITUDE and len(p) >= 6:
+        altitude_cm, vario_cm_s = struct.unpack_from("<ih", p)
+        return {"altitude_cm": altitude_cm, "vario_cm_s": vario_cm_s}
+    if cmd == MSP_ATTITUDE_QUATERNION and len(p) >= 8:
+        w, x, y, z = struct.unpack_from("<hhhh", p)
+        return {
+            "qw": w / QUATERNION_SCALE,
+            "qx": x / QUATERNION_SCALE,
+            "qy": y / QUATERNION_SCALE,
+            "qz": z / QUATERNION_SCALE,
+        }
+    if cmd == MSP_DEBUG and len(p) >= 2:
+        count = min(len(p) // 2, DEBUG_VALUE_COUNT)
+        return {"debug": list(struct.unpack_from(f"<{count}h", p))}
     if cmd == MSP_ANALOG and len(p) >= 1:
         out = {"vbat_v": p[0] / 10}
         if len(p) >= 5:
@@ -150,6 +179,26 @@ def decode(cmd: int, p: bytes) -> dict:
             out["voltage_v"] = struct.unpack_from("<H", p, 7)[0] / 100
         return out
     return {"raw": p.hex()}
+
+
+def decode_raw_imu(p: bytes) -> dict:
+    """MSP_RAW_IMU (2026.6.2): 9 int16, accelerometer, gyro, magnetometer.
+
+    All three are in sensor units (LSB), passed on unscaled; the bench checks
+    them (FC Data Bench Read A4):
+    - acc: aligned, trims removed, low-pass filtered at acc_lpf_hz (default
+      25 Hz); 2048 per g on the ICM-42688-P; 0 until the accelerometer is
+      calibrated.
+    - gyro: filtered rate divided by the sensor scale, so about 16.4 per deg/s
+      at 2000 deg/s full scale (Betaflight names it gyroRateDps, but it is LSB).
+    - mag: 0 when there is no magnetometer.
+    """
+    values = struct.unpack_from("<9h", p)
+    return {
+        "acc": list(values[0:3]),
+        "gyro": list(values[3:6]),
+        "mag": list(values[6:9]),
+    }
 
 
 def decode_status(p: bytes) -> dict:

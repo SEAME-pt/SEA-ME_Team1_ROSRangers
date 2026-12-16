@@ -3,7 +3,7 @@ title: Verified Facts and Sources
 type: reference
 status: active
 date: 2026-10-12
-updated: 2026-12-04
+updated: 2026-12-15
 project: SEA autonomous drone
 tags:
   - reference
@@ -36,6 +36,7 @@ tags:
 | 300 ms freshness guard first in 2026.6.0-rc1; absent in 4.5.5 and 2025.12.5 | `rx/msp.c` at each tag |
 | Failsafe defaults (1.5 s Stage 1, DROP, 0.5 s recovery, 100 ms detection, 300 ms hold) | Betaflight 4.5.1 `flight/failsafe.c`, `rx/rx.c` |
 | 2026.6.2 answers MSP once per pass of the SERIAL task, which runs at `serial_update_rate_hz` (default 100 Hz, range 100–2000, low priority). On the drone at 100 Hz an MSP exchange took about 19 ms; at 500 Hz the ESP got all 87 requests a second answered (2026-11-27, #252) | Betaflight 2026.6.2 `fc/tasks.c` (SERIAL task), `cli/settings.c` (range); drone `tasks` 2026-11-25, link logs 2026-11-26 (100 Hz, #218) and 2026-11-27 (500 Hz) |
+| 2026.6.2 sends no horizontal velocity or position over MSP: only the autopilot, GPS rescue and nav read the estimator. `debug_mode = POSITION_NAV` puts one axis of it in `debug[1]` while Position Hold runs; X/Y is fused only while armed. The MTF-02P flow leaves the FC only through `MSP_DEBUG` (8 int16) with `debug_mode = OPTICALFLOW`; `MSP2_SENSOR_OPTICALFLOW` has no handler. `MSP_RAW_IMU` is in sensor units: the filtered gyro divided by the sensor scale (about 16.4 per °/s at 2000 °/s, despite the name `gyroRateDps`) and the accelerometer behind the `acc_lpf_hz` low-pass (default 25 Hz), 2048 per g on the ICM-42688-P, 0 until calibrated; no MSP reply carries an FC timestamp (2026-12-15, #305) | Betaflight `2026.6.2` (`e0b7bb0`): `msp/msp.c`, `sensors/gyro_init.c`, `sensors/acceleration.c`, `flight/position_estimator.c`, `flight/autopilot_multirotor.c`, `sensors/opticalflow.c`, `build/debug.h`; agreed with ThiagoTEP on PR #320 |
 | **4.5.1 has no optical-flow driver**. 2026.6.2 has MT and UPT1 only. ALTHOLD/POS HOLD not default below 1 MB flash. | Betaflight source trees |
 | 2026.6.2 SITL builds (~25 s) and answers MSP v1/v2 on TCP 5761. 4.5.1 SITL link error. | built and run |
 | INAV supports CX-OF but has no OddityRC target | `iNavFlight/inav` source tree |

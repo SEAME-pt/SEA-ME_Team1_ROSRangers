@@ -3,7 +3,7 @@ title: Open Questions
 type: tracking
 status: active
 date: 2026-10-12
-updated: 2026-12-14
+updated: 2026-12-15
 project: SEA autonomous drone
 tags:
   - questions
@@ -94,8 +94,8 @@ Not discussed at the Protocol Spec v0 review for lack of time (#97). Decided in 
 - [x] **Instructors:** does a classical marker detector (for example ArUco) count as the drone's "detector pipeline"? → Moot: the facilitators accepted highway inspection with a trained detector plus anomaly detection (2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]).
 - [ ] **Instructors:** if the cage (#239) is late, is SITL and recorded-video evidence accepted for the drone demos (VIO drift, inspection sweep)? 2026-12-14: the cage is expected on 2026-12-15 and the team sets it up then, so this only matters if that date slips.
 - [ ] **Instructors / other teams:** which team and platform for the portability proof, and is their simulation acceptable as a fallback? 2026-12-14 (#303): the choice is ours, the facilitators do not assign a partner. The team has not chosen one yet; decide by 2027-01-22 (#325)
-- [ ] **Check:** does Betaflight 2026.6.2 send its own velocity or position estimate over MSP (option 2 of [[Study Plan v3]] §5)? Does it forward the MTF-02P flow to the ground (option 4)? Not checked.
-- [ ] **Check (bench, props off):** at what rate does the FC IMU / attitude reach the ground through the ESP, and with what delay against the analog video (needed for VIO, REQ-SEN-003)?
+- [x] **Check:** does Betaflight 2026.6.2 send its own velocity or position estimate over MSP (option 2 of [[Study Plan v3]] §5)? Does it forward the MTF-02P flow to the ground (option 4)? → **Option 2: no.** No MSP message sends the estimator's horizontal velocity or position; the only way out is `debug_mode = POSITION_NAV`, one axis, only while Position Hold runs, and the estimator fuses X/Y only while armed. Vertical is available: `MSP_ALTITUDE` (109) sends altitude and vertical speed. **Option 4: only through `MSP_DEBUG` (254) with `debug_mode = OPTICALFLOW`** (8 values: raw flow, gyro, flow minus gyro, filtered flow). PR #320 forwards debug 0–3 and 6–7 at 10 Hz, enough to watch the flow, not to fly on it. Source check of the `2026.6.2` tag, agreed with ThiagoTEP on PR #320 (2026-12-15, #305); details in [[FC Data Bench Read]] §1
+- [ ] **Check (bench, props off):** at what rate does the FC IMU / attitude reach the ground through the ESP, and with what delay against the analog video (needed for VIO, REQ-SEN-003)? 2026-12-15: bench plan in [[FC Data Bench Read]] (#305). Today the gateway does not poll `MSP_RAW_IMU` (102) at all, and MSP replies carry no FC timestamp, so the ground stamps samples on arrival. Not run yet.
 - [ ] **Team, decide by 2027-01-08:** the source of the measured velocity on the real drone for `controller_node` ([[ADR-025 flight_interface Ground Node|ADR-025]] F1, F29; [[Study Plan v3]] §5).
 
 ### Module 2: highway inspection (2026-12-14, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]])

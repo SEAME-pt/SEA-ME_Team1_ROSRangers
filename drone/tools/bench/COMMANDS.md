@@ -114,7 +114,16 @@ python3 drone/tools/bench/seame.py msp ping -n 30000 --rate 50 --timeout 1 \
 
 # Five low-rate requests with raw frame output
 python3 drone/tools/bench/seame.py msp ping -n 5 --rate 1 --trace
+
+# Time another read instead of MSP_API_VERSION (#305, vault: FC Data Bench Read)
+# --cmd: imu (102), attitude (108), altitude (109), quaternion (167), debug (254), api (1)
+python3 drone/tools/bench/msp_check.py --usb ping --cmd imu --rate 100 --duration 120 --csv a1_imu_100.csv
+python3 drone/tools/bench/msp_check.py --usb ping --cmd debug --rate 10 --duration 600 --csv a3_debug_10.csv
 ```
+
+With `--cmd` and without `--stream`, the raw CSV has a fourth column, `values`:
+the decoded answer of each request (for example `{'acc': [...], 'gyro': [...], 'mag': [...]}`, sensor units: see the `decode_raw_imu` docstring in `msp.py`).
+With `--stream` the one command is sent on the schedule and only the timing is kept.
 
 The printed `lost` value means requests without a matching response before
 the timeout. When `--csv FILE` is used, two files are created:
@@ -346,6 +355,7 @@ Bench ground for the gateway firmware (env `esp` / `esp_ota`, Protocol Spec v0 o
 | `--mask 8` | Override mask sent with ARM (ADR-010; 8 = yaw) |
 | `--rate 50` | SETPOINT rate in Hz |
 | `--print-every 0.5` | STATE print period in seconds |
+| `--state-csv b1_state.csv` | Log every STATE: arrival time on this PC (monotonic s), the ESP's `seq` and `t_send_us`, state, roll, pitch, heading, battery. A bare name goes into `results/` (#305) |
 
 Keys while it runs (type, then Enter):
 
