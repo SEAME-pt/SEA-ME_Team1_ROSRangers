@@ -145,7 +145,7 @@ On `dev`: CI run [47804523265](https://github.com/SEAME-pt/SEA-ME_Team1_ROSRange
 
 ### Position hold in SITL (REQ-NAV-001)
 
-`make sim-hold` (#199): latest result 3 of 3 on 2026-11-27, with the review fixes (13 of 13 checks each; the hold at most 0.207 m horizontally and 0.050 m vertically from the start point). Earlier: 3 of 3 on 2026-11-24 (at most 0.19 m and 0.08 m) and on 2026-11-26 after the neutral phase was added (12 of 12 checks each); details in [[PX4 SITL Setup]] §7.5 and [[07 Controller Node]].
+`make sim-hold` (#199): latest result 3 of 3 on 2026-11-27, with the review fixes (13 of 13 checks each; the hold at most 0.207 m horizontally and 0.050 m vertically from the start point). Earlier: 3 of 3 on 2026-11-24 (at most 0.19 m and 0.08 m) and on 2026-11-26 after the neutral phase was added (12 of 12 checks each); details in [[PX4 SITL Setup]] §7.5 and [[05 Controller Node]].
 
 ## 5. Open decisions and limits
 
