@@ -27,12 +27,13 @@ from unittest import mock
 try:
     import rclpy
     from geometry_msgs.msg import TwistStamped
-    from mission_node.fake_flight_state import FakeFlightState
-    from mission_node.fake_intent import FakeIntent
-    from mission_node.mission_node import MissionNode
     from rclpy.executors import SingleThreadedExecutor
     from rclpy.parameter import Parameter
     from std_msgs.msg import String
+
+    from mission_node.fake_flight_state import FakeFlightState
+    from mission_node.fake_intent import FakeIntent
+    from mission_node.mission_node import MissionNode
 except ImportError:
     if os.environ.get("REQUIRE_ROS_TESTS"):
         raise
@@ -422,6 +423,18 @@ class MissionNodeTests(MissionProbe):
         self.node.stop_output()
         self.assertTrue(self.spin_until(lambda: self.vel() == ZERO, timeout=1.0))
         self.assertEqual(self.velocities[-1][2].header.frame_id, "base_link")
+
+    def test_stop_output_waits_for_delivery_with_a_limit(self):
+        # Without the wait the zero is lost only now and then (#336), so check
+        # the calls themselves. A negative limit would wait forever.
+        publisher = mock.Mock()
+        with mock.patch.object(self.node, "_vel_pub", publisher):
+            self.node.stop_output()
+        calls = [call[0] for call in publisher.method_calls]
+        self.assertEqual(calls, ["publish", "wait_for_all_acked"])
+        limit = publisher.wait_for_all_acked.call_args.args[0]
+        self.assertGreater(limit.nanoseconds, 0)
+        self.assertLessEqual(limit.nanoseconds, 0.5e9)
 
     def health_report(self):
         """Run the 5 s health report now; returns (level, text) of its log line."""

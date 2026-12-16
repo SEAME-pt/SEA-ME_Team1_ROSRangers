@@ -3,7 +3,7 @@ title: Testing Strategy
 type: test-plan
 status: draft
 date: 2026-10-21
-updated: 2026-12-09
+updated: 2026-12-15
 project: SEA autonomous drone
 aliases:
   - Communication Test Plan
@@ -27,7 +27,7 @@ tags:
 |---|---|---|---|
 | 1 Unit (C++) | framing, MAC, sequence window, failsafe timers, AETR mapping, MSP encode/decode, ThoneFlow parser | GitHub runner, GoogleTest | stale seq rejected; 251 ms without control → failsafe; tag flip → reject; false `0xFE` header resync |
 | 1 Unit (Python) | same spec in `sd_protocol_py`, controller, gesture filter | GitHub runner, pytest | |
-| 1 Unit + 2 Integration (ROS 2) | `gesture_node`, `intent_node`, `mission_node`, `controller_node`, `flight_interface`: unit, node, process, launch, contract and pipeline tests | GitHub runner in `ros:jazzy-ros-base` (job `ground-ros2`, `colcon test` + pytest, coverage gate 90 %) | gesture → intent → mission over real topics; zero velocity within 0.25 s of losing `/gesture/intent`; `fc_telemetry` replaying a real MSP capture (§5) |
+| 1 Unit + 2 Integration (ROS 2) | `gesture_node`, `intent_node`, `mission_node`, `controller_node`, `perception_node`, `flight_interface`: unit, node, process, launch, contract and pipeline tests | GitHub runner in `ros:jazzy-ros-base` (job `ground-ros2`, `colcon test` + pytest, coverage gate 90 %) | gesture → intent → mission over real topics; zero velocity within 0.25 s of losing `/gesture/intent`; `fc_telemetry` replaying a real MSP capture (§5) |
 | 2 Docker images | the ground images build; package tests inside each image; gesture container → intent container → mission container; clean stops; node logs | GitHub runner (job `ground-docker`, `drone/ground/tools/smoke_test.sh`) | `L:INDEX_RIGHT+R:NONE` → `MOVE_RIGHT`, mission never engages without `ENGAGE` (stays `WAITING`); gesture container stopped → `NEUTRAL` (`no_packets`), mission stays `WAITING`, no land request (since #81, 2026-10-27); `flight_interface` (loopback) → `/flight/state` → mission stays `IDLE`, configured and activated, never armed |
 | 2 Cross-language | golden vectors (`drone/tests/vectors/*.json`) | both | C++ encoder and Python decoder agree byte for byte |
 | 2 MSP integration | our MSP code ↔ **the real Betaflight parser** | Betaflight 2026.6.2 SITL, TCP 5761 | API handshake, v2 CRC, malformed frames ignored |
@@ -98,6 +98,7 @@ Level 2 above. Code in `drone/tests/sitl/`, CI job `betaflight-sitl` ([[ADR-019 
 | `msp_frames.py` | Minimal MSP v1/v2 encoder and decoder. Moves into `sd_protocol` once it has MSP code. |
 | `test_msp_frames.py` | Unit tests for the encoder/decoder. No SITL needed. |
 | `test_msp_handshake.py` | `MSP_API_VERSION` over v1 and v2. A v2 frame with a bad CRC, a v1 frame with a bad checksum and line noise get no reply, and SITL still answers the next valid frame. |
+| `betaflight-sched.patch` | One-line scheduler fix that CI and `make test-sitl` apply to Betaflight before the build (#328, 2026-12-15). See the gotcha below. |
 | `conftest.py` | Waits for TCP 5761 (UART1) and an MSP answer instead of a fixed `sleep`. |
 
 Run locally (the same steps as the CI job):
@@ -105,6 +106,7 @@ Run locally (the same steps as the CI job):
 ```sh
 git clone --depth 1 --branch 2026.6.2 https://github.com/betaflight/betaflight.git bf
 git -C bf submodule update --init --recursive --depth 1
+git -C bf apply "$PWD/drone/tests/sitl/betaflight-sched.patch"   # scheduler fix, #328
 mkdir -p shim
 printf '#!/bin/sh\n[ "$1" = "-dumpversion" ] && echo 13.3.1 && exit 0\nexit 1\n' > shim/arm-none-eabi-gcc
 chmod +x shim/arm-none-eabi-gcc
@@ -123,7 +125,8 @@ pkill -f betaflight_SITL.elf
 > [!warning] Gotchas
 > - Fetch the submodules before `make -j`. Otherwise the parallel jobs race for `bf/.git/config` ("could not lock config file") and the build fails.
 > - Outside an MSP frame Betaflight acts on `#` (enters the CLI) and `R` (default `reboot_character`, reboot to bootloader). Test noise must contain neither.
-> - When the job fails, CI uploads `sitl.log` as the `betaflight-sitl-log` artifact.
+> - **SITL is 2026.6.2 plus one line** (`betaflight-sched.patch`). When the OS pauses SITL for more than one gyro period (1 ms), the stock scheduler keeps computing the same overrun, and its gyro, PID and RX tasks and its failsafe checks stop, with no fixed limit (over 2 s seen locally). MSP still answers, so in the tests it looks like late RC values (#328). A SITL scheduler loop takes about 100 µs, mostly sleep, and so rarely hits the few-µs window that ends the overrun. Not checked on the drone's FC, which has no such sleep. Upstream `master` has the same code (checked 2026-12-15): test again before dropping the patch on a version change.
+> - When the job fails, CI uploads `sitl.log` as the `betaflight-sitl-log` artifact and the sim-to-real run's CSV as `sim2real-bf-sitl` (if the sequence ran to its end).
 
 ## 5. FC telemetry tests (`flight_interface`)
 
@@ -141,7 +144,19 @@ Level 1 and 2 above, added with #96 (PR #169). They run without the drone: a fak
 
 Run locally: `colcon test --packages-select flight_interface`. The bench tools' own tests (`msp_check`, `esp_at`) stay in `drone/tests/tools/`.
 
-## 6. Glossary
+## 6. Perception dataset storage (#307, REQ-SW-009)
+
+Decided 2026-12-14 (Track D, #307) for the road and person datasets ([[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]], [[Study Plan v3]] D2).
+
+- **The full dataset stays local**, on the machine of whoever collects it (Track E), not in Git and not online: follow and record adds images of people ([[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.1), so the data is kept off shared online storage. Anyone who needs it asks for a copy.
+- **A second offline copy** is kept on another machine or disk, also offline. After each new dataset version it is updated and checked with `sha256sum -c manifest.sha256`, so one lost disk does not lose either dataset (REQ-SW-009).
+- **Git holds the manifest:** `drone/ground/src/perception/dataset/manifest.sha256`, one line per file, written with `sha256sum` (`find <dataset> -type f | sort | xargs sha256sum > manifest.sha256`). A copy is checked against it with `sha256sum -c manifest.sha256` from the dataset folder. Any added, removed or changed file changes the manifest, so the manifest is the dataset's version.
+- **Git holds a small sample** for CI: `drone/ground/src/perception/dataset/sample/`, a few dozen images (a few MB) with their labels, enough for the training script's CI run on a small subset ([[Study Plan v3]] §4.4 D).
+- **Each trained model records its dataset version** in its model card: the Git commit of the manifest and the SHA-256 of `manifest.sha256` itself.
+
+Limits: the full dataset exists only where it was copied by hand; losing both offline copies loses it (the manifest still says what it was). Revisit if CI ever needs the full dataset or it outgrows passing copies around (release assets or DVC).
+
+## 7. Glossary
 
 | Term | Meaning |
 | --- | --- |
@@ -169,6 +184,7 @@ Run locally: `colcon test --packages-select flight_interface`. The bench tools' 
 | **Topic** | A named channel on which ROS 2 nodes publish and subscribe to messages. |
 | **Docker** | Tool that runs software in containers: isolated environments built from an image (Dockerfile). |
 | **Smoke test** | A quick end-to-end check that the built thing starts and does its basic job. |
+| **Gyro period** | The time between two runs of Betaflight's gyro task: 1 ms in SITL. The scheduler times every other task around it. |
 | **Submodule** | A Git repository nested inside another one at a fixed commit; Betaflight pulls its config and libraries in this way. |
 | **Artifact (CI)** | A file a CI job saves so it can be downloaded after the run, such as a log. |
 | **CLI (Betaflight)** | Betaflight's text command line on a serial port, entered with `#`. |
@@ -176,3 +192,6 @@ Run locally: `colcon test --packages-select flight_interface`. The bench tools' 
 | **Self-hosted runner** | A machine of ours (the Pi 4 `hil-drone`) that runs GitHub Actions jobs, used for the HIL job. |
 | **Ground truth** | Gazebo's own position of the model, not PX4's estimate of it; `make sim-hold` judges on it. |
 | **REQ ID** | A requirement identifier, `REQ-<area>-NNN`, registered in [[Requirements]]. |
+| **Dataset manifest** | The list of every file in a dataset with its SHA-256 hash (`manifest.sha256`); it identifies the dataset's version. |
+| **Model card** | A short document with a trained model: its data (dataset version), training settings and measured accuracy. |
+| **SHA-256** | A cryptographic hash: any change to a file gives a different 64-hex-digit value. |

@@ -12,7 +12,7 @@ The documentation is an Obsidian vault in `docs/`. Check the relevant ADR before
 | `drone/firmware/esp8266/` | ESP firmware (PlatformIO, env `esp`, `esp_ota`) |
 | `drone/lib/protocol/` | C++ protocol library (CMake + GoogleTest, shared with firmware) |
 | `drone/ground/src/sd_protocol_py/` | Python implementation of the same protocol |
-| `drone/ground/src/<component>/` | One folder per ground component: its ROS 2 package and its Dockerfile (`gesture/`, `intent/`, `mission/`, `controller/`, `flight_interface/`, `echo/`) |
+| `drone/ground/src/<component>/` | One folder per ground component: its ROS 2 package and its Dockerfile (`gesture/`, `intent/`, `mission/`, `controller/`, `perception/`, `flight_interface/`, `echo/`; `perception/` has no Dockerfile yet) |
 | `drone/ground/src/controller/` | `controller_node`: velocity target + measured velocity → attitude setpoint (`/control/attitude_setpoint`) |
 | `drone/ground/src/flight_interface/` | ROS 2 lifecycle node (ground ↔ drone); backends `loopback`, `esp`, `px4` (sim only, Dockerfile stage `sim`) |
 | `drone/ground/src/gesture/` | Gesture recognition → flight interface |
@@ -33,7 +33,7 @@ Paths are relative to `docs/`. Start at `00 Start/Home.md` (map of everything).
 
 | Need | File |
 |---|---|
-| What we do this week / sprint | `01 Plan/Study Plan v3.md` (Module 2, Sprint 5–9, by week). Module 1 (Sprint 0–4): `Study Plan v2.md` |
+| What we do this week / sprint | `01 Plan/Study Plan v3.md` (Module 2, Sprint 5–8, by week). Module 1 (Sprint 0–4): `Study Plan v2.md` |
 | Long-term plan (Modules 2–3) | `01 Plan/Roadmap to April 2027.md` |
 | Who owns what (tracks A–E) | `01 Plan/Team Tracks.md` |
 | Rituals (stand-up, demos, weekly checklist) | `01 Plan/Weekly Rituals.md`, `Dailys.md` |
@@ -42,7 +42,7 @@ Paths are relative to `docs/`. Start at `00 Start/Home.md` (map of everything).
 | Architecture, protocol, wiring | `03 Architecture/` |
 | Wire format, message fields | `03 Architecture/Protocol Spec v0.md`, `Protocol Library Messages.md` |
 | CI/CD, repo layout, HIL | `04 CI-CD/` (`Testing Strategy.md`, `Repository Layout.md`) |
-| Gesture → intent → mission → flight_interface | `06 Gestures/00 Gesture Pipeline.md`, then one note per node |
+| Ground nodes (gesture → intent → mission → controller → flight_interface) | `06 Gestures/00 Node Overview.md`, then one note per node |
 | Checked facts and their sources (hardware, Betaflight) | `07 Reference/Verified Facts and Sources.md` |
 | Safety rules (read before any hardware task) | `05 Hardware/Safety Rules.md` |
 | Bench tests (ESP-S1-xx, Stage 2) | `05 Hardware/ESP Bench Test Plan.md` |
@@ -117,14 +117,14 @@ Golden vectors: once committed, `drone/tests/vectors/*.json` are the source of t
 - Board: GitHub Project #111 "Team1 ROSRangers Board", https://github.com/orgs/SEAME-pt/projects/111 (project node id `PVT_kwDOCx6Z1M4Bm4OL`).
   - Status: Backlog → Todo (this sprint) → In Progress → In Review → Done, plus Blocked.
   - Fields: Sprint (iterations), Phase (Development Plan 1–6), Requirement (text).
-  - Module 2 (2026-12-14 → 2027-02-26): Sprint 5 = 12-14 → 12-20 (1 week), Christmas break 2026-12-21 → 2027-01-03, Sprint 6 from 01-04, Sprint 7 from 01-18, Sprint 8 from 02-01 (Carnival break 2027-02-08 → 02-12 inside it), Sprint 9 = 02-15 → 02-26.
+  - Module 2 (2026-12-14 → 2027-02-26): Sprint 5 = 12-14 → 2027-01-08 (Christmas break 2026-12-21 → 2027-01-03 inside it), Sprint 6 = 01-11 → 01-22, Sprint 7 = 01-25 → 02-05, Carnival break 02-08 → 02-12, Sprint 8 = 02-15 → 02-26. Module 3: Sprint 9 = 03-01 → 03-12, Sprint 10 = 03-15 → 04-02, Sprint 11 = 04-05 → 04-16, Sprint 12 = 04-19 → 04-30. Planning Monday, retro Friday.
   - Automations: auto-add from the repo, item added → Backlog, PR linked → In Review, closed → Done, auto-archive.
 - `close-linked-issues.yaml` closes linked issues when a PR merges into `dev`. GitHub only does this by itself for `main`.
 
 ## CI
 
 - `ci.yaml`: `lint` (pre-commit) always runs. `check-components` turns each job on only when its component exists:
-  `drone/lib/protocol/CMakeLists.txt` → `protocol-cpp`, `drone/ground/src/sd_protocol_py/pyproject.toml` → `ground-python`, `drone/tests/tools/test_*.py` → `scripts-python` (bench tool unit tests), `drone/ground/src/simulation/sim_smoke/setup.py` → `sim-smoke-python` (the pass/fail rules of `make sim-smoke`, `make sim-hold`, `make sim-sequence` and `make sim-record`, the scenario helpers and `sim_lib.sh`, no ROS), `drone/tests/hil/softap_window.sh` → `hil-unit` (HIL tests that need no bench: the Wi-Fi window script against a fake `nmcli`), `drone/firmware/esp8266/platformio.ini` → `esp-firmware`, both + `drone/tests/sitl/*.py` → `betaflight-sitl`, `drone/ground/src` → `ground-ros2` (colcon test + 90 % coverage gate for the packages listed in its `ROS_PKGS`: `gesture_node`, `intent_node`, `mission_node`, `controller_node`, `flight_interface`, `ground_bringup`; `drone/ground/tools/pkg_dirs.sh` finds each one's folder, and a missing or doubled package fails the job instead of skipping it), `drone/ground/docker-compose.yml` → `ground-docker` (smoke test, including the `controller` and `flight_interface` images). The simulation tests (`make sim-smoke`, `make sim-hold`, `make sim-sequence`, `make sim-record`) run on a laptop, not in CI. Skips print a `::notice`.
+  `drone/lib/protocol/CMakeLists.txt` → `protocol-cpp`, `drone/ground/src/sd_protocol_py/pyproject.toml` → `ground-python`, `drone/tests/tools/test_*.py` → `scripts-python` (bench tool unit tests), `drone/ground/src/simulation/sim_smoke/setup.py` → `sim-smoke-python` (the pass/fail rules of `make sim-smoke`, `make sim-hold`, `make sim-sequence` and `make sim-record`, the scenario helpers and `sim_lib.sh`, no ROS), `drone/tests/hil/softap_window.sh` → `hil-unit` (HIL tests that need no bench: the Wi-Fi window script against a fake `nmcli`), `drone/firmware/esp8266/platformio.ini` → `esp-firmware`, both + `drone/tests/sitl/*.py` → `betaflight-sitl`, `drone/ground/src` → `ground-ros2` (colcon test + 90 % coverage gate for the packages listed in its `ROS_PKGS`: `gesture_node`, `intent_node`, `mission_node`, `controller_node`, `perception_node`, `flight_interface`, `ground_bringup`; `drone/ground/tools/pkg_dirs.sh` finds each one's folder, and a missing or doubled package fails the job instead of skipping it), `drone/ground/docker-compose.yml` → `ground-docker` (smoke test, including the `controller` and `flight_interface` images). The simulation tests (`make sim-smoke`, `make sim-hold`, `make sim-sequence`, `make sim-record`) run on a laptop, not in CI. Skips print a `::notice`.
 - `ground-ros2` and `ground-docker` also have a PR path filter: they run only when the PR changes `drone/ground/`, `drone/tests/ros/` or `ci.yaml`; pushes to `dev`/`main` always run them. Keep filters inside `check-components` (`if:`), never in `on: paths`: a workflow that never starts leaves required checks pending.
 - Every job has `timeout-minutes`; give new jobs one too.
 - **Required checks** (rulesets `Main` and `Dev`, since 2026-12-04, ADR-022): the 12 `ci` jobs (`lint`, `check-components`, `check-sitl`, `protocol-cpp`, `ground-python`, `scripts-python`, `sim-smoke-python`, `hil-unit`, `esp-firmware`, `betaflight-sitl`, `ground-ros2`, `ground-docker`), from GitHub Actions only. A skipped job counts as passed. `hil` is not required: it never runs on PRs, so it would stay pending. A new job gates merges only once it is added to both rulesets (Settings → Rules, admin only); a renamed job leaves its old name pending and blocks every PR until the ruleset is updated.

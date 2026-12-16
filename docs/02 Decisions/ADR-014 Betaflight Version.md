@@ -50,6 +50,10 @@ The upgrade follows the recorded 4.5.1 failsafe test (done 2026-10-22, GitHub #2
 
 Betaflight 2026.6.2 SITL sometimes never accepts on TCP 5761 at boot: its TCP thread drops the UART listener (upstream [betaflight PR #15840](https://github.com/betaflight/betaflight/pull/15840), unmerged; GitHub #181). The `betaflight-sitl` job in `ci.yaml` boots SITL again, at most 3 times. **At the next Betaflight upgrade, check whether that fix is in and remove the reboot loop.**
 
+### Update 2026-12-15: SITL is built with a one-line scheduler fix
+
+After the OS pauses SITL for more than 1 ms, stock 2026.6.2 can stop its gyro and RX tasks, with no fixed limit (over 2 s seen locally), while MSP still answers. This reproduces locally the random `betaflight-sitl` failures of GitHub #328; the failed CI runs kept no CSV or trace to confirm it. CI and `make test-sitl` apply `drone/tests/sitl/betaflight-sched.patch` before the build ([[Testing Strategy]] §4). **The drone's firmware is not changed: it stays the 2026.6.2 release.** At the next Betaflight upgrade, check whether upstream has fixed it and remove the patch.
+
 ### Update 2026-12-15 (proposed): a local build with the rangefinder floor at 1 cm (ThiagoTEP, #236, PR #320)
 
 > [!warning] Proposal, not accepted
@@ -94,6 +98,7 @@ If permission is refused: stay on 4.5.1, use masks 8/11 only, the ESP streams ne
 | **MSP** | MultiWii Serial Protocol, used for communication with Betaflight flight controllers. |
 | **TCP** | Transmission Control Protocol: reliable, ordered, connection-oriented transport. |
 | **SITL** | Software In The Loop: the flight code runs on the PC against a simulator. |
+| **Gyro period** | The time between two runs of Betaflight's gyro task: 1 ms in SITL. The scheduler times every other task around it. |
 | **OD-xx / FC-xx / TF-xx** | Open-decision IDs in PC_to_ESP, ESP_to_FC and ThoneFlow. The Decision Register shows which ADR resolves each one. |
 | **Betaflight** | The open-source FC firmware on the drone: 2026.6.2 installed since 2026-10-28, 4.5.1 before (ADR-014). |
 | **ALTHOLD** | Betaflight altitude-hold mode. It uses the height estimate set by `altitude_source` (barometer, rangefinder or both). Only in 2026.6.x builds, and not default on 512 KB F7 targets. Our cloud build includes it (2026-10-28, ADR-014). |
