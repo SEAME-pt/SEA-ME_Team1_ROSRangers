@@ -100,8 +100,7 @@
 # colcon: PASS, FAIL, SKIP or TIMEOUT) and keeps each suite's full output in
 # logs/test/<suite>.log. Each suite is stopped after SUITE_TIMEOUT (20m).
 #
-# The native workspace follows docs/06 Gestures/00 Gesture Pipeline.md
-# (Step 0), but lives here instead of ~/ros2_ws and ~/gesture-venv:
+# The native workspace and its venv live in this folder:
 #   gesture_node is built with the venv's Python (MediaPipe, OpenCV),
 #   intent_node and mission_node with the system Python.
 
