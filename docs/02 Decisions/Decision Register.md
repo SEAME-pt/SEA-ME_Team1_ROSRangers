@@ -147,7 +147,7 @@ tags:
 
 ## 17. What changed on 2026-12-15
 
-- [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] updated (§2.2, #309): the trained classes are crack, pothole, vehicle and debris, instead of debris and crashed or stopped vehicles. A stopped vehicle is a rule on top of `vehicle`; accidents, animals and the rest go to anomaly detection. Cracks are a bonus: the demo must show vehicles, potholes and debris. Candidate training data sources listed; the final list is open. Camera angle measured: about 22° up as found, the road detector needs about 25 to 30° down.
+- [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] updated (§2.2, #309): the trained classes are crack, pothole, vehicle and debris, instead of debris and crashed or stopped vehicles. A stopped vehicle is a rule on top of `vehicle`; accidents, animals and the rest go to anomaly detection. Cracks are a bonus: the demo must show vehicles, potholes and debris. Candidate training data sources listed; the final list is open. Camera angle measured: about 22° up as found; the road detector uses about 24° down, the lowest the camera goes.
 
 ## 18. Still open
 
