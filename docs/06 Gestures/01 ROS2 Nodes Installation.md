@@ -161,7 +161,7 @@ From `drone/ground/`:
 | `make test` | Python 3.12, ROS 2 Jazzy, `cmake`, `pre-commit` | every suite, with the 90 % coverage gate and `pre-commit` |
 | `make unit` | Python 3.12 | the suites that need no ROS 2 |
 | `make pkg-test` / `make e2e-test` | ROS 2 Jazzy | `colcon test` only / `drone/tests/ros` only |
-| `make test-sitl` | `git`, `gcc` | Betaflight SITL; the first run clones and builds Betaflight |
+| `make test-sitl` | `git`, `gcc` | Betaflight SITL; the first run clones and builds Betaflight. `BF_DIR=<checkout>` uses another one and applies `drone/tests/sitl/betaflight-sched.patch` to it (#328) |
 | `make smoke` | Docker | builds the images, runs each package's tests inside its image, and sends a gesture through the chain |
 
 The test targets run every suite even if one fails and end with one summary row per suite (`PASS`, `FAIL`, `SKIP`, `TIMEOUT`); full output in `logs/test/`. The suites are listed in `tools/run_tests.sh`. Package tests live in each package's `test/`, tests of nodes together in `drone/tests/ros/`.

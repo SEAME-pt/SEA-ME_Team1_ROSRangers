@@ -399,6 +399,9 @@ jobs:
           # Fetch submodules first: make -j hydrates them in parallel and the
           # jobs race for bf/.git/config ("could not lock config file")
           git -C bf submodule update --init --recursive --depth 1
+          # Scheduler fix (#328): without it, a runner pause of more than 1 ms
+          # can stop SITL's gyro and RX tasks (seen: over 2 s) while MSP still answers
+          git -C bf apply "$PWD/drone/tests/sitl/betaflight-sched.patch"
           mkdir -p shim
           printf '#!/bin/sh\n[ "$1" = "-dumpversion" ] && echo 13.3.1 && exit 0\nexit 1\n' > shim/arm-none-eabi-gcc
           chmod +x shim/arm-none-eabi-gcc
@@ -458,9 +461,10 @@ jobs:
           pytest drone/tests/sitl -v -rP
 
       # Sim-to-real run 2 (#244): keep the run log, with its plot, for the
-      # report (test_sim2real_sequence.py writes it to results/sim2real/)
+      # report (test_sim2real_sequence.py writes it to results/sim2real/).
+      # A failed run needs it most (#328)
       - name: Sim-to-real run log and plot
-        if: success()
+        if: ${{ !cancelled() }}
         run: |
           pip install -q "matplotlib>=3.5"
           for log in results/sim2real/*.csv; do
@@ -468,7 +472,7 @@ jobs:
             python3 drone/tools/sim2real/analyze.py "$log" --plot "${log%.csv}.png"
           done
       - name: Upload the sim-to-real run
-        if: success()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: sim2real-bf-sitl
@@ -483,7 +487,11 @@ jobs:
           tail -n 20 sitl.log || true
           # Where each SITL thread is stuck (#181: alive, but 5761 never accepted)
           if pid=$(pgrep -f betaflight_SITL); then
-            command -v gdb >/dev/null || sudo apt-get install -y -qq gdb >/dev/null
+            # Update first: the image's package list goes stale and gives 404s (#328)
+            command -v gdb >/dev/null || {
+              sudo apt-get update -qq || true
+              sudo apt-get install -y -qq gdb >/dev/null
+            }
             sudo gdb -p "$pid" -batch -ex "thread apply all bt" 2>&1 | tail -n 80 || true
           fi
 

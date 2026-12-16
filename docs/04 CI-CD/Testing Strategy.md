@@ -98,6 +98,7 @@ Level 2 above. Code in `drone/tests/sitl/`, CI job `betaflight-sitl` ([[ADR-019 
 | `msp_frames.py` | Minimal MSP v1/v2 encoder and decoder. Moves into `sd_protocol` once it has MSP code. |
 | `test_msp_frames.py` | Unit tests for the encoder/decoder. No SITL needed. |
 | `test_msp_handshake.py` | `MSP_API_VERSION` over v1 and v2. A v2 frame with a bad CRC, a v1 frame with a bad checksum and line noise get no reply, and SITL still answers the next valid frame. |
+| `betaflight-sched.patch` | One-line scheduler fix that CI and `make test-sitl` apply to Betaflight before the build (#328, 2026-12-15). See the gotcha below. |
 | `conftest.py` | Waits for TCP 5761 (UART1) and an MSP answer instead of a fixed `sleep`. |
 
 Run locally (the same steps as the CI job):
@@ -105,6 +106,7 @@ Run locally (the same steps as the CI job):
 ```sh
 git clone --depth 1 --branch 2026.6.2 https://github.com/betaflight/betaflight.git bf
 git -C bf submodule update --init --recursive --depth 1
+git -C bf apply "$PWD/drone/tests/sitl/betaflight-sched.patch"   # scheduler fix, #328
 mkdir -p shim
 printf '#!/bin/sh\n[ "$1" = "-dumpversion" ] && echo 13.3.1 && exit 0\nexit 1\n' > shim/arm-none-eabi-gcc
 chmod +x shim/arm-none-eabi-gcc
@@ -123,7 +125,8 @@ pkill -f betaflight_SITL.elf
 > [!warning] Gotchas
 > - Fetch the submodules before `make -j`. Otherwise the parallel jobs race for `bf/.git/config` ("could not lock config file") and the build fails.
 > - Outside an MSP frame Betaflight acts on `#` (enters the CLI) and `R` (default `reboot_character`, reboot to bootloader). Test noise must contain neither.
-> - When the job fails, CI uploads `sitl.log` as the `betaflight-sitl-log` artifact.
+> - **SITL is 2026.6.2 plus one line** (`betaflight-sched.patch`). When the OS pauses SITL for more than one gyro period (1 ms), the stock scheduler keeps computing the same overrun, and its gyro, PID and RX tasks and its failsafe checks stop, with no fixed limit (over 2 s seen locally). MSP still answers, so in the tests it looks like late RC values (#328). A SITL scheduler loop takes about 100 µs, mostly sleep, and so rarely hits the few-µs window that ends the overrun. Not checked on the drone's FC, which has no such sleep. Upstream `master` has the same code (checked 2026-12-15): test again before dropping the patch on a version change.
+> - When the job fails, CI uploads `sitl.log` as the `betaflight-sitl-log` artifact and the sim-to-real run's CSV as `sim2real-bf-sitl` (if the sequence ran to its end).
 
 ## 5. FC telemetry tests (`flight_interface`)
 
@@ -181,6 +184,7 @@ Limits: the full dataset exists only where it was copied by hand; losing both of
 | **Topic** | A named channel on which ROS 2 nodes publish and subscribe to messages. |
 | **Docker** | Tool that runs software in containers: isolated environments built from an image (Dockerfile). |
 | **Smoke test** | A quick end-to-end check that the built thing starts and does its basic job. |
+| **Gyro period** | The time between two runs of Betaflight's gyro task: 1 ms in SITL. The scheduler times every other task around it. |
 | **Submodule** | A Git repository nested inside another one at a fixed commit; Betaflight pulls its config and libraries in this way. |
 | **Artifact (CI)** | A file a CI job saves so it can be downloaded after the run, such as a log. |
 | **CLI (Betaflight)** | Betaflight's text command line on a serial port, entered with `#`. |
