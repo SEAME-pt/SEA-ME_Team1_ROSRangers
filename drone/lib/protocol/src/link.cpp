@@ -222,6 +222,11 @@ bool Link::fc_output(std::uint32_t now_ms,
   if (state_ == EspState::kBoot) {
     return false;
   }
+  if (!seen_disarmed_) {
+    // Not since this boot: the ESP may have rebooted in the air, and its
+    // neutral (throttle 1000) would cut an armed FC (set_fc_armed()).
+    return false;
+  }
   if (fs_active_ && fs_hold_) {
     // #236: keep the height until the pilot takes over (SD) or ARM OK.
     setpoint_to_rc(kHoldFailsafeSetpoint, channels);
@@ -543,6 +548,9 @@ void Link::set_fc_armed(std::uint8_t armed, std::uint32_t now_ms) {
   advance(now_ms);
   fc_armed_ = armed;
   const bool disarmed = armed == 0;
+  if (disarmed) {
+    seen_disarmed_ = true; // RC may go to the FC from now on
+  }
   if (!disarmed) {
     return; // armed or unknown: a hold goes on
   }

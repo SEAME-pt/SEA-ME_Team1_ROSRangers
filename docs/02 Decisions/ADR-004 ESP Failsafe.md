@@ -3,7 +3,7 @@ title: ADR-004 — ESP Link Failsafe
 type: adr
 status: accepted
 date: 2026-10-12
-updated: 2026-12-10
+updated: 2026-12-16
 project: SEA autonomous drone
 aliases:
   - D04
@@ -88,6 +88,13 @@ The trigger, `T_loss` and the first second of neutral are unchanged. On 2026.6.2
 **Without `HOLD`, nothing changes:** neutral for 1 s, then stop (§2, §2.6). This updates §2.2 ("no position hold") for `HOLD` setpoints only.
 
 **Limits:** the hold relies on Betaflight's ALTHOLD and POS HOLD with the MTF-02P (ADR-016), checked props off first; if the ESP itself stops (crash, power), Betaflight falls back to the radio's sticks after its MSP override timeout, so the pilot keeps the throttle stick at centre while the ground flies. SA (disarm) always wins.
+
+### Update 2026-12-16 (proposed): no RC after a boot until the FC is seen disarmed (#236, PR #320 review)
+
+- **What the old text allowed:** after `boot_done` the ESP is in `NO_SESSION` and `fc_output()` sends neutral (throttle 1000 µs, AUX3 low, `link.cpp`). An ESP that reboots in the air has forgotten the hold of §2.7, so with mask 111 and SD at the ground control the FC took that throttle 1000 and the drone dropped. A new session does not help: it is neutral too until ARM and the first setpoint. With mask 8 this only touched yaw. Found by a team review on PR #320 (2026-12-15), from the code.
+- **Now:** after a boot `fc_output()` sends nothing until the FC has been seen disarmed once (`set_fc_armed(0)`: an `MSP_STATUS` under 500 ms old saying disarmed). An ESP that reboots in the air stays silent, and Betaflight goes back to the radio after its MSP override freshness: each overridden channel takes the receiver's value once the last MSP RC frame is older than 300 ms (`RX_MSP_RC_FRAME_FRESH_MS`, `rx/msp.c` L50 and L79-L88; `rx/msp_override.c` L38, Betaflight 2026.6.2). With mask 111 that includes the throttle and AUX3, so what the drone does then depends on the radio: throttle stick at centre and the ALTHOLD switch on keep it holding; a low throttle stick drops it. On the bench the FC is disarmed at power-up, so RC starts as before. Test: `LinkTest.AfterABootNothingGoesToTheFcUntilItIsSeenDisarmed`.
+- **Cost:** an ESP reboot while armed on the ground sends no RC until the pilot disarms with SA. ARM is then refused as "the FC does not acknowledge RC" (`rc_accepted`), with no event naming the cause.
+- **Still to test props off:** two cases instead of one "ESP crash": the ESP stays dead, and the ESP reboots with SD left at the ground control (the FC goes back to the radio in both). Precondition at the radio for both: throttle stick at centre, ALTHOLD switch on.
 
 ## 3. Safety layers (inner → outer)
 

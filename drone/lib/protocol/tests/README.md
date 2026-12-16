@@ -296,6 +296,7 @@ The ESP speaks MSP v1 to the FC over the UART (ADR-009). It may only send the co
 | Test | What it does | Why it matters |
 |---|---|---|
 | `LinkTest.BootSendsNothingAndDropsEverything` | Before `boot_done()`: nothing goes to the FC, a HELLO closes its connection, UDP is dropped | Safe at power-up and after a watchdog reset (REQ-SAF-016) |
+| `LinkTest.AfterABootNothingGoesToTheFcUntilItIsSeenDisarmed` | After boot: no RC while the FC is armed or its state is unknown; RC from the first disarm on, and still after a later arm | An ESP that reboots in the air must not send throttle 1000 to an armed FC (ADR-004 update 2026-12-16) |
 | `LinkTest.NoSessionSendsNeutralFrames` | After boot with no session: neutral sticks (throttle 1000) and no STATE | An early override switch-on never sees empty channels |
 | `LinkTest.HelloInNoSessionOpensTheSessionAtOnce` | A valid HELLO with no session answers HELLO_ACK on the same connection and opens SESSION_IDLE; the ground's keys work | Nothing to protect yet, so no pending step |
 | `LinkTest.BadHelloIsCountedAndKeepsOrClosesTheConnection` | A bad tag or unknown `proto` is counted and the connection stays; a bad magic closes it | Spec §4 rule 5: close only when the framing is broken |

@@ -157,6 +157,8 @@ tags:
 ## 18. What changed on 2026-12-16
 
 - **Proposed** (software owner, #236, PR #320): [[ADR-010 MSP Override|ADR-010]] update 2026-12-16: `pc_hold.py` never sends throttle low while the FC is armed or its armed state is unknown. Landings and every other ground decision end in LANDED (land stick, HOLD on) until the pilot disarms with SA; the only exception is idle before the first take-off of an arm the PC saw start disarmed.
+- **Proposed** (#236, PR #320 review): [[ADR-004 ESP Failsafe|ADR-004]] update 2026-12-16: after a boot the ESP sends no RC until the FC is seen disarmed, so an ESP reboot in the air no longer sends throttle 1000 to an armed FC.
+- Hardware owner (ThiagoTEP, 2026-12-16, PR #320), in [[ADR-010 MSP Override|ADR-010]]: the PC take-off target stays 1.0 m and `ap_throttle_max` 1500 (the team voted 0.7 m and 1450 on 2026-12-15). [[Safety Rules]] §3: no fixed official safety pilot; the drone flies only from the PC, and any of the 4 team members can hold the radio (SA, SD).
 
 ## 19. Still open
 

@@ -169,6 +169,8 @@ public:
 
   // Call at 50 Hz. Writes the MSP_SET_RAW_RC channels (AETR order) and
   // returns true when a frame must be sent; false means send nothing.
+  // Nothing in BOOT, and nothing after a boot until the FC has been seen
+  // disarmed once (set_fc_armed(0), #236).
   // In STREAMING: the fresh setpoint (mode 1), else neutral, except a stale
   // mode 1 setpoint with HOLD (T_fresh .. T_loss) and hold_pending(), which
   // send the hold output (#236: with HOLD the ESP never cuts the throttle),
@@ -197,6 +199,10 @@ public:
   // 500 ms old (kOtaStatusMaxAgeMs), else kArmedUnknown. A disarmed FC ends
   // the hold output (failsafe and pending): the drone is down. Unknown keeps
   // it. Starts unknown.
+  // After a boot fc_output() sends nothing until the first 0 (#236, PR #320
+  // review 2026-12-15): an ESP that reboots in the air no longer sends the
+  // NO_SESSION neutral (throttle 1000) to an armed FC; it stays silent and
+  // the FC goes back to the radio (MSP override freshness, rx/msp.c).
   void set_fc_armed(std::uint8_t armed, std::uint32_t now_ms);
 
   // Sends one FC_HEALTH (spec v1.4) over UDP to the current session.
@@ -310,6 +316,7 @@ private:
   bool fs_hold_ = false;
   bool hold_pending_ = false;             // see hold_pending()
   std::uint8_t fc_armed_ = kArmedUnknown; // see set_fc_armed()
+  bool seen_disarmed_ = false; // an FC seen disarmed since boot: RC may go
 
   // Tunable configuration (spec §7.3). Back to defaults at every boot.
   std::uint8_t telemetry_rate_hz_ = 25;

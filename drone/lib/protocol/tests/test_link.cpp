@@ -150,6 +150,14 @@ protected:
     link.set_fc_alive(true, 0); // a healthy FC; the #179 tests turn it off
     // RC acks good (#188); its own tests turn it off
     link.set_rc_accepted(true);
+    seen_disarmed(link);
+  }
+
+  // The FC seen disarmed once since boot (RC may go), then its state not
+  // known, as the tests before #236's reboot rule assumed.
+  static void seen_disarmed(sd::Link &l) {
+    l.set_fc_armed(0, 0);
+    l.set_fc_armed(sd::kArmedUnknown, 0);
   }
 
   static sd::LinkConfig make_config(sd::FailsafeOutput fo) {
@@ -257,6 +265,26 @@ TEST_F(LinkTest, BootSendsNothingAndDropsEverything) {
   EXPECT_TRUE(io.tcp.empty());
   EXPECT_EQ(udp(g.setpoint(0), 0), sd::RxResult::kNoSession);
   EXPECT_FALSE(link.fc_output(5000, ch)); // stays in BOOT without boot_done
+}
+
+TEST_F(LinkTest, AfterABootNothingGoesToTheFcUntilItIsSeenDisarmed) {
+  // PR #320 review (2026-12-15): an ESP that reboots in the air must not
+  // send the NO_SESSION neutral (throttle 1000) to an armed FC.
+  Io io2;
+  sd::Link fresh(make_config(sd::FailsafeOutput::kNeutralThenStop), io2);
+  fresh.boot_done(0);
+  ASSERT_EQ(fresh.state(), EspState::kNoSession);
+  EXPECT_FALSE(fresh.fc_output(0, ch));
+  fresh.set_fc_armed(sd::kArmedUnknown, 100);
+  EXPECT_FALSE(fresh.fc_output(100, ch));
+  fresh.set_fc_armed(1, 200); // armed: the drone may be in the air
+  EXPECT_FALSE(fresh.fc_output(60000, ch));
+  fresh.set_fc_armed(0, 60100); // the pilot disarmed: RC may go
+  ASSERT_TRUE(fresh.fc_output(60100, ch));
+  EXPECT_TRUE(is_neutral(ch));
+  fresh.set_fc_armed(1, 60200); // armed again: it stays allowed
+  ASSERT_TRUE(fresh.fc_output(60200, ch));
+  EXPECT_TRUE(is_neutral(ch));
 }
 
 TEST_F(LinkTest, NoSessionSendsNeutralFrames) {
@@ -550,6 +578,7 @@ TEST_F(LinkTest, FailsafeOn451SendsNeutralForever) {
   sd::Link l(make_config(sd::FailsafeOutput::kNeutralForever), io451);
   l.set_fc_alive(true, 0);
   l.set_rc_accepted(true);
+  seen_disarmed(l);
   l.boot_done(0);
   Ground g;
   ASSERT_EQ(l.on_tcp_frame(0, g.hello().data(), g.hello().size(), 0),
