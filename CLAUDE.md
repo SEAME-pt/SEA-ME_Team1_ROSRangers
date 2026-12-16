@@ -42,7 +42,7 @@ Paths are relative to `docs/`. Start at `00 Start/Home.md` (map of everything).
 | Architecture, protocol, wiring | `03 Architecture/` |
 | Wire format, message fields | `03 Architecture/Protocol Spec v0.md`, `Protocol Library Messages.md` |
 | CI/CD, repo layout, HIL | `04 CI-CD/` (`Testing Strategy.md`, `Repository Layout.md`) |
-| Gesture → intent → mission → flight_interface | `06 Gestures/00 Gesture Pipeline.md`, then one note per node |
+| Ground nodes (gesture → intent → mission → controller → flight_interface) | `06 Gestures/00 Node Overview.md`, then one note per node |
 | Checked facts and their sources (hardware, Betaflight) | `07 Reference/Verified Facts and Sources.md` |
 | Safety rules (read before any hardware task) | `05 Hardware/Safety Rules.md` |
 | Bench tests (ESP-S1-xx, Stage 2) | `05 Hardware/ESP Bench Test Plan.md` |
