@@ -3,7 +3,7 @@ title: Decision Register (ADR index)
 type: adr-index
 status: active
 date: 2026-10-12
-updated: 2026-12-16
+updated: 2026-12-17
 project: SEA autonomous drone
 aliases:
   - ADR Register
@@ -48,7 +48,7 @@ tags:
 | [[ADR-023 ELRS Firmware Version and Regulatory Domain\|ADR-023]] | Radio and receiver both on ELRS 4.1.0, CE_LBT, team binding phrase | ✅ Accepted (team, 2026-10-21, #22) | n/a |
 | [[ADR-024 OTA Firmware Updates\|ADR-024]] | Keep OTA on the flight ESP: two different passwords, refused unless the FC is disarmed and no ground session is open; during an upload the FC cannot arm and no session opens | ✅ Accepted (2026-11-05, #62, PR #145). D1–D3 decided by the team, the upload lock on 2026-11-05 | OD-23 (partly) |
 | [[ADR-025 flight_interface Ground Node\|ADR-025]] | The ground node's safety rules: operator-only ARM / RESUME held for 1.5 s of neutral, E-stop with `BYE`, reconnect without ARM, FC state from `FC_HEALTH`, ROS on localhost | ✅ Accepted (#103, PR #187; decided 2026-11-09 to 2026-11-16; §2.4 F1–F29 for #199, 2026-11-23 to 2026-11-26; review notes and F29 2026-11-27) | n/a |
-| [[ADR-026 Module 2 Use Case Highway Inspection\|ADR-026]] | Module 2 use case: highway maintenance inspection. A ground detector on the drone's video flags what should not be on the road (trained classes + anomaly detection); no gestures in Module 2. Update 2026-12-14: second use case, follow and record (the drone follows a person and records them) | ✅ Accepted: highway inspection by the team and the facilitators (2026-12-14); the follow-and-record update by the team only (2026-12-14, facilitators to be asked, #303); training data open | n/a |
+| [[ADR-026 Module 2 Use Case Highway Inspection\|ADR-026]] | Module 2 use case: highway maintenance inspection. A ground detector on the drone's video flags what should not be on the road (trained classes + anomaly detection); no gestures in Module 2. Update 2026-12-14: second use case, follow and record (the drone follows a person and records them). Update 2026-12-15: trained classes are crack, pothole, vehicle, debris | ✅ Accepted: highway inspection by the team and the facilitators (2026-12-14); follow and record by the team and the facilitators (2026-12-14, #303); training data open | n/a |
 
 ## 2. What changed on 2026-10-12
 
@@ -149,6 +149,7 @@ tags:
 
 - Decision **changed**: [[ADR-022 CI Gates and Lint Rules|ADR-022]]: `ground-ros2` runs the ROS 2 tests once, under pytest with the 90 % gate. The separate `colcon test` step ran the same package tests a second time and is removed from CI; `make pkg-test` keeps it on a laptop (#334).
 - Decided in [[ADR-022 CI Gates and Lint Rules|ADR-022]]: no Docker layer cache for `ground-docker`. It was tried on PR #335 and removed, as it was expected to save less than 20 s (#334).
+- [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] updated (§2.2, #309): the trained classes are crack, pothole, vehicle and debris, instead of debris and crashed or stopped vehicles. In `v0.2.0` every `vehicle` on the mock-up is reported; a stopped-vehicle rule is only needed with moving traffic. Accidents, animals and the rest go to anomaly detection. Cracks are a bonus: the demo must show vehicles, potholes and debris. Candidate training data sources listed; the final list is open. Camera angle measured: about 22° up as found; the road detector uses about 24° down, the lowest the camera goes.
 
 ## 18. What changed on 2026-12-16
 
