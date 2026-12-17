@@ -3,7 +3,7 @@ title: Decision Register (ADR index)
 type: adr-index
 status: active
 date: 2026-10-12
-updated: 2026-12-14
+updated: 2026-12-17
 project: SEA autonomous drone
 aliases:
   - ADR Register
@@ -48,7 +48,7 @@ tags:
 | [[ADR-023 ELRS Firmware Version and Regulatory Domain\|ADR-023]] | Radio and receiver both on ELRS 4.1.0, CE_LBT, team binding phrase | ✅ Accepted (team, 2026-10-21, #22) | n/a |
 | [[ADR-024 OTA Firmware Updates\|ADR-024]] | Keep OTA on the flight ESP: two different passwords, refused unless the FC is disarmed and no ground session is open; during an upload the FC cannot arm and no session opens | ✅ Accepted (2026-11-05, #62, PR #145). D1–D3 decided by the team, the upload lock on 2026-11-05 | OD-23 (partly) |
 | [[ADR-025 flight_interface Ground Node\|ADR-025]] | The ground node's safety rules: operator-only ARM / RESUME held for 1.5 s of neutral, E-stop with `BYE`, reconnect without ARM, FC state from `FC_HEALTH`, ROS on localhost | ✅ Accepted (#103, PR #187; decided 2026-11-09 to 2026-11-16; §2.4 F1–F29 for #199, 2026-11-23 to 2026-11-26; review notes and F29 2026-11-27) | n/a |
-| [[ADR-026 Module 2 Use Case Highway Inspection\|ADR-026]] | Module 2 use case: highway maintenance inspection. A ground detector on the drone's video flags what should not be on the road (trained classes + anomaly detection); no gestures in Module 2. Update 2026-12-14: second use case, follow and record (the drone follows a person and records them) | ✅ Accepted: highway inspection by the team and the facilitators (2026-12-14); the follow-and-record update by the team only (2026-12-14, facilitators to be asked, #303); training data open | n/a |
+| [[ADR-026 Module 2 Use Case Highway Inspection\|ADR-026]] | Module 2 use case: highway maintenance inspection. A ground detector on the drone's video flags what should not be on the road (trained classes + anomaly detection); no gestures in Module 2. Update 2026-12-14: second use case, follow and record (the drone follows a person and records them). Update 2026-12-15: trained classes are crack, pothole, vehicle, debris | ✅ Accepted: highway inspection by the team and the facilitators (2026-12-14); follow and record by the team and the facilitators (2026-12-14, #303); training data open | n/a |
 
 ## 2. What changed on 2026-10-12
 
@@ -145,11 +145,15 @@ tags:
 - New [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]]: the Module 2 application is highway maintenance inspection. The drone-camera detector looks for anything on the road that should not be there or differs from normal, instead of a placeholder marker, with both a trained detector and anomaly detection. Gestures are dropped for Module 2 ([[ADR-015 Gesture Input Source|ADR-015]] update). The facilitators accept the use case. Training data, the detections' topic and what flies the drone are open ([[Open Questions]] §2).
 - [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] updated: Module 2 has **two use cases**. The original follow-and-record use case (the drone follows a person and records them, with a person detector on the drone's video) stays next to highway inspection (ADR-026 §2.1, team). Team decision only; the facilitators are asked in #303. Still no gestures. The follow target is clamped to the flight-area bounds (draft REQ-SAF-027); the followed person stays outside the cage net or is a stand-in ([[Safety Rules]] #18, binding). New draft REQs: REQ-SW-011, REQ-NAV-007, REQ-SAF-027 (#312). Follow distance and speed (#315) and the `v0.2.0` split are open.
 
-## 17. Still open
+## 17. What changed on 2026-12-15
+
+- [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] updated (§2.2, #309): the trained classes are crack, pothole, vehicle and debris, instead of debris and crashed or stopped vehicles. In `v0.2.0` every `vehicle` on the mock-up is reported; a stopped-vehicle rule is only needed with moving traffic. Accidents, animals and the rest go to anomaly detection. Cracks are a bonus: the demo must show vehicles, potholes and debris. Candidate training data sources listed; the final list is open. Camera angle measured: about 22° up as found; the road detector uses about 24° down, the lowest the camera goes.
+
+## 18. Still open
 
 See [[Open Questions]] and the remaining **Open** rows in [[PC_to_ESP]] §12, [[ESP_to_FC]] §12.2 and [[ThoneFlow]] §10.2.
 
-## 18. Glossary
+## 19. Glossary
 
 | Term | Meaning |
 | --- | --- |
