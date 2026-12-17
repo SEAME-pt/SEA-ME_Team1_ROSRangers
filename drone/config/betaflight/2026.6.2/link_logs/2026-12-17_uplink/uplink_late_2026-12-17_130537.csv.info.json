@@ -1,0 +1,10 @@
+{
+  "chip_id": "0016405e",
+  "vendor": "94",
+  "real_size": "4194304",
+  "bus_hz": "80000000",
+  "lost_batches": 25,
+  "dropped": 0,
+  "restarts": 0,
+  "batches_received": 920
+}

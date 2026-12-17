@@ -1,0 +1,97 @@
+     0.09 fc diff: /home/thiago/Documentos/SEAme/SEAMETEAM/SEA-ME_Team1_ROSRangers/drone/config/betaflight/2026.6.2/diff_all_2026-12-16_171659.txt sha256 8da30ff9d4c62c52d193e8f872a56ddd227de74239c23a03acbef5637c30911f
+     0.09 settings: FcThrottleSettings(min_check=1050, airmode_start_throttle_percent=25, thr_mid=50, thr_hover=30, thr_expo=80, alt_hold_climb_rate=5, alt_hold_deadband=40, ap_hover_throttle=1230, ap_throttle_min=1100, ap_throttle_max=1500)
+     0.09 sticks: hover 1230, climb rate 5 dm/s, deadband 40 %, throttle max 1500, thr_mid 50, thr_hover 30, thr_expo 80, debug_mode AUTOPILOT_ALTITUDE; band rcCommand 1138..1538; climb stick 1881 us = +19.9 cm/s, land stick 1130 us = -19.9 cm/s
+     0.09 hold_s 60.0, min_battery 14.0 V, mask 111, rate 50.0 Hz
+     0.13 live page: http://127.0.0.1:8080
+     0.13 CSV log: /home/thiago/Documentos/SEAme/SEAMETEAM/SEA-ME_Team1_ROSRangers/results/pc_hold_2026-12-17_130538.csv, events: /home/thiago/Documentos/SEAme/SEAMETEAM/SEA-ME_Team1_ROSRangers/results/pc_hold_2026-12-17_130538.log
+     0.19 ground/air: None -> ground
+     0.19 disarmed: idle (neutral)
+    19.41 LINK LOST - PILOT TAKES OVER: SD to pilot (LED on), then land
+    19.41 no fresh FC_TELEMETRY in idle: LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+    19.45 disarmed: idle (neutral)
+    56.41 SD to the PC in idle, reading 1 cm: stays idle (neutral)
+    56.58 page button: a
+    56.58 sent ARM_CONTROL_REQUEST mask 111
+    56.61 ARM_CONTROL_ACK 0 OK
+    62.93 LINK LOST - PILOT TAKES OVER: SD to pilot (LED on), then land
+    62.93 no fresh FC_TELEMETRY in idle: LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+    62.99 EVENT SETPOINT_STALE
+    63.67 EVENT SETPOINT_STALE
+    63.89 EVENT SETPOINT_STALE
+    64.53 EVENT SETPOINT_STALE
+    64.82 EVENT SETPOINT_STALE
+    65.25 EVENT SETPOINT_STALE
+    65.51 EVENT SETPOINT_STALE
+    65.80 EVENT SETPOINT_STALE
+    66.01 EVENT SETPOINT_STALE
+    66.36 EVENT SETPOINT_STALE
+    67.94 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+    72.94 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+    77.96 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+    78.03 EVENT SETPOINT_STALE
+    78.60 EVENT SETPOINT_STALE
+    79.28 EVENT SETPOINT_STALE
+    79.57 EVENT SETPOINT_STALE
+    79.99 EVENT SETPOINT_STALE
+    79.99 EVENT LINK_FAILSAFE_ENTERED
+    79.99 EVENT HOLD_FAILSAFE
+    80.00 LINK LOST - PILOT TAKES OVER: SD to pilot (LED on), then land
+    82.96 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+    87.98 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+    93.00 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+    98.00 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   103.02 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   108.04 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   113.04 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   118.06 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   123.06 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   128.08 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   133.08 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   138.10 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   143.10 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   148.12 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   153.14 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   158.16 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   163.16 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   168.16 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   173.18 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   178.20 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   183.20 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   188.22 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   193.22 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   198.24 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   203.24 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   208.26 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   213.26 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   218.28 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   223.30 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   228.32 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   233.32 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   238.34 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   243.34 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   248.36 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   253.36 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   258.38 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   263.40 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   268.42 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   273.42 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   278.44 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   283.44 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   288.46 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   293.46 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   298.48 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   303.50 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   308.50 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   313.52 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   318.54 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   323.56 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   328.56 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   333.58 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   338.60 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   343.60 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   348.62 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   353.62 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   358.64 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   363.50 q not done: the FC is armed (or not known); the ESP will send 1500 us + HOLD (its hold failsafe) until SA. q again within 3 s to do it
+   363.64 LANDED: land stick, HOLD on (never throttle low while armed); if you SEE it on the floor, disarm with SA now; if it is in the air, SD to pilot
+   363.68 disarmed: idle (neutral)
