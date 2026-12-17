@@ -179,6 +179,8 @@ cleanup() {
     summary "$code"
 }
 trap cleanup EXIT
+# Without this, cleanup sees code 0 after a SIGTERM and prints ALL PASSED
+trap 'exit 143' TERM
 
 fail() {
     echo "FAIL: $*"

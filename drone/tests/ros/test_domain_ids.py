@@ -13,6 +13,15 @@ SMOKE_TEST = DRONE / "ground/tools/smoke_test.sh"
 TEST_BLOCK = range(60, 102)
 
 
+def starts_ros(text):
+    """The test file starts ROS itself, or starts a node as a subprocess."""
+    if re.search(r"^\s*rclpy\.init\(", text, re.M):
+        return True
+    starts_process = re.search(r"subprocess\.(Popen|run|call|check_\w+)\(", text)
+    mentions_ros = re.search(r"rclpy|--ros-args|[\"']ros2[\"']", text)
+    return bool(starts_process and mentions_ros)
+
+
 def files_by_domain():
     """{domain: [files that use it]}: the test files and the smoke test.
 
@@ -21,17 +30,25 @@ def files_by_domain():
     test_files = [*DRONE.glob("ground/src/**/test_*.py"), *DRONE.glob("tests/**/*.py")]
     found = {}
     for path in [*test_files, SMOKE_TEST]:
+        if path == Path(__file__).resolve():
+            continue  # names the ROS calls, starts none
         text = path.read_text()
         name = "export ROS_DOMAIN_ID" if path == SMOKE_TEST else "TEST_DOMAIN_ID"
         match = re.search(rf"^{name} ?= ?(\d+)", text, re.M)
         if match:
             domain = int(match.group(1))
-        elif path == SMOKE_TEST or re.search(r"^\s*rclpy\.init\(", text, re.M):
+        elif path == SMOKE_TEST or starts_ros(text):
             domain = None
         else:
             continue  # no ROS in this file
         found.setdefault(domain, []).append(str(path.relative_to(DRONE)))
     return found
+
+
+def test_a_node_started_as_a_subprocess_counts_as_ros():
+    assert starts_ros('NODE = ["x", "--ros-args"]\nsubprocess.Popen(NODE)\n')
+    assert starts_ros('subprocess.run(["ros2", "launch", "x"])\n')
+    assert not starts_ros('subprocess.run(["bash", "x.sh"])\n')
 
 
 def test_no_two_test_files_share_a_domain():
