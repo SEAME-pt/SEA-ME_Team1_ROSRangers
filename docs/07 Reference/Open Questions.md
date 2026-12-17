@@ -105,7 +105,7 @@ Not discussed at the Protocol Spec v0 review for lack of time (#97). Decided in 
 - [x] What is "normal"? → A good road: no debris, no accident, no car stopped on the side (team, 2026-12-14)
 - [x] Which classes does the detector learn? → `crack`, `pothole`, `vehicle`, `debris`; every `vehicle` on the mock-up is reported, everything else is an anomaly (Dot99, 2026-12-15, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.2, #309)
 - [ ] Training data: the final source list (candidates in [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.2, #309), and the edge budget (latency, INT8).
-- [x] May we train on the earlier SEA:ME teams' lab-track images? Their repositories state no licence. → Yes, the SEA:ME contracts allow it (Dot99, 2026-12-15, #309)
+- [x] May we train on the earlier SEA:ME teams' lab-track images? Their repositories state no licence. → Yes: the images were made in the SEA:ME lab, and the SEA:ME contracts make all images SEA:ME's property (Dot99, 2026-12-17, #309)
 - [x] **Check (bench, props off):** how far down does the drone camera point with the drone level? → As found it pointed about 22° up; the road detector uses about 24° down, the lowest it goes, so angled datasets fit best (2026-12-15, #309, [[ADR-026 Module 2 Use Case Highway Inspection|ADR-026]] §2.2)
 - [ ] **Check (bench, props off):** are mock-up cracks of 3 to 5 cm visible in the drone's video? If not, `crack` is dropped (#330).
 - [ ] What flies the drone along the road without gestures, and which ground nodes change how.
