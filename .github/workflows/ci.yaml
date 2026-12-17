@@ -267,7 +267,7 @@ jobs:
       - name: Install dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends python3-pip python3-pytest python3-pytest-cov python3-serial libgl1 libegl1 libglib2.0-0
+          apt-get install -y --no-install-recommends python3-pip python3-pytest python3-pytest-cov python3-pytest-xdist python3-serial libgl1 libegl1 libglib2.0-0
           pip3 install -r drone/ground/src/gesture/gesture_node/requirements.txt
           # flight_interface's ESP backend (#103) imports sd_protocol, a pip
           # package (not a ROS one). Without it its tests skip and the
@@ -279,19 +279,15 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           colcon build --base-paths drone/ground/src --packages-select $ROS_PKGS
 
-      # The packages' tests the way ROS runs them (writes build/<pkg>/pytest.xml)
-      - name: Package tests (unit + node)
-        run: |
-          source /opt/ros/jazzy/setup.bash
-          source install/setup.bash
-          colcon test --base-paths drone/ground/src --packages-select $ROS_PKGS \
-            --event-handlers console_direct+ --return-code-on-test-failure
-          colcon test-result --verbose
-
-      # Once more with the pipeline tests, measured against the installed
-      # packages. pytest-cov also counts the tests that start a node as a
-      # subprocess.
-      - name: Coverage gate (package + pipeline tests)
+      # The only test run here: no colcon test, it would run the same package
+      # tests a second time (ADR-022 update 2026-12-15; make pkg-test still has
+      # it). Measured against the installed packages. pytest-cov also counts
+      # the tests that start a node as a subprocess.
+      # Two test files at a time (-n 2), each file whole in one worker
+      # (loadfile): a file's tests share its ROS domain, and no two files
+      # share one (drone/tests/ros/test_domain_ids.py). Not three: a test
+      # stalled for 0.5 s and failed in the 5th CI run (#334).
+      - name: Tests + coverage gate (package + pipeline tests)
         run: |
           source /opt/ros/jazzy/setup.bash
           source install/setup.bash
@@ -307,6 +303,7 @@ jobs:
             fi
           done
           python3 -m pytest "${test_paths[@]}" drone/tests/ros \
+            -n 2 --dist loadfile \
             "${cov_flags[@]}" --cov-report=term-missing --cov-fail-under=90 \
             --junitxml=ground-ros2-report.xml
 
@@ -314,9 +311,7 @@ jobs:
         if: always()
         with:
           name: ground-ros2-report
-          path: |
-            ground-ros2-report.xml
-            build/*/pytest.xml
+          path: ground-ros2-report.xml
           if-no-files-found: ignore
 
   # Docker images build, and the intent container turns INDEX_RIGHT into MOVE_RIGHT

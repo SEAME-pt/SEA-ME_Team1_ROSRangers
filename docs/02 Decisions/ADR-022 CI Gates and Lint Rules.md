@@ -3,7 +3,7 @@ title: ADR-022 — CI Gates and Lint Rules
 type: adr
 status: accepted
 date: 2026-10-21
-updated: 2026-12-04
+updated: 2026-12-16
 project: SEA autonomous drone
 aliases:
   - D22
@@ -31,7 +31,7 @@ tags:
 | Topic | Options | Chosen |
 |---|---|---|
 | Skipping the slow jobs | `on: paths` filter on the workflow · filter inside `check-components` (`if:` on the job) | **Inside `check-components`.** A job skipped through `if:` counts as passed for a required check. A workflow that never starts leaves the check pending, and that blocks the merge. |
-| How to run the ROS 2 tests | Only `colcon test` · only pytest with coverage · both | **Both.** `colcon test` runs the tests the way ROS does. A pytest step adds the gate and the pipeline tests (about 40 s more). |
+| How to run the ROS 2 tests | Only `colcon test` · only pytest with coverage · both | **Both.** `colcon test` runs the tests the way ROS does. A pytest step adds the gate and the pipeline tests (about 40 s more). Changed on 2026-12-15: only pytest with coverage, see the update in §3. |
 | ruff rules | Defaults · `E, W, F, B, I` · `E, W, F, B, I` without `E501` | **`E, W, F, B, I` without `E501`.** `ruff-format` already wraps code at 88 columns. `E501` would only flag long comments and strings (74 lines on 2026-10-21, 73 of them in `scripts/`). |
 
 ## 3. Decision
@@ -49,6 +49,51 @@ tags:
 
 The gate in §3.2 grew with the packages. `ci.yaml` (`ground-ros2`, `ROS_PKGS`) now gates `gesture_node`, `intent_node`, `mission_node`, `flight_interface` and `ground_bringup` at 90 %. A new ROS package joins the gate by being added to `ROS_PKGS` with its tests. Recorded from the code, no new decision.
 
+### Update 2026-12-15: `ground-ros2` runs the tests once, without `colcon test` (BrunoBMFT, #334)
+
+§2 chose to run **both** `colcon test` and pytest with coverage. `ground-ros2` now runs only the pytest step: the package tests plus `drone/tests/ros`, with the 90 % gate and `REQUIRE_ROS_TESTS=1` unchanged.
+
+- **Why it changed.** On 2026-10-21 there were 108 tests and the second run cost about 40 s. On 2026-12-09 the pytest step ran about 930 tests, most of them also run by `colcon test`, and the `colcon test` step took 95 to 104 s of a job of about 8 min. All gated packages are `ament_python`, so `colcon test` runs pytest on the same `test/` folders that the pytest step runs again.
+- **What CI no longer checks.** Each package's tests in their own process and through colcon, and several packages' ROS tests at the same time, which could show two test files sharing a `TEST_DOMAIN_ID` ([[ADR-025 flight_interface Ground Node|ADR-025]] E1.4; all are different on 2026-12-15). `ground-docker` runs two packages at a time since #334, so only some pairs meet there. (Changed on 2026-12-16: two test files run at a time again, and a test checks the domains, see the update below.) `ground-docker` still runs five packages separately, each in its own image (without the 3 cross-package tests, which the pytest step runs); `perception_node` and `ground_bringup` have no such run. `make pkg-test` and `make test` keep `colcon test` on a laptop.
+- **Artifact.** `ground-ros2-report` holds only `ground-ros2-report.xml`, which lists every test.
+
+### Update 2026-12-15: no Docker layer cache for `ground-docker` (BrunoBMFT, #334)
+
+Tried on PR #335 and removed, because it was expected to save less than the 20 s set in #334. The `gesture` and `flight_interface` images read their apt and pip layers from the GitHub Actions cache (`type=gha`). Only pushes to `dev` would have saved it; for the test, a temporary commit saved it from the PR. Docker's default builder supports that cache only with its containerd image store, so the job turned that on.
+
+| Part of `ground-docker` | Without the cache (3 runs) | With it, cache saved but not used (1 run) |
+|---|---|---|
+| Checkout to the start of the in-image tests | about 50 s and 57 s, 108 s with a slow apt download | 90 s |
+| In-image tests | 104 s | 113 s |
+| Remaining steps | 37 to 40 s | 47 s |
+| Whole job | 3 min 21 s, 3 min 32 s, 4 min 21 s | 4 min 17 s |
+
+Runs: 49615864412 (three attempts, without), 49623145856 (saved the cache), 49624680817 (read it).
+
+- **The cache was not used.** Docker found it, but installed every package again. Probable cause, not proven: the images share `base`, which did not read the cache.
+- **Why it was not fixed.** A working cache was estimated to save at most about 25 s before the tests. From the start of the tests on, the two runs with the containerd image store were about 11 and 17 s slower than the three without it. That leaves about 8 to 14 s. A PR that changes the installs would miss the cache and be about 50 s slower than today, as in the table. Pushes to `dev` would also save it: about 60 s of uploads when it was empty, which made that job about 30 s longer.
+- **What stays.** A slow apt mirror can still add about a minute to the job.
+- **Look at it again** if the installs grow well past today's 30 s, or if the runner's Docker uses the containerd image store by default.
+
+### Update 2026-12-16: `ground-ros2` runs two test files at a time (BrunoBMFT, #334)
+
+Since the update of 2026-12-15 the pytest step ran one test at a time, and most of that time was nodes waiting on timers. It now runs two test files at a time with `pytest-xdist` (`-n 2 --dist loadfile`). The tests, the 90 % gate and the time limits inside the tests are unchanged.
+
+| Setting | Commit | Runs | Failed | Pytest step |
+|---|---|---|---|---|
+| One at a time (run 49787750517) | c0f5dff (PR #337) | 1 | 0 | 4 min 27 s |
+| Three files at a time (run 49632640739) | a4ffd67 | 5 | 1 | 1 min 41 s (the failed run) |
+| Two files at a time (run 49637507610) | 0ff49a3 | 10 | 1 | 2 min 15 s to 2 min 28 s |
+| Two files at a time, with the #336 fix (run 49792994859) | bc15d7c | 20 | 0 | 2 min 14 s to 2 min 29 s |
+
+Each of the last 20 runs passed all 944 tests, none skipped, with 93.63 % coverage. The whole job typically took 3 min 21 s.
+
+- **Why whole files.** The tests in a file share its ROS domain, so `loadfile` keeps each file in one worker. Two files on one domain would hear each other's topics and fail only now and then. `drone/tests/ros/test_domain_ids.py` therefore fails when two test files share a `TEST_DOMAIN_ID`, or when one is outside the test block 60-101 ([[ADR-025 flight_interface Ground Node|ADR-025]] E1.4).
+- **Why not three.** In the fifth run a `mission_node` test stalled for about 0.5 s and failed. Three was not tried again after the #336 fix, which is for another test.
+- **The failure with two.** `mission_node`'s final zero target was lost when the node stopped. The same check had failed twice in CI before this change, and it also failed on a laptop under CPU load with one test at a time. The node now waits for the delivery (#336, PR #337).
+- **What stays.** A slow apt download before the tests can still add minutes: it took 2 of the 20 jobs to 8 min 17 s and 9 min 23 s, while their tests ran at normal speed.
+- **Look at it again** if tests that wait on timers start to fail only in CI. Go back to one file at a time before loosening a test.
+
 ## 4. Consequences
 
 - A docs-only PR no longer builds the Docker images. After the merge, the push to `dev` runs every job whose component exists.
@@ -57,7 +102,7 @@ The gate in §3.2 grew with the packages. `ci.yaml` (`ground-ros2`, `ROS_PKGS`) 
 - **Deferred** (see [[CI-CD Overview]] §4):
   - Run `ground-ros2` inside the gesture image.
   - Pin `ros:jazzy-ros-base` by digest, with Dependabot.
-  - Docker layer cache.
+  - ~~Docker layer cache.~~ Tried and not kept, see the update of 2026-12-15 in §3.
   - hadolint.
   - Required checks on `dev`.
 
@@ -96,6 +141,7 @@ The gate in §3.2 grew with the packages. `ci.yaml` (`ground-ros2`, `ROS_PKGS`) 
 | **Path filter** | A rule that runs a CI job only when a PR changes certain files. |
 | **PR** | Pull Request: a proposed change submitted for review before merging. |
 | **Required check** | A CI job that must pass before a PR can be merged (set in the repo's rulesets `Main` and `Dev`, Settings → Rules). |
+| **pytest-xdist** | pytest plugin that runs tests in several worker processes; `--dist loadfile` gives each worker whole test files. |
 | **ROS 2** | The second-generation Robot Operating System middleware used for robotics integration. |
 | **ruff** | Python linter and formatter (`ruff` and `ruff-format` hooks). |
 | **shellcheck** | Linter for shell scripts (`.sh`), run as a pre-commit hook. |

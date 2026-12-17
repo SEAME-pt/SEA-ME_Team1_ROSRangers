@@ -294,7 +294,7 @@ test: $(NATIVE) test-deps
 unit: test-deps
 	@$(RUN_TESTS) unit
 
-# colcon test only, one row per package (as CI's first ground-ros2 step)
+# colcon test only, one row per package (not in CI, ADR-022 update 2026-12-15)
 pkg-test: ws test-deps
 	@$(RUN_TESTS) pkg
 

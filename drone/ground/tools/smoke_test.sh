@@ -4,7 +4,10 @@
 #   1. Build gesture, intent, mission, controller, echo and flight_interface.
 #   2. Run each package's tests inside its own image, none skipped: the
 #      image's own OpenCV, MediaPipe, sd_protocol and ROS must work, not only
-#      CI's install.
+#      CI's install. Two lanes run side by side, about 100 s each (#334). If a
+#      suite fails, the others still run, then the smoke test fails. Not all
+#      five at once: only about 10 s faster, with more load on the tests that
+#      wait on timers.
 #   3. Across containers: gesture_node's real main() with a fake camera
 #      (src/gesture/gesture_node/test/fake_camera.py) in the gesture image publishes
 #      L:INDEX_RIGHT+R:NONE -> intent container -> MOVE_RIGHT on
@@ -92,6 +95,11 @@ SEAME_SECRETS_FILE=$(mktemp)
 export SEAME_SECRETS_FILE
 echo '{}' >"$SEAME_SECRETS_FILE"
 chmod 600 "$SEAME_SECRETS_FILE"
+# Step 2: each lane's output (<lane>.log) and each suite's summary row
+# (<package>.row), the lanes still running, and the suites' containers
+TEST_OUT=$(mktemp -d)
+LANES=()
+TESTED=(gesture_node intent_node mission_node flight_interface controller_node)
 # A line as entrypoint.sh writes it to a log file: wall-clock time first
 STAMP='^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6} '
 # Talk ROS with the intent service: host network and IPC, same domain
@@ -146,6 +154,9 @@ summary() {
 
 cleanup() {
     local code=$?
+    # Ctrl-C in step 2: end the lanes first, or they start their next suite
+    kill "${LANES[@]}" 2>/dev/null || true
+    docker rm -f "${TESTED[@]/#/$PROJECT-test-}" >/dev/null 2>&1 || true
     # Save the logs first: removing the containers deletes them
     if [[ -n $LOG_DIR ]]; then
         mkdir -p "$LOG_DIR"
@@ -159,9 +170,17 @@ cleanup() {
         "$CTRL_ECHO" >/dev/null 2>&1 || true
     $COMPOSE down >/dev/null 2>&1 || true
     rm -f "$SEAME_SECRETS_FILE"
+    # Step 2 was interrupted: show the suites that had finished (not after
+    # Ctrl-C in make smoke, which also ends its tee)
+    if ((${#LANES[@]})); then
+        cat "$TEST_OUT"/*.log || true
+    fi
+    rm -rf "$TEST_OUT"
     summary "$code"
 }
 trap cleanup EXIT
+# Without this, cleanup sees code 0 after a SIGTERM and prints ALL PASSED
+trap 'exit 143' TERM
 
 fail() {
     echo "FAIL: $*"
@@ -172,25 +191,29 @@ fail() {
     exit 1
 }
 
-# run_tests IMAGE PACKAGE: the package's tests inside its image, none skipped
+# run_tests IMAGE PACKAGE: the package's tests inside its image, none skipped.
+# Returns 1 on a failure, so the rest of its lane still runs
 run_tests() {
     local out code=0 ran end f e k
-    out=$(docker run --rm -e REQUIRE_ROS_TESTS=1 -w "/ws/src/$2" "$1" \
+    out=$(docker run --rm --name "$PROJECT-test-$2" -e REQUIRE_ROS_TESTS=1 \
+        -w "/ws/src/$2" "$1" \
         python3 -m unittest discover -s test 2>&1) || code=$?
     ran=$(grep -oE '^Ran [0-9]+' <<<"$out" | grep -oE '[0-9]+' || true)
     end=$(grep -E '^(OK|FAILED)' <<<"$out" | tail -n 1 || true)
     f=$(n_after failures "$end")
     e=$(n_after errors "$end")
     k=$(n_after skipped "$end")
-    ROWS+=("$(row "$2 (in its image)" $((code || k)) $((${ran:-0} - f - e - k)) "${ran:-0}" \
-        "$(notes "$k" "skipped (not allowed here)" "$f" failed "$e" errors)")")
+    row "$2 (in its image)" $((code || k)) $((${ran:-0} - f - e - k)) "${ran:-0}" \
+        "$(notes "$k" "skipped (not allowed here)" "$f" failed "$e" errors)" >"$TEST_OUT/$2.row"
     if ((code)); then
         echo "$out"
-        fail "$2 tests failed inside $1"
+        echo "FAIL: $2 tests failed inside $1"
+        return 1
     fi
     if grep -q "skipped" <<<"$out"; then
         echo "$out"
-        fail "$2 tests were skipped inside $1"
+        echo "FAIL: $2 tests were skipped inside $1"
+        return 1
     fi
     echo "    $2: $(grep -E '^Ran ' <<<"$out")"
 }
@@ -200,7 +223,8 @@ run_tests() {
 run_pytest() {
     local image=$1 pkg=$2 out code=0 last p f e k
     shift 2
-    out=$(docker run --rm -e REQUIRE_ROS_TESTS=1 -w "/ws/src/$pkg" "$image" \
+    out=$(docker run --rm --name "$PROJECT-test-$pkg" -e REQUIRE_ROS_TESTS=1 \
+        -w "/ws/src/$pkg" "$image" \
         python3 -m pytest test -q -p no:cacheprovider "$@" 2>&1) || code=$?
     last=$(grep -E '^=*.*[0-9]+ (passed|failed|error)' <<<"$out" | tail -n 1 || true)
     p=$(grep -oE '[0-9]+ passed' <<<"$last" | grep -oE '[0-9]+' || true)
@@ -208,15 +232,17 @@ run_pytest() {
     e=$(grep -oE '[0-9]+ errors?' <<<"$last" | grep -oE '[0-9]+' || true)
     k=$(grep -oE '[0-9]+ skipped' <<<"$last" | grep -oE '[0-9]+' || true)
     p=${p:-0} f=${f:-0} e=${e:-0} k=${k:-0}
-    ROWS+=("$(row "$pkg (in its image)" $((code || k)) "$p" $((p + f + e + k)) \
-        "$(notes "$k" "skipped (not allowed here)" "$f" failed "$e" errors)")")
+    row "$pkg (in its image)" $((code || k)) "$p" $((p + f + e + k)) \
+        "$(notes "$k" "skipped (not allowed here)" "$f" failed "$e" errors)" >"$TEST_OUT/$pkg.row"
     if ((code)); then
         echo "$out"
-        fail "$pkg tests failed inside $image"
+        echo "FAIL: $pkg tests failed inside $image"
+        return 1
     fi
     if ((k)); then
         echo "$out"
-        fail "$pkg tests were skipped inside $image"
+        echo "FAIL: $pkg tests were skipped inside $image"
+        return 1
     fi
     echo "    $pkg: $last"
 }
@@ -247,20 +273,51 @@ stop_and_check() {
 }
 
 step 1 "build gesture, intent, mission, controller, echo, flight_interface"
-$COMPOSE build
+# By name, without fake_flight_state: it uses mission's image, and two builds
+# writing one tag at once can fail if Docker uses the containerd image store
+$COMPOSE build base gesture intent mission controller echo flight_interface
 
 step 2 "package tests inside their images"
-run_tests rosrangers/gesture:jazzy gesture_node
-run_tests rosrangers/intent:jazzy intent_node
-run_tests rosrangers/mission:jazzy mission_node
 # Deselected: the cross-package checks need mission_node (and the
 # controller), which these images do not have. CI's ground-ros2 runs them with
 # every package installed.
-run_pytest rosrangers/flight_interface:jazzy flight_interface \
-    --deselect test/test_guard.py::test_masks_and_limits_match_mission_node_and_the_controller \
-    --deselect test/test_guard.py::test_every_controller_output_is_a_setpoint_the_guard_accepts
-run_pytest rosrangers/controller:jazzy controller_node \
-    --deselect test/test_ceilings_match.py::test_ceilings_and_masks_match_mission_node
+lane_a() {
+    local code=0
+    run_pytest rosrangers/flight_interface:jazzy flight_interface \
+        --deselect test/test_guard.py::test_masks_and_limits_match_mission_node_and_the_controller \
+        --deselect test/test_guard.py::test_every_controller_output_is_a_setpoint_the_guard_accepts ||
+        code=1
+    run_tests rosrangers/gesture:jazzy gesture_node || code=1
+    return "$code"
+}
+lane_b() {
+    local code=0
+    run_tests rosrangers/mission:jazzy mission_node || code=1
+    run_tests rosrangers/intent:jazzy intent_node || code=1
+    run_pytest rosrangers/controller:jazzy controller_node \
+        --deselect test/test_ceilings_match.py::test_ceilings_and_masks_match_mission_node ||
+        code=1
+    return "$code"
+}
+lane_a >"$TEST_OUT/a.log" 2>&1 &
+LANES+=($!)
+lane_b >"$TEST_OUT/b.log" 2>&1 &
+LANES+=($!)
+lanes_failed=0
+for lane in "${LANES[@]}"; do
+    wait "$lane" || lanes_failed=1
+done
+LANES=()
+cat "$TEST_OUT/a.log" "$TEST_OUT/b.log"
+for pkg in "${TESTED[@]}"; do
+    if [[ -s $TEST_OUT/$pkg.row ]]; then
+        ROWS+=("$(<"$TEST_OUT/$pkg.row")")
+    else
+        ROWS+=("$(row "$pkg (in its image)" 1 0 '?' "no result")")
+        lanes_failed=1
+    fi
+done
+((lanes_failed == 0)) || fail "package tests failed inside their images (see the summary)"
 
 step 3 "gesture container -> intent container -> mission container"
 $COMPOSE up -d intent mission fake_flight_state
