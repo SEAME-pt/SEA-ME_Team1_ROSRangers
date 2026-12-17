@@ -3,7 +3,7 @@ title: ADR-026 — Module 2 Use Case: Highway Maintenance Inspection
 type: adr
 status: accepted
 date: 2026-12-14
-updated: 2026-12-15
+updated: 2026-12-17
 project: SEA autonomous drone
 aliases:
   - D26
@@ -61,7 +61,7 @@ A thing is a trained class only if it looks consistent enough to learn, we can g
 | Thing | Handled by |
 | --- | --- |
 | `crack`, `pothole`, `vehicle`, `debris` | Trained classes. `debris` is one generic class |
-| Stopped vehicle | A rule on top of `vehicle`: it stays in the same place on the road for a set time (value open), with the drone's own movement removed. The reason it stopped is not reported |
+| Stopped vehicle | Not built for `v0.2.0`: every vehicle on the mock-up stands still, so each `vehicle` detection is reported as an anomaly ("vehicle on the road", REQ-SW-006). With moving traffic this would report every car; then a rule on top of `vehicle` is needed: it stays in the same place on the road for a set time, with the drone's own movement removed |
 | Accident | No class: reported as `vehicle`, `debris` or an anomaly |
 | Animal, anything else | Anomaly detection |
 
@@ -82,20 +82,20 @@ Repaired road is not a fault, so `repair` is not a class.
 | [UAVVaste](https://zenodo.org/records/8214061): 772 low-altitude drone images on grass, gravel and pavement, some of them angled, one class (rubbish), 3,718 labels | CC BY 4.0 | First choice for `debris`. Objects are small (about 17 px at 720 px wide): train on crops of the full-size images |
 | [FOD-A](https://github.com/FOD-UNOmaha/FOD-data): objects on runways | MIT (repository) | `debris` on pavement, next to UAVVaste |
 | [TRANSSET](https://doi.org/10.6084/m9.figshare.26082217): 4,704 highway images, 21,661 vehicles, camera at 45 to 75° | CC BY 4.0 | Extra `vehicle` images, its 8 types merged into one. First: drop at least 682 warped copies and thin out near-duplicates; only two places |
-| [AU-AIR](https://bozcani.github.io/auairdataset): traffic from 5 to 30 m | CC BY 4.0 | `vehicle` from lower heights |
+| AU-AIR ([paper](https://arxiv.org/abs/2001.11737)): traffic from 5 to 30 m | Not confirmed: listed elsewhere as CC BY 4.0, but the dataset's own page was offline on 2026-12-17 | Not used unless its page and licence can be checked again |
 | [UAVDT](https://sites.google.com/view/grli-uavdt): about 80,000 video frames, front, side and top views | Research only | Backup for `vehicle` |
 | [HighRPD](https://data.mendeley.com/datasets/sywswj7djj): 11,696 tiles, about 50 m | CC BY 4.0 | Not for now: no undamaged road, few potholes |
 | [Université Laval](https://data.mendeley.com/datasets/csd32bm8zx/1): about 100 images with crack masks | CC BY 4.0 | Extra test images only: too small to train on |
 | [HAIDA](https://github.com/LiaoSteve/HAIDA-Trash-Dataset-High-Resolution-Aerial-image): drone images of trash, made for marine trash detection | MIT (repository) | Backup for `debris`: size and labels not checked |
 | [EAGLE](https://www.dlr.de/en/eoc/about-us/remote-sensing-technology-institute/photogrammetry-and-image-analysis/public-datasets/eagle) (vehicles at 5 to 45 cm per pixel), [URFD](https://github.com/zmaomia/URFD-Dataset) (street lamps, cameras, traffic lights) | Unclear, none stated | Not used: vehicles too small, no class of ours |
 
-IRD-Dataset (drone and dashcam), UAVVaste and TRANSSET were downloaded and checked on 2026-12-15; the results are in #309. Each dataset labels only its own classes, so the missing labels must be added before they are combined. Train and test are split by place or recording, never at random.
+IRD-Dataset (drone and dashcam), UAVVaste and TRANSSET were downloaded and checked on 2026-12-15; the results are in #309. Each dataset labels only its own classes, so the missing labels must be added before they are combined. Train and test are split by place or recording, never at random. **Printed damage photos stay out of training:** a photo printed for the mock-up, and any duplicate of it, is removed from the public training data, and training and test recordings use different printouts (Gazebo renders never use a test printout). Otherwise the test would show the model damage it has already seen. Our own recordings are #339, the cleaning of the public datasets is #338.
 
 **Mock-up** (from the Gazebo spike, sizes are estimates): damage printouts lighter than the original photos and cut around the damage, plus unlabelled printouts of undamaged asphalt, so that the model does not learn the paper; crack lines 3 to 5 cm thick (see "Cracks are a bonus"); no black debris on the dark mats.
 
 **Camera angle** (measured 2026-12-15 on a table, props off, #309; the drone was assumed level). As found, the camera looked about 22° **up**: hovering at 1 m it would see no road closer than about 2.2 m. It tilts by hand, and at about 24° **down** it would see the road from about 0.5 m ahead, with the image centre at about 2.2 m; the prop guard hides anything closer. That is as far down as it goes (Dot99, 2026-12-16), so the road detector works with **about 24° down**. The camera is held only by friction: check its position before each recording or flight.
 
-At that angle the camera looks forward and down, so angled datasets fit best; straight-down ones need a perspective change, or our video a warp to a top-down view. Not tested: whether a 1.5 cm crack line is visible in our video. The estimate is about 4 pixels wide at 1 m ahead and 2 pixels at 2 m.
+At that angle the camera looks forward and down, so angled datasets fit best; straight-down ones need a perspective change, or our video a warp to a top-down view. Not tested: whether the 3 to 5 cm mock-up cracks are visible in our video (#330). The estimate for a 3 cm crack is about 7 pixels wide at 1 m ahead and 5 at 2 m.
 
 ## 3. Consequences
 
@@ -112,7 +112,7 @@ At that angle the camera looks forward and down, so angled datasets fit best; st
 
 Tracked in [[Open Questions]] §2 "Module 2: highway inspection".
 
-- Training data (update 2026-12-15, §2.2): the final source list, whether mock-up cracks are visible in our video (#330), and how long a vehicle must stay still to count as stopped. Also the model's edge budget (latency, INT8).
+- Training data (update 2026-12-15, §2.2): the final source list, and whether mock-up cracks are visible in our video (#330). Also the model's edge budget (latency, INT8).
 - What flies the drone over the road now that gestures are gone (for example a scripted sweep in `mission_node`), and which node changes how.
 - The ROS 2 topic and message for detections (one message for both use cases?). The requirements are drafted in [[Requirements]]: REQ-SW-006 (detections out), REQ-SAF-025 (perception never arms; stale detection → no target), REQ-SAF-026 (sweep stays inside the bounds).
 - Follow and record (update 2026-12-14): person detector (pretrained or trained, #314), follow distance and speed limits (#315), and where the recording is stored. Both use cases in the `v0.2.0` demo if possible (facilitators, 2026-12-14, #303). Draft requirements in [[Requirements]]: REQ-SW-011 (person detections out), REQ-NAV-007 (follow flight in SITL), REQ-SAF-027 (follow stays inside the bounds); REQ-SAF-025 applies to both use cases.
